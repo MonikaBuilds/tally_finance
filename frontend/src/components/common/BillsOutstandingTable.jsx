@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { ChevronDown, ChevronRight, Inbox } from 'lucide-react'
 import { useFetch } from '../../hooks/useFetch'
 import { formatDate } from '../../utils/format'
+import StatusPill from './StatusPill'
 
 // Tally prints these reports to the paisa (35,50,000.00), no currency symbol.
 const moneyFormat = new Intl.NumberFormat('en-IN', {
@@ -47,7 +48,7 @@ function onEnterOrSpace(event, action) {
  * Voucher page uses (cached by the server). A voucher without stock
  * lines, or one the lookup cannot return, simply shows no extra rows.
  */
-function VoucherRows({ transaction, party, onOpen }) {
+function VoucherRows({ transaction, party, onOpen, showType = false }) {
   const query = voucherQuery(transaction, party)
   const { data: response } = useFetch(
     query ? `/reports/voucher?${query}` : null,
@@ -79,6 +80,7 @@ function VoucherRows({ transaction, party, onOpen }) {
         </td>
         <td />
         <td />
+        {showType && <td />}
       </tr>
 
       {items.map((item, index) => (
@@ -95,6 +97,7 @@ function VoucherRows({ transaction, party, onOpen }) {
           </td>
           <td />
           <td />
+          {showType && <td />}
         </tr>
       ))}
     </>
@@ -116,7 +119,7 @@ function VoucherRows({ transaction, party, onOpen }) {
  * the drill-down is in-page and the voucher opens on the existing
  * /reports/voucher page.
  */
-function BillsOutstandingTable({ bills }) {
+function BillsOutstandingTable({ bills, showType = false }) {
   const navigate = useNavigate()
   const [openKey, setOpenKey] = useState(null)
 
@@ -148,6 +151,7 @@ function BillsOutstandingTable({ bills }) {
             <th className="is-numeric">Pending Amount</th>
             <th>Due on</th>
             <th className="is-numeric">Overdue by days</th>
+            {showType && <th>Type</th>}
           </tr>
         </thead>
 
@@ -188,11 +192,16 @@ function BillsOutstandingTable({ bills }) {
                   </td>
                   <td>{formatDate(bill.due_date)}</td>
                   <td className="is-numeric">{bill.overdue_days ?? ''}</td>
+                  {showType && (
+                    <td>
+                      <StatusPill status={bill.type} />
+                    </td>
+                  )}
                 </tr>
 
                 {isOpen && transactions.length === 0 && (
                   <tr className="bills-voucher-row">
-                    <td colSpan={6}>
+                    <td colSpan={showType ? 7 : 6}>
                       <em>Tally returned no vouchers for this bill.</em>
                     </td>
                   </tr>
@@ -205,6 +214,7 @@ function BillsOutstandingTable({ bills }) {
                       transaction={transaction}
                       party={bill.party}
                       onOpen={openVoucher}
+                      showType={showType}
                     />
                   ))}
               </Fragment>

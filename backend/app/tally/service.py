@@ -438,6 +438,7 @@ async def fetch_bills_receivable_result(
     org_id: str | None = None,
     force_refresh: bool = False,
     as_on: date | None = None,
+    from_date: date | None = None,
 ) -> CacheResult:
     """
     Fetch Bills Receivable from Tally with Redis caching.
@@ -461,16 +462,19 @@ async def fetch_bills_receivable_result(
         report_name="receivables",
         company_name=company_name,
         org_id=effective_org_id,
-        params={"as_on": as_on.isoformat() if as_on else None},
+        params={
+            "as_on": as_on.isoformat() if as_on else None,
+            "from_date": from_date.isoformat() if from_date else None,
+        },
     )
 
     async def _fetch():
         request = build_bills_receivable_request(
             company_name=company_name,
+            from_date=from_date,
+            to_date=as_on,
         )
-        return await client.send_xml(
-            report_request(request, as_of=as_on) if as_on else request
-        )
+        return await client.send_xml(request)
 
     cache_result = await cache_manager.get_or_fetch(
         cache_key=cache_key,
@@ -509,6 +513,7 @@ async def fetch_bills_receivable(
     org_id: str | None = None,
     force_refresh: bool = False,
     as_on: date | None = None,
+    from_date: date | None = None,
 ):
     """
     Fetch Bills Receivable.
@@ -527,10 +532,10 @@ async def fetch_bills_receivable(
     if not org_id:
         request = build_bills_receivable_request(
             company_name=company_name,
+            from_date=from_date,
+            to_date=as_on,
         )
-        response = await client.send_xml(
-            report_request(request, as_of=as_on) if as_on else request
-        )
+        response = await client.send_xml(request)
 
         return parse_outstanding_report(
             response,
@@ -542,6 +547,7 @@ async def fetch_bills_receivable(
         org_id=org_id,
         force_refresh=force_refresh,
         as_on=as_on,
+        from_date=from_date,
     )
 
     return result.data
@@ -555,18 +561,23 @@ async def fetch_bills_payable(
     company_name: str | None = None,
     timeout: float = 30.0,
     as_on: date | None = None,
+    from_date: date | None = None,
 ):
     """
     Fetch Bills Payable.
 
     as_on sets SVTODATE, because this is an "as on" report: the overdue
     days Tally returns are measured from that date, not from today.
+    from_date, when given, sets SVFROMDATE, so the report period is the
+    same From - To the person picks (Tally's F2 Period).
     """
     request = build_bills_payable_request(
         company_name=company_name,
+        from_date=from_date,
+        to_date=as_on,
     )
     response = await client.send_xml(
-        report_request(request, as_of=as_on) if as_on else request,
+        request,
         timeout=timeout,
     )
 

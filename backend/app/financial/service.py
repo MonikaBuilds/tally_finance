@@ -82,6 +82,54 @@ def ensure_bill_vouchers(report):
     return {**report, "bills": bills}
 
 
+def ensure_invoice_vouchers(report):
+    """
+    Same as ensure_bill_vouchers, for the Pending Invoices report, whose
+    list is called "invoices" rather than "bills". Every invoice gets its
+    net per-voucher "vouchers" list so the page can drill down into it.
+    The input (possibly a cached copy) is never modified.
+    """
+    if not isinstance(report, dict) or not isinstance(report.get("invoices"), list):
+        return report
+
+    wrapped = ensure_bill_vouchers({"bills": report["invoices"]})
+
+    return {**report, "invoices": wrapped["bills"]}
+
+
+def clip_invoice_vouchers(report, to_date):
+    """
+    Keep only the vouchers dated on or before to_date in each invoice's
+    drilldown, so the drilldown describes the same date as the pending
+    amount Tally reported for that period. Dates are ISO text (YYYY-MM-DD),
+    which compare correctly as text. A voucher with no date is kept.
+    The input is never modified.
+    """
+    if not to_date or not isinstance(report, dict):
+        return report
+
+    if not isinstance(report.get("invoices"), list):
+        return report
+
+    limit = to_date.isoformat() if hasattr(to_date, "isoformat") else str(to_date)
+
+    invoices = []
+
+    for invoice in report["invoices"]:
+        if isinstance(invoice, dict) and isinstance(invoice.get("vouchers"), list):
+            invoice = {
+                **invoice,
+                "vouchers": [
+                    v for v in invoice["vouchers"]
+                    if not v.get("voucher_date") or str(v["voucher_date"])[:10] <= limit
+                ],
+            }
+
+        invoices.append(invoice)
+
+    return {**report, "invoices": invoices}
+
+
 def build_outstanding_summary(bill_allocations):
     grouped = defaultdict(lambda: {
         "party": "",
@@ -391,6 +439,13 @@ def build_payables_from_tally_report(
         "bills": items
     }
     
+def _optional_total(value):
+    if value is None:
+        return None
+
+    return round(float(value), 2)
+
+
 def build_pending_invoices_from_reports(
     receivables_data,
     payables_data
@@ -407,5 +462,12 @@ def build_pending_invoices_from_reports(
 
     return {
         "count": len(invoices),
+        # None means "Tally gave no total", never a made-up zero.
+        "total_receivable": _optional_total(
+            receivables_data.get("total_receivable")
+        ),
+        "total_payable": _optional_total(
+            payables_data.get("total_payable")
+        ),
         "invoices": invoices
     }

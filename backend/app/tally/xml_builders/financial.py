@@ -262,9 +262,13 @@ def build_voucher_bills_request(
 
 def build_bills_receivable_request(
     company_name: str | None = None,
+    from_date: date | None = None,
+    to_date: date | None = None,
 ) -> str:
 
     company_xml = build_company_variable(company_name)
+    from_date_xml = _date_variable("SVFROMDATE", from_date)
+    to_date_xml = _date_variable("SVTODATE", to_date)
 
     return f"""
 <ENVELOPE>
@@ -281,6 +285,8 @@ def build_bills_receivable_request(
                 <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
 
                 {company_xml}
+                {from_date_xml}
+                {to_date_xml}
 
             </STATICVARIABLES>
         </DESC>
@@ -295,9 +301,13 @@ def build_bills_receivable_request(
 
 def build_bills_payable_request(
     company_name: str | None = None,
+    from_date: date | None = None,
+    to_date: date | None = None,
 ) -> str:
 
     company_xml = build_company_variable(company_name)
+    from_date_xml = _date_variable("SVFROMDATE", from_date)
+    to_date_xml = _date_variable("SVTODATE", to_date)
 
     return f"""
 <ENVELOPE>
@@ -314,6 +324,8 @@ def build_bills_payable_request(
                 <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
 
                 {company_xml}
+                {from_date_xml}
+                {to_date_xml}
 
             </STATICVARIABLES>
         </DESC>

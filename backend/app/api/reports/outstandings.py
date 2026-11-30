@@ -40,6 +40,8 @@ from app.tally.service import (
 from app.financial.service import (
     build_outstanding_summary,
     ensure_bill_vouchers,
+    ensure_invoice_vouchers,
+    clip_invoice_vouchers,
     build_receivables_from_tally_report,
     build_payables_from_tally_report,
     build_pending_invoices_from_reports,
@@ -394,20 +396,27 @@ async def export_payables_report(
 # PENDING INVOICES
 # ============================================================
 
-@router.get("/pending-invoices")
-async def get_pending_invoices_report(
-    company_name: str | None = Depends(get_authorized_company),
-    current_user: UserContext = Depends(get_current_user),
-    force_refresh: bool = False,
-    refresh: str | int | None = None,
-):
+def _pending_invoices_fetcher(company_name, from_date, to_date):
+    """
+    Build the Pending Invoices report: Bills Receivable plus Bills Payable,
+    each bill with the vouchers behind it.
+
+    from_date / to_date are forwarded to Tally as SVFROMDATE / SVTODATE for
+    both bill reports - the same period you pick with F2 in Tally - so the
+    bills listed, their amounts and their overdue days all describe that
+    period. With neither, Tally uses its own active period.
+    """
     async def _fetch():
         receivable_bills = await fetch_bills_receivable(
             company_name=company_name,
+            as_on=to_date,
+            from_date=from_date,
         )
 
         payable_bills = await fetch_bills_payable(
             company_name=company_name,
+            as_on=to_date,
+            from_date=from_date,
         )
 
         allocations = await fetch_bill_allocations(
@@ -418,18 +427,14 @@ async def get_pending_invoices_report(
             allocations
         )
 
-        receivables_data = (
-            build_receivables_from_tally_report(
-                receivable_bills,
-                outstanding,
-            )
+        receivables_data = build_receivables_from_tally_report(
+            receivable_bills,
+            outstanding,
         )
 
-        payables_data = (
-            build_payables_from_tally_report(
-                payable_bills,
-                outstanding,
-            )
+        payables_data = build_payables_from_tally_report(
+            payable_bills,
+            outstanding,
         )
 
         return build_pending_invoices_from_reports(
@@ -437,13 +442,30 @@ async def get_pending_invoices_report(
             payables_data,
         )
 
+    return _fetch
+
+
+@router.get("/pending-invoices")
+async def get_pending_invoices_report(
+    company_name: str | None = Depends(get_authorized_company),
+    current_user: UserContext = Depends(get_current_user),
+    force_refresh: bool = False,
+    refresh: str | int | None = None,
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+):
+    _check_period(from_date, to_date)
+
     try:
         cache_res = await _cached_report(
             report_name="pending_invoices",
             company_name=company_name,
             current_user=current_user,
-            params={},
-            fetcher=_fetch,
+            params={
+                "from_date": from_date.isoformat() if from_date else None,
+                "to_date": to_date.isoformat() if to_date else None,
+            },
+            fetcher=_pending_invoices_fetcher(company_name, from_date, to_date),
             force_refresh=force_refresh,
             refresh=refresh,
             ttl_name="pending_invoices",
@@ -454,7 +476,11 @@ async def get_pending_invoices_report(
             "source": cache_res.source,
             "is_stale": cache_res.is_stale,
             "cached_at": cache_res.cached_at,
-            "data": cache_res.data,
+            "from_date": from_date.isoformat() if from_date else None,
+            "to_date": to_date.isoformat() if to_date else None,
+            "data": clip_invoice_vouchers(
+                ensure_invoice_vouchers(cache_res.data), to_date
+            ),
         }
 
     except HTTPException:
@@ -474,50 +500,21 @@ async def export_pending_invoices_report(
     file_format: str,
     company_name: str | None = Depends(get_authorized_company),
     current_user: UserContext = Depends(get_current_user),
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
 ):
-    async def _fetch():
-        receivable_bills = await fetch_bills_receivable(
-            company_name=company_name,
-        )
-
-        payable_bills = await fetch_bills_payable(
-            company_name=company_name,
-        )
-
-        allocations = await fetch_bill_allocations(
-            company_name=company_name,
-        )
-
-        outstanding = build_outstanding_summary(
-            allocations
-        )
-
-        receivables_data = (
-            build_receivables_from_tally_report(
-                receivable_bills,
-                outstanding,
-            )
-        )
-
-        payables_data = (
-            build_payables_from_tally_report(
-                payable_bills,
-                outstanding,
-            )
-        )
-
-        return build_pending_invoices_from_reports(
-            receivables_data,
-            payables_data,
-        )
+    _check_period(from_date, to_date)
 
     try:
         cache_res = await _cached_report(
             report_name="pending_invoices",
             company_name=company_name,
             current_user=current_user,
-            params={},
-            fetcher=_fetch,
+            params={
+                "from_date": from_date.isoformat() if from_date else None,
+                "to_date": to_date.isoformat() if to_date else None,
+            },
+            fetcher=_pending_invoices_fetcher(company_name, from_date, to_date),
             ttl_name="pending_invoices",
         )
         data = cache_res.data

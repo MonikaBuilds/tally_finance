@@ -12,6 +12,9 @@
  *   - Sweeper Salary | Indirect Expenses           -> table row
  *   - TDS on Rent: ₹12,000                         -> table row (name, value)
  *   ... and 12 more transactions.                  -> "more" note on the table
+ *   Columns: Date | Ref. No. | Party's Name | ...   -> names the table below
+ *                                                     (optional; otherwise the
+ *                                                     headers are guessed)
  *
  * Anything that does not match is kept as a paragraph, so an answer is
  * never lost — at worst it renders as text, the way it did before.
@@ -21,6 +24,9 @@ import { formatDate } from './format.js'
 
 const BULLET = /^\s*(?:[•*●-]|\d{1,3}[.)])\s+(.*)$/
 const MORE = /^\s*(?:\.{3}|…)\s*(?:and\s+)?(\d[\d,]*)\s+more\b.*$/i
+// "Columns: Date | Ref. No. | Party's Name" names the columns of the table
+// that follows, for tables whose headers cannot be guessed from the values.
+const COLUMNS_LINE = /^Columns:\s+(.+\|.+)$/i
 const FROM_TALLY = /\s*\((?:from|via)\s+tally\)\s*/i
 
 const DATE = /^(?:\d{4}-\d{2}-\d{2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{1,2}[- ][A-Za-z]{3}[- ]\d{2,4})$/
@@ -143,7 +149,7 @@ function cell(display, sort = display) {
   return { display, sort }
 }
 
-function buildTable(items, heading, more) {
+function buildTable(items, heading, more, headers = null) {
   const width = items[0].length
   const columnValues = Array.from({ length: width }, (_, col) =>
     items.map((row) => row[col] ?? ''),
@@ -226,9 +232,18 @@ function buildTable(items, heading, more) {
 
   const rows = items.map((row) => builders.flatMap((build) => build(row)))
 
+  // Names given by the answer win over guessed ones, but only when they
+  // line up with the columns that were built.
+  const named = Array.isArray(headers) && headers.length === columns.length
+  if (named) columns.forEach((column, index) => { column.label = headers[index] })
+
+  // A table that mixes kinds of rows (a Type column, e.g. receivable and
+  // payable bills together) has no meaningful single total.
+  const mixed = named && headers.some((header) => /^type$/i.test(header))
+
   // Column totals are only honest when every row is on screen.
   let totals = null
-  if (!more && rows.length > 1) {
+  if (!more && !mixed && rows.length > 1) {
     const sums = columns.map((column, index) => {
       if (column.kind !== 'money') return null
       return rows.reduce((sum, row) => sum + (typeof row[index].sort === 'number' ? row[index].sort : 0), 0)
@@ -248,7 +263,7 @@ function buildTable(items, heading, more) {
   return { type: 'table', columns, rows, totals, more }
 }
 
-function flushBullets(bullets, blocks, heading) {
+function flushBullets(bullets, blocks, heading, headers = null) {
   if (bullets.length === 0) return
   const parsed = bullets.map(bulletCells)
   const width = parsed[0]?.length
@@ -256,7 +271,7 @@ function flushBullets(bullets, blocks, heading) {
     parsed.every((cells) => cells && cells.length === width) && width >= 2
 
   if (tabular) {
-    blocks.push(buildTable(parsed, heading, null))
+    blocks.push(buildTable(parsed, heading, null, headers))
   } else {
     blocks.push({ type: 'list', items: bullets.slice() })
   }
@@ -272,6 +287,7 @@ export function parseChatAnswer(text) {
   let stats = []
   let meta = []
   let heading = null
+  let columnNames = null
 
   const flushStats = () => {
     if (stats.length) blocks.push({ type: 'stats', items: stats })
@@ -280,8 +296,15 @@ export function parseChatAnswer(text) {
     meta = []
   }
 
+  // Flush any bullets as a table, using (and then forgetting) the column
+  // names announced for them.
+  const flushTable = () => {
+    flushBullets(bullets, blocks, heading, columnNames)
+    columnNames = null
+  }
+
   const flushAll = () => {
-    flushBullets(bullets, blocks, heading)
+    flushTable()
     flushStats()
   }
 
@@ -298,9 +321,17 @@ export function parseChatAnswer(text) {
       line = line.replace(FROM_TALLY, ' ').replace(/\s+:/, ':').replace(/\s{2,}/g, ' ').trim()
     }
 
+    const columns = line.match(COLUMNS_LINE)
+    if (columns) {
+      flushTable()
+      flushStats()
+      columnNames = columns[1].split(' | ').map((name) => name.trim())
+      continue
+    }
+
     const more = line.match(MORE)
     if (more) {
-      flushBullets(bullets, blocks, heading)
+      flushTable()
       const last = blocks[blocks.length - 1]
       const count = Number(more[1].replace(/,/g, ''))
       if (last && (last.type === 'table' || last.type === 'list')) {
@@ -320,7 +351,7 @@ export function parseChatAnswer(text) {
       continue
     }
 
-    flushBullets(bullets, blocks, heading)
+    flushTable()
 
     if (isHeading(line)) {
       flushStats()

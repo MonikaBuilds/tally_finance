@@ -122,6 +122,74 @@ def _stock_value_text(value, quantity=None) -> str:
     return format_indian_currency(abs(amount))
 
 
+BILL_LIST_LIMIT = 100
+
+
+def _bill_cell(value) -> str:
+    """One table cell: never empty, and never containing the ' | ' separator."""
+    if value is None:
+        return "-"
+
+    text = str(value).replace("|", "/").strip()
+
+    return text or "-"
+
+
+def _bill_list_lines(bills, show_type: bool = False) -> list[str]:
+    """
+    The bills behind a pending / receivable / payable answer, laid out
+    like Tally's Bills Receivable report:
+
+        Date | Ref. No. | Party's Name | Pending Amount | Due on | Overdue by days
+
+    Every value is Tally's own (nothing is recalculated here). The
+    "Columns:" line names the columns for the chat window's table; the
+    rows are "• a | b | c" lines it already knows how to turn into a table.
+    """
+    bills = [bill for bill in (bills or []) if isinstance(bill, dict)]
+
+    if not bills:
+        return []
+
+    headers = ["Date", "Ref. No.", "Party's Name"]
+
+    if show_type:
+        headers.append("Type")
+
+    headers += ["Pending Amount", "Due on", "Overdue by days"]
+
+    lines = ["Columns: " + " | ".join(headers)]
+
+    for bill in bills[:BILL_LIST_LIMIT]:
+        amount = bill.get("outstanding_amount")
+
+        cells = [
+            _bill_cell(bill.get("bill_date")),
+            _bill_cell(bill.get("bill_reference")),
+            _bill_cell(bill.get("party")),
+        ]
+
+        if show_type:
+            cells.append(_bill_cell(str(bill.get("type") or "").capitalize()))
+
+        cells += [
+            (
+                format_indian_currency(amount)
+                if isinstance(amount, (int, float))
+                else "-"
+            ),
+            _bill_cell(bill.get("due_date")),
+            _bill_cell(bill.get("overdue_days")),
+        ]
+
+        lines.append("• " + " | ".join(cells))
+
+    if len(bills) > BILL_LIST_LIMIT:
+        lines.append(f"... and {len(bills) - BILL_LIST_LIMIT} more.")
+
+    return lines
+
+
 def format_tool_response(
     tool_name: str,
     tool_result: dict
@@ -158,17 +226,24 @@ def format_tool_response(
         )
 
         if total is None:
-            return (
+            answer = (
                 f"Tally listed {count} pending bill(s) but did not "
                 "return a total for this report, so no total is shown."
             )
+        else:
+            answer = (
+                f"Your total outstanding receivables are "
+                f"{format_indian_currency(total)} "
+                f"across {count} pending bill(s) "
+                "(Tally's Bills Receivable total)."
+            )
 
-        return (
-            f"Your total outstanding receivables are "
-            f"{format_indian_currency(total)} "
-            f"across {count} pending bill(s) "
-            "(Tally's Bills Receivable total)."
-        )
+        bill_lines = _bill_list_lines(data.get("bills"))
+
+        if bill_lines:
+            answer += "\n\nPending receivable bills (from Tally):\n" + "\n".join(bill_lines)
+
+        return answer
 
     if tool_name == "get_payables":
         total = data.get(
@@ -182,17 +257,24 @@ def format_tool_response(
         )
 
         if total is None:
-            return (
+            answer = (
                 f"Tally listed {count} pending bill(s) but did not "
                 "return a total for this report, so no total is shown."
             )
+        else:
+            answer = (
+                f"Your total outstanding payables are "
+                f"{format_indian_currency(total)} "
+                f"across {count} pending bill(s) "
+                "(Tally's Bills Payable total)."
+            )
 
-        return (
-            f"Your total outstanding payables are "
-            f"{format_indian_currency(total)} "
-            f"across {count} pending bill(s) "
-            "(Tally's Bills Payable total)."
-        )
+        bill_lines = _bill_list_lines(data.get("bills"))
+
+        if bill_lines:
+            answer += "\n\nPending payable bills (from Tally):\n" + "\n".join(bill_lines)
+
+        return answer
 
     if tool_name == "get_pending_invoices":
         count = data.get(
@@ -200,10 +282,32 @@ def format_tool_response(
             0
         )
 
-        return (
+        if not count:
+            return "You currently have no pending invoices in Tally."
+
+        lines = [
             f"You currently have {count} "
-            f"pending invoice(s) in Tally."
-        )
+            f"pending invoice(s) in Tally.",
+            "",
+            "Pending Invoices (from Tally):",
+        ]
+
+        # Tally's own report totals; shown only when Tally gave one.
+        if data.get("total_receivable") is not None:
+            lines.append(
+                f"Total Receivable: "
+                f"{format_indian_currency(data['total_receivable'])}"
+            )
+
+        if data.get("total_payable") is not None:
+            lines.append(
+                f"Total Payable: "
+                f"{format_indian_currency(data['total_payable'])}"
+            )
+
+        lines += _bill_list_lines(data.get("invoices"), show_type=True)
+
+        return "\n".join(lines)
 
     if tool_name == "get_highest_receivable":
         party = data.get("party")
@@ -256,11 +360,18 @@ def format_tool_response(
             0
         )
 
-        return (
+        answer = (
             f"You have {count} overdue receivable "
             f"bill(s) totaling "
             f"{format_indian_currency(total)}."
         )
+
+        bill_lines = _bill_list_lines(data.get("bills"))
+
+        if bill_lines:
+            answer += "\n\nOverdue receivable bills (from Tally):\n" + "\n".join(bill_lines)
+
+        return answer
 
     if tool_name == "get_overdue_payables":
         total = data.get(
@@ -273,11 +384,18 @@ def format_tool_response(
             0
         )
 
-        return (
+        answer = (
             f"You have {count} overdue payable "
             f"bill(s) totaling "
             f"{format_indian_currency(total)}."
         )
+
+        bill_lines = _bill_list_lines(data.get("bills"))
+
+        if bill_lines:
+            answer += "\n\nOverdue payable bills (from Tally):\n" + "\n".join(bill_lines)
+
+        return answer
 
     if tool_name == "get_overdue_invoices":
         invoices = data.get("invoices") or []
