@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 // Card frame shared by every dashboard table and chart. While loading
 // without any earlier data it shows a skeleton; with nothing to show it
 // explains why instead of rendering an empty frame.
-function Panel({ title, subtitle, icon: Icon, to, linkLabel = 'View report', loading, empty, children, className }) {
+function Panel({ title, subtitle, icon: Icon, to, linkLabel = 'View report', loading, empty, children, className, action }) {
   let body = children
 
   if (empty) {
@@ -30,6 +30,7 @@ function Panel({ title, subtitle, icon: Icon, to, linkLabel = 'View report', loa
           <h2>{title}</h2>
           {subtitle && <p>{subtitle}</p>}
         </div>
+        {action}
         {to && (
           <Link to={to} className="db-panel-link">
             {linkLabel}

@@ -1,6 +1,7 @@
 import { AlertTriangle, Clock } from 'lucide-react'
 
 import { formatAmount, formatDay } from './format'
+import { SensitiveFigure } from './SensitiveValue'
 
 // Tally leaves the Overdue column blank until a bill is past due, so a
 // blank with a due date means "not yet due", not "unknown".
@@ -27,7 +28,7 @@ function OverdueStatus({ days, dueDate }) {
 }
 
 // Largest pending bills from Tally's Bills Receivable / Payable report.
-function OutstandingTable({ bills, partyLabel }) {
+function OutstandingTable({ bills, partyLabel, hidden = false, revealed = false }) {
   return (
     <div className="db-table-scroll">
       <table className="db-table">
@@ -48,7 +49,13 @@ function OutstandingTable({ bills, partyLabel }) {
               </td>
               <td className="db-nowrap db-hide-sm">{bill.due_date ? formatDay(bill.due_date) : '—'}</td>
               <td><OverdueStatus days={bill.days_overdue} dueDate={bill.due_date} /></td>
-              <td className="db-num">{formatAmount(bill.amount)}</td>
+              <td className="db-num">
+                <SensitiveFigure
+                  value={formatAmount(bill.amount)}
+                  masked={hidden}
+                  revealed={revealed}
+                />
+              </td>
             </tr>
           ))}
         </tbody>

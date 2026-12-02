@@ -1,15 +1,17 @@
 import { useState } from 'react'
 
 import { formatAmount } from './format'
+import { SensitiveFigure } from './SensitiveValue'
 
 // Pending bills by how long they are overdue, as one stacked bar with a
 // legend. Buckets are ordered, so they share one hue that deepens with
 // age (an ordinal ramp) rather than unrelated colours.
-function AgeingBar({ buckets, label }) {
+function AgeingBar({ buckets, label, hidden = false, revealed = false }) {
   const [active, setActive] = useState(null)
 
   const rows = (buckets || []).filter((bucket) => bucket.amount > 0)
   const total = rows.reduce((sum, bucket) => sum + bucket.amount, 0)
+  const masked = Boolean(hidden) && !revealed
 
   if (!rows.length) return null
 
@@ -18,9 +20,13 @@ function AgeingBar({ buckets, label }) {
       <div
         className="db-ageing-bar"
         role="img"
-        aria-label={`${label} by age: ${rows
-          .map((bucket) => `${bucket.label} ${formatAmount(bucket.amount)}`)
-          .join(', ')}`}
+        aria-label={
+          masked
+            ? `${label} by age: values hidden`
+            : `${label} by age: ${rows
+              .map((bucket) => `${bucket.label} ${formatAmount(bucket.amount)}`)
+              .join(', ')}`
+        }
         onPointerLeave={() => setActive(null)}
       >
         {rows.map((bucket) => (
@@ -29,7 +35,7 @@ function AgeingBar({ buckets, label }) {
             className={`db-ageing-segment db-age--${bucket.key}${active === bucket.key ? ' is-active' : ''}`}
             style={{ flexGrow: bucket.amount }}
             onPointerEnter={() => setActive(bucket.key)}
-            title={`${bucket.label}: ${formatAmount(bucket.amount)}`}
+            title={masked ? bucket.label : `${bucket.label}: ${formatAmount(bucket.amount)}`}
           />
         ))}
       </div>
@@ -46,7 +52,15 @@ function AgeingBar({ buckets, label }) {
               <span className={`db-ageing-key db-age--${bucket.key}`} aria-hidden="true" />
               <span className="db-ageing-label">{bucket.label}</span>
               <span className="db-ageing-amount">
-                {bucket.amount > 0 ? formatAmount(bucket.amount) : '—'}
+                {bucket.amount > 0
+                  ? (
+                    <SensitiveFigure
+                      value={formatAmount(bucket.amount)}
+                      masked={hidden}
+                      revealed={revealed}
+                    />
+                  )
+                  : '—'}
               </span>
               {bucket.amount > 0 && (
                 <span className="db-ageing-share">

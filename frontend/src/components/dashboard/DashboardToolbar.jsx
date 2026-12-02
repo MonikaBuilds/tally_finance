@@ -3,6 +3,7 @@ import { Calendar, RefreshCw } from 'lucide-react'
 
 import { DASHBOARD_PRESETS, getRuntimeTodayISO, validateDateRange } from '../../utils/dashboardDateFilter'
 import { formatDay, formatTime } from './format'
+import HideDetailsSwitch from './HideDetailsSwitch'
 
 function TallyStatusPill({ status }) {
   const labels = {
@@ -27,6 +28,8 @@ function DashboardToolbar({
   onRefresh,
   loading,
   fetchedAt,
+  hideDetails,
+  onHideDetailsChange,
 }) {
   const [draft, setDraft] = useState({ from: filter.fromDate, to: filter.toDate })
   const [error, setError] = useState(null)
@@ -112,6 +115,8 @@ function DashboardToolbar({
             </button>
           )}
         </form>
+
+        <HideDetailsSwitch hidden={hideDetails} onChange={onHideDetailsChange} />
 
         <button
           type="button"

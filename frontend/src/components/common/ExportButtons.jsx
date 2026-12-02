@@ -2,11 +2,15 @@ import { useState } from 'react'
 import { FileDown, FileSpreadsheet, Loader2 } from 'lucide-react'
 import { downloadFile } from '../../api/client'
 
-function ExportButtons({ basePath, params = {}, filenameBase = 'report', disabled = false }) {
+function ExportButtons({ basePath, params = {}, filenameBase = 'report', disabled = false, confirmMessage }) {
   const [pending, setPending] = useState(null) // 'pdf' | 'xlsx' | null
   const [error, setError] = useState(null)
 
   async function handleDownload(format) {
+    // An export always contains the real figures, masked on screen or not,
+    // so ask before handing someone a file they did not expect.
+    if (confirmMessage && !window.confirm(confirmMessage)) return
+
     setPending(format)
     setError(null)
 

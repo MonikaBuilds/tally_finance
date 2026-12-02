@@ -1,11 +1,18 @@
 import { useState } from 'react'
 
 import { formatAmount, formatCompact, isNumber } from './format'
+import { maskAmount } from './masking'
 
 const SERIES = [
   { key: 'income', label: 'Sales', className: 'db-bar--sales' },
   { key: 'expense', label: 'Purchases', className: 'db-bar--purchases' },
 ]
+
+// Chart figures are fully masked (no trailing digits): an axis label or a
+// per-month value with a few digits showing would still read as data.
+function maskedTick(tick) {
+  return maskAmount(formatCompact(tick), 0)
+}
 
 // Round the axis to clean steps: 1, 2, 2.5 or 5 × a power of ten.
 function niceTicks(min, max, count = 4) {
@@ -42,8 +49,13 @@ function monthParts(label) {
   return [month, year ? `’${year.slice(-2)}` : '']
 }
 
-function IncomeExpenseChart({ points }) {
+function IncomeExpenseChart({ points, hidden = false, revealed = false }) {
   const [active, setActive] = useState(null)
+
+  // While hidden, no tooltip is shown at all: it is the easiest place to
+  // leak a real figure. The bars keep their shape (a bar's height is not
+  // readable as a number) but every printed value is masked.
+  const masked = Boolean(hidden) && !revealed
 
   const values = points.flatMap((point) =>
     SERIES.map((series) => point[series.key]).filter(isNumber).map(Number)
@@ -87,7 +99,7 @@ function IncomeExpenseChart({ points }) {
         <div className="db-chart-axis" aria-hidden="true">
           {ticks.map((tick) => (
             <span key={tick} style={{ bottom: `${y(tick)}%` }}>
-              {formatCompact(tick)}
+              {masked ? maskedTick(tick) : formatCompact(tick)}
             </span>
           ))}
         </div>
@@ -116,10 +128,10 @@ function IncomeExpenseChart({ points }) {
                 <div
                   key={point.from_date}
                   className={`db-chart-group${active === index ? ' is-active' : ''}`}
-                  tabIndex={0}
-                  aria-label={description}
-                  onPointerEnter={() => setActive(index)}
-                  onFocus={() => setActive(index)}
+                  tabIndex={masked ? -1 : 0}
+                  aria-label={masked ? `${point.month}: value hidden` : description}
+                  onPointerEnter={masked ? undefined : () => setActive(index)}
+                  onFocus={masked ? undefined : () => setActive(index)}
                   onBlur={() => setActive(null)}
                 >
                   {point.status === 'unverified' && (
@@ -153,7 +165,7 @@ function IncomeExpenseChart({ points }) {
             })}
           </div>
 
-          {activePoint && (
+          {activePoint && !masked && (
             <div
               className={`db-tooltip${tooltipAlign}`}
               style={{ left: `${tooltipLeft}%` }}
@@ -189,7 +201,11 @@ function IncomeExpenseChart({ points }) {
               {missingReason(point)
                 ? <td colSpan={SERIES.length}>{missingReason(point)}</td>
                 : SERIES.map((series) => (
-                  <td key={series.key}>{formatAmount(point[series.key], { missing: '—' })}</td>
+                  <td key={series.key}>
+                    {masked
+                      ? maskAmount(formatAmount(point[series.key], { missing: '—' }), 0)
+                      : formatAmount(point[series.key], { missing: '—' })}
+                  </td>
                 ))}
             </tr>
           ))}
