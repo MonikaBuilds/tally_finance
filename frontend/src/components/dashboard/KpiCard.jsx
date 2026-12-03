@@ -2,7 +2,7 @@ import { Link } from 'react-router'
 import { ChevronRight } from 'lucide-react'
 
 import { isNumber } from './format'
-import { RevealButton, SensitiveFigure } from './SensitiveValue'
+import { SensitiveFigure } from './SensitiveValue'
 
 // One headline figure. `source` is the backend's metric_sources entry:
 // it names the Tally report behind the value and, when Tally could not
@@ -10,9 +10,8 @@ import { RevealButton, SensitiveFigure } from './SensitiveValue'
 // `delta`, when given, compares with the previous period:
 // { text: '▲ 12% vs FY 2024-25', tone: 'up' | 'down' | 'flat' }.
 //
-// `privacy` carries { hidden, revealed, onReveal, onHide }. The eye
-// button sits OUTSIDE the link and on top of it, because a <button>
-// nested inside an <a> is invalid HTML and breaks keyboard navigation.
+// `privacy` carries { hidden }: the dashboard's single Hide details
+// switch decides whether the figure is shown.
 function KpiCard({
   label,
   icon: Icon,
@@ -90,16 +89,6 @@ function KpiCard({
     </>
   )
 
-  const eye = hidden ? (
-    <RevealButton
-      label={label}
-      revealed={revealed}
-      onReveal={privacy.onReveal}
-      onHide={privacy.onHide}
-      className="db-kpi-eye"
-    />
-  ) : null
-
   const inner = to ? (
     <Link to={to} className={`db-kpi db-kpi--link db-kpi--${theme}`} title={sourceNote}>
       {content}
@@ -110,15 +99,7 @@ function KpiCard({
     </div>
   )
 
-  if (!eye) return inner
-
-  // The eye overlays the card corner; the card keeps its link behaviour.
-  return (
-    <div className="db-kpi-shell">
-      {inner}
-      {eye}
-    </div>
-  )
+  return inner
 }
 
 export default KpiCard

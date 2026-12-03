@@ -4,10 +4,8 @@
  */
 
 // How many trailing digits of a figure stay readable while it is hidden.
-// Set to 0 for a full mask. Partial masking intentionally exposes these
-// digits, so it is less private than a full mask: keep it small, and do
-// not rely on it for highly sensitive values.
-export const VISIBLE_DIGITS = 3
+// 0 = full mask: no digit of the real figure is shown.
+export const VISIBLE_DIGITS = 0
 
 const BULLET = '•'
 
@@ -33,11 +31,12 @@ export function placeholderFor(display) {
 }
 
 /*
- * Partial mask: every digit becomes a bullet except the last few.
+ * Mask: every digit becomes a bullet (the last `visibleDigits` stay
+ * readable only if a caller asks for it; the default is none).
  *
- *   "₹ 32,85,000 Dr"  ->  "₹ ••,••,000 Dr"
- *   "₹ 74,10,000"     ->  "₹ ••,••,000"
- *   "−₹ 4,00,000"     ->  "−₹ •,••,000"
+ *   "₹ 32,85,000 Dr"  ->  "₹ ••,••,••• Dr"
+ *   "₹ 74,10,000"     ->  "₹ ••,••,•••"
+ *   "−₹ 4,00,000"     ->  "−₹ •,••,•••"
  *
  * Rules that keep it from leaking more than intended:
  *  - Only the whole-number part ever shows digits; a decimal part is

@@ -1,12 +1,11 @@
 import { formatBalance } from './format'
-import { RevealButton, SensitiveFigure } from './SensitiveValue'
+import { SensitiveFigure } from './SensitiveValue'
 
 // Every ledger under Cash-in-Hand or Bank Accounts, largest balance first.
 //
-// The closing balances are protected as one column: a single eye in the
-// column header reveals the whole column, which is what the header
-// promises. The account names stay visible - the figures are what leak.
-function CashBankList({ accounts, hidden = false, revealed = false, onReveal, onHide }) {
+// The closing balances are hidden by the dashboard's Hide details switch.
+// The account names stay visible - the figures are what leak.
+function CashBankList({ accounts, hidden = false, revealed = false }) {
   const sorted = [...accounts].sort(
     (a, b) => Math.abs(Number(b.balance) || 0) - Math.abs(Number(a.balance) || 0)
   )
@@ -19,18 +18,7 @@ function CashBankList({ accounts, hidden = false, revealed = false, onReveal, on
             <th scope="col">Account</th>
             <th scope="col" className="db-hide-sm">Type</th>
             <th scope="col" className="db-num">
-              <span className="db-th-with-eye">
-                Closing balance
-                {hidden && (
-                  <RevealButton
-                    label="all closing balances"
-                    revealed={revealed}
-                    onReveal={onReveal}
-                    onHide={onHide}
-                    className="db-th-eye"
-                  />
-                )}
-              </span>
+              Closing balance
             </th>
           </tr>
         </thead>

@@ -58,6 +58,10 @@ function DashboardToolbar({
 
   return (
     <header className="db-toolbar">
+      <div className="db-toolbar-top">
+        <HideDetailsSwitch hidden={hideDetails} onChange={onHideDetailsChange} />
+      </div>
+
       <div className="db-toolbar-heading">
         <div className="db-title-row">
           <h1>Dashboard</h1>
@@ -115,8 +119,6 @@ function DashboardToolbar({
             </button>
           )}
         </form>
-
-        <HideDetailsSwitch hidden={hideDetails} onChange={onHideDetailsChange} />
 
         <button
           type="button"

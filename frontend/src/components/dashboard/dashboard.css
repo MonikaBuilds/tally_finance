@@ -110,6 +110,13 @@
   box-shadow: var(--shadow-sm);
 }
 
+.db-toolbar-top {
+  flex: 0 0 100%;
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: -4px;
+}
+
 .db-title-row {
   display: flex;
   align-items: center;

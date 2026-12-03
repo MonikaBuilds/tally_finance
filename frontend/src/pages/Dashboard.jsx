@@ -32,7 +32,6 @@ import OutstandingTable from '../components/dashboard/OutstandingTable'
 import CashBankList from '../components/dashboard/CashBankList'
 import AgeingBar from '../components/dashboard/AgeingBar'
 import PeriodNotice from '../components/dashboard/PeriodNotice'
-import { RevealButton } from '../components/dashboard/SensitiveValue'
 import useAutoHide from '../hooks/useAutoHide'
 import ExportButtons from '../components/common/ExportButtons'
 import { formatAmount, formatBalance, formatDay, describeUnverifiedMonths, isNumber } from '../components/dashboard/format'
@@ -241,7 +240,6 @@ function Dashboard() {
   const plPeriodHint = periodHint
 
   const kpi = (props) => {
-    // Each card owns its own reveal window, keyed by its source key.
     const key = props.sourceKey
     return (
       <KpiCard
@@ -251,8 +249,6 @@ function Dashboard() {
         privacy={{
           hidden: privacy.hidden,
           revealed: privacy.isRevealed(key),
-          onReveal: () => privacy.reveal(key),
-          onHide: () => privacy.hideKey(key),
         }}
         {...props}
       />
@@ -448,16 +444,6 @@ function Dashboard() {
             }
             to="/reports/profit-loss"
             loading={monthlyLoading}
-            action={
-              privacy.hidden && (
-                <RevealButton
-                  label="chart values"
-                  revealed={privacy.isRevealed('sales_chart')}
-                  onReveal={() => privacy.reveal('sales_chart')}
-                  onHide={() => privacy.hideKey('sales_chart')}
-                />
-              )
-            }
             empty={
               hasSeries ? null
                 : monthlyLoading ? 'loading'
@@ -489,8 +475,6 @@ function Dashboard() {
               accounts={accounts || []}
               hidden={privacy.hidden}
               revealed={privacy.isRevealed('cash_bank')}
-              onReveal={() => privacy.reveal('cash_bank')}
-              onHide={() => privacy.hideKey('cash_bank')}
             />
           </Panel>
         </div>
@@ -508,16 +492,6 @@ function Dashboard() {
             linkLabel="View all"
             loading={loading}
             empty={receivablesEmpty}
-            action={
-              privacy.hidden && (
-                <RevealButton
-                  label="receivables figures"
-                  revealed={privacy.isRevealed('receivables')}
-                  onReveal={() => privacy.reveal('receivables')}
-                  onHide={() => privacy.hideKey('receivables')}
-                />
-              )
-            }
           >
             <AgeingBar
               buckets={data.receivables_ageing}
@@ -545,16 +519,6 @@ function Dashboard() {
             linkLabel="View all"
             loading={loading}
             empty={payablesEmpty}
-            action={
-              privacy.hidden && (
-                <RevealButton
-                  label="payables figures"
-                  revealed={privacy.isRevealed('payables')}
-                  onReveal={() => privacy.reveal('payables')}
-                  onHide={() => privacy.hideKey('payables')}
-                />
-              )
-            }
           >
             <AgeingBar
               buckets={data.payables_ageing}
@@ -579,16 +543,6 @@ function Dashboard() {
             to="/reports/profit-loss"
             loading={loading}
             empty={emptyText(Boolean(data.sales_breakdown?.length), 'No income lines in Tally for this period.')}
-            action={
-              privacy.hidden && (
-                <RevealButton
-                  label="income breakdown"
-                  revealed={privacy.isRevealed('sales_breakdown')}
-                  onReveal={() => privacy.reveal('sales_breakdown')}
-                  onHide={() => privacy.hideKey('sales_breakdown')}
-                />
-              )
-            }
           >
             <BreakdownList
               items={data.sales_breakdown}
@@ -606,16 +560,6 @@ function Dashboard() {
             to="/reports/profit-loss"
             loading={loading}
             empty={emptyText(Boolean(data.expense_breakdown?.length), 'No direct or indirect expenses in Tally for this period.')}
-            action={
-              privacy.hidden && (
-                <RevealButton
-                  label="expense breakdown"
-                  revealed={privacy.isRevealed('expense_breakdown')}
-                  onReveal={() => privacy.reveal('expense_breakdown')}
-                  onHide={() => privacy.hideKey('expense_breakdown')}
-                />
-              )
-            }
           >
             <BreakdownList
               items={data.expense_breakdown}
