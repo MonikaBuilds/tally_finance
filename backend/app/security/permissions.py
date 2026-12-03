@@ -616,6 +616,116 @@ def user_has_permission(
         connection.close()
 
 
+SENSITIVE_DATA_PERMISSION = "sensitive_data"
+
+# Chatbot tools that expose confidential financial, banking, profitability,
+# statement, or tax figures and therefore require `sensitive_data` for
+# non-admin users.
+SENSITIVE_CHATBOT_TOOLS: frozenset[str] = frozenset({
+    # Bank and cash
+    "get_bank_balance",
+    "get_cash_balance",
+    "get_bank_transactions",
+    "get_cash_transactions",
+    "get_cash_flow_summary",
+    # Profit and business performance
+    "get_net_profit",
+    "get_profit_loss",
+    "get_profitability_summary",
+    "get_financial_summary",
+    "get_revenue",
+    "get_expenses",
+    "get_top_expenses",
+    "get_financial_trends",
+    "get_period_trend",
+    "get_period_comparison",
+    "get_company_comparison",
+    "get_customer_profitability",
+    "get_product_profitability",
+    "get_cost_centre_analysis",
+    # Balance Sheet and Trial Balance
+    "get_balance_sheet",
+    "get_trial_balance",
+    # Tax
+    "get_gst_summary",
+    "get_input_gst",
+    "get_output_gst",
+    "get_tax_liability",
+    "get_tds_summary",
+    "get_tds_payable",
+    "get_tds_receivable",
+    "get_tds_transactions",
+})
+
+SENSITIVE_MONTHLY_METRICS: frozenset[str] = frozenset({
+    "revenue",
+    "expenses",
+    "net_profit",
+})
+
+# Tally ledger parent groups whose balances/transactions expose sensitive
+# bank, cash, tax, revenue, expense, or profit & loss information.
+SENSITIVE_LEDGER_GROUPS: frozenset[str] = frozenset({
+    "bank accounts",
+    "bank od a/c",
+    "bank occ a/c",
+    "cash-in-hand",
+    "duties & taxes",
+    "direct expenses",
+    "indirect expenses",
+    "expenses (direct)",
+    "expenses (indirect)",
+    "sales accounts",
+    "direct incomes",
+    "indirect incomes",
+    "income (direct)",
+    "income (indirect)",
+    "profit & loss a/c",
+})
+
+
+def requires_sensitive_data(
+    tool_name: str,
+    arguments: dict | None = None,
+) -> bool:
+    """
+    Return True when executing the given chatbot tool (with optional arguments)
+    exposes sensitive financial data.
+    """
+    if not tool_name:
+        return False
+
+    if tool_name in SENSITIVE_CHATBOT_TOOLS:
+        return True
+
+    if tool_name == "get_monthly_summary" and arguments is not None:
+        metric = str(arguments.get("metric") or "revenue").strip().casefold()
+        return metric in SENSITIVE_MONTHLY_METRICS
+
+    return False
+
+
+def user_has_sensitive_data_access(
+    user_id: str,
+) -> bool:
+    """
+    Return True when the user may access sensitive financial data in the chatbot.
+
+    Superadmin and Admin users have full access; other users require the
+    `sensitive_data` permission.
+    """
+    if not user_id:
+        return False
+
+    if is_superadmin(user_id) or is_admin(user_id):
+        return True
+
+    return user_has_permission(
+        user_id,
+        SENSITIVE_DATA_PERMISSION,
+    )
+
+
 def can_execute_tool(
     user_id: str,
     tool_name: str,
@@ -651,6 +761,67 @@ def can_execute_tool(
     return user_has_permission(
         user_id,
         required_permission,
+    ) and (
+        not requires_sensitive_data(tool_name)
+        or user_has_sensitive_data_access(user_id)
+    )
+
+
+def can_execute_tool_with_args(
+    user_id: str,
+    tool_name: str,
+    arguments: dict | None = None,
+) -> bool:
+    """
+    Like `can_execute_tool`, also enforcing argument-dependent sensitive data
+    rules (such as `get_monthly_summary` metrics).
+    """
+    if not user_id or not tool_name:
+        return False
+
+    required_permission = get_required_permission(tool_name)
+    if required_permission is None:
+        return False
+
+    if is_superadmin(user_id):
+        return True
+
+    if not user_has_permission(user_id, required_permission):
+        return False
+
+    if requires_sensitive_data(tool_name, arguments):
+        return user_has_sensitive_data_access(user_id)
+
+    return True
+
+
+def get_tool_denial_message(
+    user_id: str | None,
+    tool_name: str,
+    arguments: dict | None = None,
+) -> str:
+    """
+    Return a clear authorization error message explaining which permission
+    is missing for a denied chatbot tool.
+    """
+    req_perm = get_required_permission(tool_name)
+    if (
+        user_id
+        and req_perm
+        and user_has_permission(user_id, req_perm)
+        and requires_sensitive_data(tool_name, arguments)
+        and not user_has_sensitive_data_access(user_id)
+    ):
+        return (
+            "You are not authorized to access sensitive financial data "
+            "('Sensitive Data Access' permission required). "
+            "Please contact your administrator to request access."
+        )
+
+    perm_label = f"'{req_perm.title()}'" if req_perm else "this type of financial"
+    return (
+        f"You are not authorized to access {perm_label} data. "
+        "Please contact your administrator to request access."
     )
 
 
@@ -661,6 +832,7 @@ DEFAULT_PERMISSIONS: tuple[tuple[str, str, str, str, str], ...] = (
     ("inventory", "Inventory / Stock", "Inventory", "Stock Management", "Access stock summaries, stock items, stock details, stock movement and inventory analysis."),
     ("banking", "Banking", "Banking", "Bank and Cash", "Access bank accounts, cash and bank transactions, balances and related banking information."),
     ("tax", "Tax / TDS", "Taxation", "TDS and GST", "Access TDS, GST and other supported tax-related information."),
+    ("sensitive_data", "Sensitive Data Access", "Chatbot", "Confidential Data", "Access sensitive financial data in the chatbot, including bank and cash, profit and loss, balance sheet, trial balance, and tax details."),
 )
 
 DEFAULT_TOOL_PERMISSIONS: dict[str, str] = {

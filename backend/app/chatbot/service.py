@@ -1,6 +1,6 @@
 import re
 from starlette.concurrency import run_in_threadpool
-from app.security.permissions import can_execute_tool
+from app.security.permissions import can_execute_tool, requires_sensitive_data, user_has_sensitive_data_access
 from app.chatbot.context import follow_up_selection, FOLLOW_UP
 from app.chatbot.exports import save_export, load_export
 from app.chatbot.executor import execute_tool
@@ -290,6 +290,8 @@ async def process_chat_message(
                 return {"success": False, "source": "authorization", "intent": "export_excel",
                         "answer": "Your current company access does not allow this report export.", "data": None, "session_id": session_id}
             permitted = await run_in_threadpool(can_execute_tool, user_id, record["tool_name"])
+            if permitted and record["tool_name"] == "get_monthly_summary" and requires_sensitive_data(record["tool_name"], record.get("arguments")):
+                permitted = await run_in_threadpool(user_has_sensitive_data_access, user_id)
             if not permitted:
                 return {"success": False, "source": "authorization", "intent": "export_excel",
                         "answer": "Your current permissions do not allow this report export.", "data": None, "session_id": session_id}
@@ -319,6 +321,18 @@ async def process_chat_message(
             session = await get_session_state(user_id, company_name, session_id)
             if session and session.get("last_data") and session.get("last_tool") in ("get_profit_loss", "get_trial_balance", "get_balance_sheet"):
                 tool_name = session["last_tool"]
+                permitted = await run_in_threadpool(can_execute_tool, user_id, tool_name)
+                if permitted and tool_name == "get_monthly_summary" and requires_sensitive_data(tool_name, session.get("last_arguments")):
+                    permitted = await run_in_threadpool(user_has_sensitive_data_access, user_id)
+                if not permitted:
+                    return {
+                        "success": False,
+                        "source": "authorization",
+                        "intent": tool_name,
+                        "answer": "You are not authorized to access this report. Please contact your administrator to request access.",
+                        "data": None,
+                        "session_id": session_id,
+                    }
                 answer = format_tool_response(tool_name, {"success": True, "source": "tally", "data": session["last_data"]})
                 return {
                     "success": True,

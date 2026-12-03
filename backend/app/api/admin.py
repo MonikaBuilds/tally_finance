@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from app.security.auth import UserContext
 from app.security.permissions import (
+    SENSITIVE_DATA_PERMISSION,
     assign_permission_to_user,
     assign_role_to_user,
     can_manage_role,
@@ -171,6 +172,9 @@ def ensure_can_manage_permission(
     if is_superadmin(current_user.user_id):
         return
 
+    if is_admin(current_user.user_id) and permission_code == SENSITIVE_DATA_PERMISSION:
+        return
+
     if not user_has_permission(
         current_user.user_id,
         permission_code,
@@ -297,7 +301,7 @@ def list_permissions(
         visible_permissions = [
             permission
             for permission in permissions
-            if user_has_permission(
+            if (is_admin(current_user.user_id) and permission["permission_code"] == SENSITIVE_DATA_PERMISSION) or user_has_permission(
                 current_user.user_id,
                 permission["permission_code"],
             )

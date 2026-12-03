@@ -7,7 +7,13 @@ from datetime import date, datetime
 from typing import Any
 
 from app.chatbot.tool_registry import TOOL_FUNCTIONS
-from app.security.permissions import can_execute_tool, get_required_permission
+from app.security.permissions import (
+    SENSITIVE_LEDGER_GROUPS,
+    can_execute_tool,
+    get_required_permission,
+    requires_sensitive_data,
+    user_has_sensitive_data_access,
+)
 from app.cache.config import cache_settings
 from app.cache.keys import build_cache_key
 from app.cache.manager import cache_manager
@@ -261,6 +267,31 @@ def _prepare_arguments(
     return prepared
 
 
+async def _is_sensitive_ledger(
+    company_name: str | None,
+    ledger_name: str | None,
+) -> bool:
+    """Return True when the target ledger belongs to a sensitive Tally group."""
+    if not ledger_name or not isinstance(ledger_name, str):
+        return False
+
+    from app.chatbot.resolver import resolve_name
+    from app.tally.service import fetch_ledger_list
+
+    ledgers = await fetch_ledger_list(company_name=company_name)
+    available_names = [l["name"] for l in ledgers if l.get("name")]
+    resolution = resolve_name(requested_name=ledger_name, available_names=available_names)
+    if resolution.status != "resolved" or not resolution.value:
+        return False
+
+    target_lower = resolution.value.strip().casefold()
+    for ledger in ledgers:
+        if (ledger.get("name") or "").strip().casefold() == target_lower:
+            parent = (ledger.get("parent") or "").strip().casefold()
+            return parent in SENSITIVE_LEDGER_GROUPS
+    return False
+
+
 class _NonCacheableToolResult(Exception):
     def __init__(self, result: dict):
         self.result = result
@@ -330,6 +361,43 @@ async def execute_tool(
                 arguments
             )
         )
+
+        # Enforce argument-dependent sensitive data rules (e.g., monthly revenue/expenses/net_profit
+        # and direct ledger lookups for Bank/Cash/Tax/Expense/Sales ledgers).
+        if (
+            tool_name == "get_monthly_summary"
+            and requires_sensitive_data(tool_name, prepared_arguments)
+            and not user_has_sensitive_data_access(user_id)
+        ):
+            return {
+                "success": False,
+                "source": "authorization",
+                "message": (
+                    "You are not authorized to access sensitive financial data "
+                    "('Sensitive Data Access' permission required). "
+                    "Please contact your administrator to request access."
+                ),
+                "data": None,
+            }
+
+        if (
+            tool_name in {"get_ledger_balance", "get_ledger_report", "get_ledger_transactions"}
+            and not user_has_sensitive_data_access(user_id)
+            and await _is_sensitive_ledger(
+                prepared_arguments.get("company_name"),
+                prepared_arguments.get("ledger_name"),
+            )
+        ):
+            return {
+                "success": False,
+                "source": "authorization",
+                "message": (
+                    "You are not authorized to access sensitive financial data "
+                    "('Sensitive Data Access' permission required). "
+                    "Please contact your administrator to request access."
+                ),
+                "data": None,
+            }
 
         tool_function = (
             TOOL_FUNCTIONS[

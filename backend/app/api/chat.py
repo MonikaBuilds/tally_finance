@@ -17,7 +17,7 @@ from app.chatbot.schemas import (
 )
 from app.chatbot.service import process_chat_message
 from app.chatbot.exports import load_export, export_excel
-from app.security.permissions import can_execute_tool
+from app.security.permissions import can_execute_tool, requires_sensitive_data, user_has_sensitive_data_access
 from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 from uuid import UUID
@@ -156,6 +156,8 @@ async def download_chat_excel(token: UUID, company_name: str, current_user: User
     for included_company in (record.get("arguments") or {}).get("company_names", []):
         authorize_company(user=current_user, requested_company=included_company)
     permitted = await run_in_threadpool(can_execute_tool, current_user.user_id, record["tool_name"])
+    if permitted and record["tool_name"] == "get_monthly_summary" and requires_sensitive_data(record["tool_name"], record.get("arguments")):
+        permitted = await run_in_threadpool(user_has_sensitive_data_access, current_user.user_id)
     if not permitted:
         raise HTTPException(status_code=403, detail="Your current permissions do not allow this report export.")
     content = await run_in_threadpool(export_excel, record)
