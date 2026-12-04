@@ -23,7 +23,7 @@ function TallyStatus() {
     setCompanies(null)
 
     try {
-      const result = await apiGet('/tally/companies')
+      const result = await apiGet('/tally/companies?force_refresh=true')
       setCompanies(result)
     } catch (err) {
       setCompanies({ success: false, error: err.message })

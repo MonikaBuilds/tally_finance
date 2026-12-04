@@ -22,7 +22,10 @@ from app.security.permissions import (
     user_has_permission,
 )
 
+from app.tally.service import fetch_companies
+
 from app.security.user_store import (
+    add_user_companies,
     create_user,
     delete_user,
     get_all_users,
@@ -629,6 +632,65 @@ def update_user_status(
 
 class UpdateUserCompaniesRequest(BaseModel):
     companies: list[str]
+
+
+@router.post("/companies/sync")
+async def sync_companies_from_tally(
+    current_user: UserContext = Depends(require_admin),
+):
+    """
+    Discover the companies currently open in Tally and add them to the
+    signed-in Superadmin's own company access (additive, never removes).
+
+    Admins can then assign any of those companies to other users, because
+    assignment is validated against the manager's own company scope.
+    """
+    if not is_superadmin(current_user.user_id):
+        raise HTTPException(
+            status_code=403,
+            detail="Only a Superadmin can sync companies from Tally.",
+        )
+
+    organization_id = get_user_organization_id(current_user.user_id)
+    if not organization_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Organization access is not configured.",
+        )
+
+    try:
+        discovered = await fetch_companies(
+            force_refresh=True,
+            org_id=str(organization_id),
+        )
+    except Exception as exc:
+        logger.warning("Company sync failed", exc_info=True)
+        raise HTTPException(
+            status_code=502,
+            detail="Unable to fetch companies from Tally.",
+        ) from exc
+
+    names = [
+        company.get("name", "").strip()
+        for company in discovered
+        if company.get("name", "").strip()
+    ]
+
+    if not names:
+        raise HTTPException(
+            status_code=404,
+            detail="Tally returned no open companies.",
+        )
+
+    before = set(get_user_companies(current_user.user_id))
+    companies = add_user_companies(current_user.user_id, names)
+
+    return {
+        "success": True,
+        "companies": list(companies),
+        "added": sorted(set(companies) - before),
+        "discovered": names,
+    }
 
 
 @router.put(

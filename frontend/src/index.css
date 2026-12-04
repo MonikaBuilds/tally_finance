@@ -221,9 +221,142 @@ textarea {
   margin: 0 auto;
 }
 
-/* Mobile-only top bar */
+/* Persistent top bar with Tally status & company switcher */
 .topbar {
-  display: none;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.topbar-left,
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.topbar-title {
+  color: var(--text-h);
+  font-weight: 600;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.topbar-tally-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.topbar-tally-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.topbar-tally-pill--connected {
+  color: var(--positive, #15803d);
+  background: var(--positive-soft, #dcfce7);
+  border-color: color-mix(in srgb, var(--positive, #15803d) 25%, transparent);
+}
+
+.topbar-tally-pill--disconnected {
+  color: var(--negative, #b91c1c);
+  background: var(--negative-soft, #fee2e2);
+  border-color: color-mix(in srgb, var(--negative, #b91c1c) 25%, transparent);
+}
+
+.topbar-company {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  min-width: 0;
+  max-width: 320px;
+}
+
+.topbar-company-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.topbar-company-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.topbar-company-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-subtle);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.topbar-company-name {
+  color: var(--text-h);
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar-company-select {
+  min-width: 140px;
+  max-width: 240px;
+  margin-top: 2px;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-h);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.company-unavailable-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--warning, #d97706) 35%, transparent);
+  border-radius: var(--radius);
+  background: var(--warning-soft, #fef3c7);
+  color: var(--warning-text, #92400e);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.company-unavailable-banner svg {
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .sidebar-backdrop {
@@ -2618,21 +2751,17 @@ textarea {
   }
 
   .topbar {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    height: 56px;
-    padding: 0 12px;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface);
+    gap: 8px;
+    padding: 8px 12px;
   }
 
-  .topbar-title {
-    color: var(--text-h);
-    font-weight: 600;
+  .topbar-company {
+    max-width: 190px;
+    padding: 4px 8px;
+  }
+
+  .topbar-company-select {
+    min-width: 100px;
   }
 
   /* On mobile the sidebar is an off-canvas drawer. Layout always
@@ -3083,3 +3212,62 @@ textarea {
 
 .chat-download { margin-top: 10px; white-space: normal; }
 .chat-download .btn { max-width: 100%; }
+
+
+/* Company assignment (User Management) */
+.company-sync-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
+.company-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 8px 0;
+}
+
+.company-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.company-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 0;
+}
+
+/* Checkboxes must not inherit the full-width text-input styling */
+.company-check input[type="checkbox"],
+.form-field .company-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  padding: 0;
+  margin: 0;
+  flex: none;
+  box-shadow: none;
+  accent-color: var(--accent);
+}
+
+.company-check,
+.form-field .company-check {
+  white-space: nowrap;
+  font-weight: 400;
+  color: var(--text-h);
+}
+
+/* In the create-user form the list stacks neatly under the label */
+.form-field .company-checklist {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 0 0;
+}

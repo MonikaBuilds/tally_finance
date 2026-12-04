@@ -3,6 +3,7 @@ import {
   apiGet,
   apiPost,
   apiPatch,
+  apiPut,
   apiDelete,
 } from '../api/client'
 import {
@@ -29,6 +30,8 @@ function UserManagement() {
   const [updating, setUpdating] = useState(null)
   const [message, setMessage] = useState(null)
   const [creatingUser, setCreatingUser] = useState(false)
+  const [syncing, setSyncing] = useState(false)
+  const [companyDrafts, setCompanyDrafts] = useState({})
 
   const currentUser = (() => {
     try {
@@ -155,6 +158,94 @@ function UserManagement() {
   }
 
 
+  function toggleNewUserCompany(company) {
+    setNewUser((current) => ({
+      ...current,
+      companies: current.companies.includes(company)
+        ? current.companies.filter((name) => name !== company)
+        : [...current.companies, company],
+    }))
+  }
+
+
+  function getCompanyDraft(user) {
+    return companyDrafts[user.user_id] ?? user.companies ?? []
+  }
+
+
+  function toggleUserCompany(user, company) {
+    const draft = getCompanyDraft(user)
+
+    setCompanyDrafts((current) => ({
+      ...current,
+      [user.user_id]: draft.includes(company)
+        ? draft.filter((name) => name !== company)
+        : [...draft, company],
+    }))
+  }
+
+
+  async function handleSaveCompanies(user) {
+    const operationKey = `${user.user_id}-companies`
+
+    setUpdating(operationKey)
+    setError(null)
+    setMessage(null)
+
+    try {
+      await apiPut(
+        `/admin/users/${user.user_id}/companies`,
+        { companies: getCompanyDraft(user) }
+      )
+
+      setCompanyDrafts((current) => {
+        const next = { ...current }
+        delete next[user.user_id]
+        return next
+      })
+
+      setMessage(`Company access updated for ${user.username}.`)
+      await loadAdminData(false)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setUpdating(null)
+    }
+  }
+
+
+  async function handleSyncCompanies() {
+    setSyncing(true)
+    setError(null)
+    setMessage(null)
+
+    try {
+      const result = await apiPost('/admin/companies/sync')
+
+      // Keep the stored session in step with the new company scope.
+      const stored = JSON.parse(
+        sessionStorage.getItem('chat_user') || 'null'
+      )
+      if (stored) {
+        sessionStorage.setItem(
+          'chat_user',
+          JSON.stringify({ ...stored, companies: result.companies })
+        )
+      }
+
+      setMessage(
+        result.added.length > 0
+          ? `Added from Tally: ${result.added.join(', ')}. Reload the page to see them in the header switcher.`
+          : 'Your company list is already up to date with Tally.'
+      )
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSyncing(false)
+    }
+  }
+
+
   async function handleAssign(userId, permissionCode) {
     const operationKey =
       `${userId}-${permissionCode}`
@@ -262,6 +353,26 @@ function UserManagement() {
 
       {!loading && (
         <>
+          {isSuperadmin && (
+            <div className="company-sync-bar">
+              <button
+                type="button"
+                className="btn btn--sm btn-secondary"
+                onClick={handleSyncCompanies}
+                disabled={syncing}
+              >
+                {syncing ? (
+                  <>
+                    <Loader2 size={14} className="spin" />
+                    Syncing...
+                  </>
+                ) : (
+                  'Sync companies from Tally'
+                )}
+              </button>
+            </div>
+          )}
+
           <Card
             title="Create New User"
             subtitle="New users can sign in immediately with these credentials"
@@ -307,37 +418,26 @@ function UserManagement() {
                 </div>
 
                 <div className="form-field">
-                  <label htmlFor="company">
+                  <label>
                     Company
                   </label>
 
-                  <select
-                    id="company"
-                    value={newUser.companies[0] || ''}
-                    onChange={(event) =>
-                      setNewUser((current) => ({
-                        ...current,
-                        companies: event.target.value
-                          ? [event.target.value]
-                          : [],
-                      }))
-                    }
-                    required
-                    disabled={creatingUser}
-                  >
-                    <option value="">
-                      Select a company
-                    </option>
-
+                  <div className="company-checklist">
                     {(currentUser?.companies || []).map((company) => (
-                      <option
+                      <label
                         key={company}
-                        value={company}
+                        className="company-check"
                       >
+                        <input
+                          type="checkbox"
+                          checked={newUser.companies.includes(company)}
+                          onChange={() => toggleNewUserCompany(company)}
+                          disabled={creatingUser}
+                        />
                         {company}
-                      </option>
+                      </label>
                     ))}
-                  </select>
+                  </div>
                 </div>
 
                 <div className="form-field">
@@ -503,6 +603,43 @@ function UserManagement() {
                             </button>
                           </div>
                         </div>
+
+                        {!user.roles.includes('superadmin') && (
+                          <div className="company-editor">
+                            <strong>Companies</strong>
+
+                            <div className="company-checklist">
+                              {(currentUser?.companies || []).map((company) => (
+                                <label
+                                  key={company}
+                                  className="company-check"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={getCompanyDraft(user).includes(company)}
+                                    onChange={() => toggleUserCompany(user, company)}
+                                  />
+                                  {company}
+                                </label>
+                              ))}
+                            </div>
+
+                            <button
+                              type="button"
+                              className="btn btn--sm btn-secondary"
+                              disabled={
+                                updating === `${user.user_id}-companies` ||
+                                getCompanyDraft(user).length === 0 ||
+                                companyDrafts[user.user_id] === undefined
+                              }
+                              onClick={() => handleSaveCompanies(user)}
+                            >
+                              {updating === `${user.user_id}-companies`
+                                ? 'Saving...'
+                                : 'Save companies'}
+                            </button>
+                          </div>
+                        )}
 
                         <div className="permission-grid">
                           {permissions.map((permission) => {

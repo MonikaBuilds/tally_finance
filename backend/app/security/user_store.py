@@ -752,6 +752,50 @@ def set_user_companies(
         connection.close()
 
 
+def add_user_companies(
+    user_id: str,
+    companies: list[str],
+) -> tuple[str, ...]:
+    """
+    Add company assignments for a user WITHOUT removing existing ones.
+
+    Unlike set_user_companies this does not revoke the user's sessions,
+    so it is safe to call for the signed-in user (company sync).
+    Returns the user's full company tuple after the insert.
+    """
+    clean_user_id = user_id.strip() if user_id else ""
+    if not clean_user_id:
+        raise ValueError("user_id is required")
+
+    clean_companies = sorted(
+        {c.strip() for c in companies if c and c.strip()}
+    )
+    if not clean_companies:
+        raise ValueError("at least one company is required")
+
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    try:
+        cursor.executemany(
+            """
+            INSERT IGNORE INTO user_companies (user_id, company_name)
+            VALUES (%s, %s)
+            """,
+            [(clean_user_id, name) for name in clean_companies],
+        )
+        connection.commit()
+        _invalidate_auth_state(clean_user_id)
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        cursor.close()
+        connection.close()
+
+    return tuple(get_user_companies(clean_user_id))
+
+
 def authenticate_user(
     username: str,
     password: str,
