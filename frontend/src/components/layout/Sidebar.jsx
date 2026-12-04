@@ -10,6 +10,7 @@ import {
 
 import { NAV_SECTIONS } from './navConfig'
 import { canOpen } from '../../utils/permissions'
+import { CompanySelect } from '../common/CompanyDropdown'
 
 
 function getCurrentUser() {
@@ -154,26 +155,13 @@ function Sidebar({
           <span>Company</span>
 
           {canSwitchCompany ? (
-            <select
-              className="sidebar-company-select"
+            <CompanySelect
+              options={companies}
               value={selectedCompany || ''}
-              onChange={(event) =>
-                onCompanyChange?.(
-                  event.target.value
-                )
-              }
-              aria-label="Select company"
-              title={companyLabel}
-            >
-              {companies.map((company) => (
-                <option
-                  key={company}
-                  value={company}
-                >
-                  {company}
-                </option>
-              ))}
-            </select>
+              onChange={(next) => onCompanyChange?.(next)}
+              ariaLabel="Select company"
+              variant="sidebar"
+            />
           ) : (
             <strong title={companyLabel}>
               {companyLabel}

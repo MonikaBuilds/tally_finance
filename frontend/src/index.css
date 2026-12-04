@@ -3271,3 +3271,291 @@ textarea {
   gap: 8px;
   padding: 6px 0 0;
 }
+
+
+/* ==========================================================================
+   Custom Company Select & Multi-Select Dropdowns
+   ========================================================================== */
+.custom-company-select,
+.custom-company-multiselect {
+  position: relative;
+  width: 100%;
+}
+
+.custom-company-select--topbar {
+  min-width: 170px;
+}
+
+.custom-company-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text, #0f172a);
+  cursor: pointer;
+  text-align: left;
+}
+
+.custom-company-select--sidebar .custom-company-trigger,
+.custom-company-select--sidebar .custom-company-value,
+.custom-company-select--sidebar .custom-company-option-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text, #0f172a);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.custom-company-select--sidebar .custom-company-option-label {
+  font-weight: 500;
+}
+
+.custom-company-select--sidebar .custom-company-option.is-selected .custom-company-option-label {
+  color: var(--primary, #2563eb);
+  font-weight: 600;
+}
+
+.custom-company-select--topbar .custom-company-trigger {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text, #0f172a);
+}
+
+.custom-company-multiselect-trigger {
+  background: #ffffff;
+  border: 1px solid var(--border, #d8dee9);
+  border-radius: 8px;
+  padding: 8px 10px;
+  min-height: 38px;
+  font-weight: 500;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.custom-company-multiselect.is-open .custom-company-multiselect-trigger {
+  border-color: var(--primary, #2563eb);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.custom-company-multiselect.is-disabled .custom-company-multiselect-trigger {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.custom-company-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.custom-company-value.is-placeholder {
+  color: var(--muted, #64748b);
+  font-weight: 400;
+}
+
+.custom-company-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+
+.custom-company-tag {
+  display: inline-flex;
+  align-items: center;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: var(--text, #0f172a);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.custom-company-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.1);
+  color: var(--primary, #2563eb);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.custom-company-chevron {
+  flex-shrink: 0;
+  color: var(--muted, #64748b);
+  transition: transform 0.15s ease;
+}
+
+.custom-company-select.is-open .custom-company-chevron,
+.custom-company-multiselect.is-open .custom-company-chevron {
+  transform: rotate(180deg);
+}
+
+.custom-company-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 100%;
+  width: max-content;
+  max-width: 300px;
+  background: #ffffff;
+  border: 1px solid var(--border, #d8dee9);
+  border-radius: 10px;
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
+  z-index: 60;
+  overflow: hidden;
+}
+
+.custom-company-select--topbar .custom-company-menu {
+  left: auto;
+  right: 0;
+  min-width: 220px;
+}
+
+.custom-company-multiselect-menu {
+  width: 100%;
+  min-width: 240px;
+}
+
+.custom-company-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border, #e2e8f0);
+  color: var(--muted, #64748b);
+}
+
+.custom-company-search input {
+  width: 100%;
+  border: none;
+  outline: none;
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--text, #0f172a);
+  background: transparent;
+}
+
+.custom-company-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border, #e2e8f0);
+  background: #f8fafc;
+}
+
+.custom-company-actions button {
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--primary, #2563eb);
+  cursor: pointer;
+}
+
+.custom-company-actions button:disabled {
+  color: var(--muted, #94a3b8);
+  cursor: default;
+}
+
+.custom-company-list {
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.custom-company-empty {
+  padding: 12px 10px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--muted, #64748b);
+}
+
+.custom-company-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--text, #0f172a);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.12s ease;
+}
+
+.custom-company-option:hover {
+  background: #f1f5f9;
+}
+
+.custom-company-option.is-selected {
+  background: rgba(37, 99, 235, 0.08);
+  color: var(--primary, #2563eb);
+  font-weight: 600;
+}
+
+.custom-company-option-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.custom-company-option-check {
+  flex-shrink: 0;
+  color: var(--primary, #2563eb);
+}
+
+.custom-company-checkbox {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.12s ease;
+}
+
+.custom-company-checkbox.is-checked {
+  background: var(--primary, #2563eb);
+  border-color: var(--primary, #2563eb);
+  color: #ffffff;
+}
+
+.company-editor-control {
+  min-width: 240px;
+  max-width: 340px;
+  flex: 1;
+}

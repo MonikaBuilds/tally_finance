@@ -4,6 +4,7 @@ import { AlertTriangle, Building2, Menu, Sparkles } from 'lucide-react'
 
 import Sidebar from './Sidebar'
 import BrowserCacheNotice from '../common/BrowserCacheNotice'
+import { CompanySelect } from '../common/CompanyDropdown'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { apiGet, getSelectedCompany, setSelectedCompany } from '../../api/client'
 import { canOpen, readCurrentUser, requiredPermission } from '../../utils/permissions'
@@ -188,24 +189,14 @@ function Layout({ onLogout }) {
                   {companies.length > 1 ? 'Company' : 'Current Company'}
                 </span>
                 {companies.length > 1 ? (
-                  <select
-                    className="topbar-company-select"
+                  <CompanySelect
+                    options={companies}
                     value={company || ''}
-                    onChange={(event) => changeCompany(event.target.value)}
-                    aria-label="Switch company"
-                    title={company || 'Select company'}
-                  >
-                    {!company && (
-                      <option value="" disabled>
-                        Select company...
-                      </option>
-                    )}
-                    {companies.map((item) => (
-                      <option key={item} value={item}>
-                        {item}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(next) => changeCompany(next)}
+                    placeholder="Select company..."
+                    ariaLabel="Switch company"
+                    variant="topbar"
+                  />
                 ) : (
                   <strong className="topbar-company-name">
                     {company || (isWildcardUser ? 'All companies' : 'No company')}

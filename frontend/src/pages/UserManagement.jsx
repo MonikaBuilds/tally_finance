@@ -18,6 +18,7 @@ import {
 import PageHeader from '../components/layout/PageHeader'
 import Card from '../components/common/Card'
 import Loader from '../components/common/Loader'
+import { CompanyMultiSelect } from '../components/common/CompanyDropdown'
 import ErrorMessage from '../components/common/ErrorMessage'
 
 
@@ -422,22 +423,19 @@ function UserManagement() {
                     Company
                   </label>
 
-                  <div className="company-checklist">
-                    {(currentUser?.companies || []).map((company) => (
-                      <label
-                        key={company}
-                        className="company-check"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={newUser.companies.includes(company)}
-                          onChange={() => toggleNewUserCompany(company)}
-                          disabled={creatingUser}
-                        />
-                        {company}
-                      </label>
-                    ))}
-                  </div>
+                  <CompanyMultiSelect
+                    options={currentUser?.companies || []}
+                    selected={newUser.companies}
+                    onChange={(next) =>
+                      setNewUser((current) => ({
+                        ...current,
+                        companies: next,
+                      }))
+                    }
+                    disabled={creatingUser}
+                    placeholder="Select companies..."
+                    ariaLabel="Assign companies to new user"
+                  />
                 </div>
 
                 <div className="form-field">
@@ -608,20 +606,20 @@ function UserManagement() {
                           <div className="company-editor">
                             <strong>Companies</strong>
 
-                            <div className="company-checklist">
-                              {(currentUser?.companies || []).map((company) => (
-                                <label
-                                  key={company}
-                                  className="company-check"
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={getCompanyDraft(user).includes(company)}
-                                    onChange={() => toggleUserCompany(user, company)}
-                                  />
-                                  {company}
-                                </label>
-                              ))}
+                            <div className="company-editor-control">
+                              <CompanyMultiSelect
+                                options={currentUser?.companies || []}
+                                selected={getCompanyDraft(user)}
+                                onChange={(next) =>
+                                  setCompanyDrafts((prev) => ({
+                                    ...prev,
+                                    [user.user_id]: next,
+                                  }))
+                                }
+                                disabled={updating === `${user.user_id}-companies`}
+                                placeholder="Select companies..."
+                                ariaLabel={`Companies for ${user.username}`}
+                              />
                             </div>
 
                             <button
