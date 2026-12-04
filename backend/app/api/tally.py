@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.security.auth import (
     UserContext,
+    authorize_company,
     get_authorized_company,
     get_current_user,
 )
@@ -73,29 +74,104 @@ def _resolve_org_id(current_user: UserContext) -> str:
     return str(organization_id)
 
 
+def _filter_allowed_companies(
+    companies: list[dict],
+    current_user: UserContext,
+) -> list[dict]:
+    """Filter Tally company records to those assigned to current_user."""
+    if "*" in current_user.allowed_companies:
+        return companies
+
+    allowed_lookup = {
+        company.casefold()
+        for company in current_user.allowed_companies
+    }
+
+    return [
+        company
+        for company in companies
+        if company.get("name", "").casefold() in allowed_lookup
+    ]
+
+
 @router.get("/status")
 async def tally_status(
     current_user: UserContext = Depends(get_current_user),
+    include_companies: bool = Query(default=False),
+    company_name: str | None = Query(default=None),
 ):
     """
-    Check whether Tally is reachable.
+    Check whether Tally is reachable and optionally whether the
+    requested company is currently open in Tally.
 
     Authentication is required because Tally connection
     information should not be exposed to unauthenticated users.
     """
+    authorized_company = (
+        authorize_company(
+            user=current_user,
+            requested_company=company_name,
+        )
+        if company_name is not None
+        else None
+    )
+
     result = await tally_client.check_connection()
 
-    if result["connected"]:
+    if not result["connected"]:
         return {
-            "connected": True,
-            "message": "Tally is reachable",
-            "status_code": result.get("status_code"),
+            "connected": False,
+            "message": "Unable to connect to Tally",
         }
 
-    return {
-        "connected": False,
-        "message": "Unable to connect to Tally",
+    payload: dict[str, Any] = {
+        "connected": True,
+        "message": "Tally is reachable",
+        "status_code": result.get("status_code"),
     }
+    if result.get("busy"):
+        payload["busy"] = True
+
+    if include_companies or authorized_company is not None:
+        try:
+            effective_org_id = _resolve_org_id(current_user)
+            cache_result = await fetch_companies_result(
+                force_refresh=False,
+                org_id=effective_org_id,
+            )
+            allowed = _filter_allowed_companies(
+                cache_result.data,
+                current_user,
+            )
+            open_names = [
+                company["name"]
+                for company in allowed
+                if company.get("name")
+            ]
+            payload["open_companies"] = open_names
+
+            if authorized_company is not None:
+                is_open = any(
+                    name.casefold() == authorized_company.casefold()
+                    for name in open_names
+                )
+                payload["company_name"] = authorized_company
+                payload["company_open"] = is_open
+                if not is_open:
+                    payload["message"] = (
+                        f"Company '{authorized_company}' is not currently open in Tally"
+                    )
+        except Exception:
+            logger.debug(
+                "Unable to check open Tally companies during status check",
+                exc_info=True,
+            )
+            payload["open_companies"] = None
+            if authorized_company is not None:
+                payload["company_name"] = authorized_company
+                payload["company_open"] = None
+
+    return payload
 
 
 @router.get("/companies")
@@ -124,23 +200,12 @@ async def get_companies(
             org_id=effective_org_id,
         )
 
-        companies = cache_result.data
-
         # Apply authorization AFTER retrieving company data.
         # Redis never decides what the user is allowed to access.
-        if "*" in current_user.allowed_companies:
-            allowed_companies = companies
-        else:
-            allowed_lookup = {
-                company.casefold()
-                for company in current_user.allowed_companies
-            }
-
-            allowed_companies = [
-                company
-                for company in companies
-                if company.get("name", "").casefold() in allowed_lookup
-            ]
+        allowed_companies = _filter_allowed_companies(
+            cache_result.data,
+            current_user,
+        )
 
         return {
             "success": True,

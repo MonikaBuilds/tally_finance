@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import {
     AlertCircle,
+    ArrowRight,
     BarChart3,
+    Building2,
+    Check,
     Eye,
     EyeOff,
     Loader2,
@@ -12,9 +15,18 @@ import {
 import {
     apiGet,
     apiPost,
+    setSelectedCompany,
 } from '../api/client'
 import { clearBrowserCache } from '../utils/browserCache'
 import './Login.css'
+
+function extractRealCompanies(user) {
+    if (!Array.isArray(user?.companies)) {
+        return []
+    }
+
+    return user.companies.filter((company) => company && company !== '*')
+}
 
 function Login({ onLogin }) {
     const [username, setUsername] = useState('')
@@ -23,6 +35,8 @@ function Login({ onLogin }) {
     const [capsLockActive, setCapsLockActive] = useState(false)
     const [error, setError] = useState('')
     const [loading, setLoading] = useState(false)
+    const [pendingUser, setPendingUser] = useState(null)
+    const [chosenCompany, setChosenCompany] = useState('')
 
     function handleKeyDown(event) {
         if (event.getModifierState) {
@@ -74,20 +88,22 @@ function Login({ onLogin }) {
             // company, so they must not survive the sign-in.
             clearBrowserCache()
 
-            if (
-                Array.isArray(currentUser.companies) &&
-                currentUser.companies.length === 1
-            ) {
-                sessionStorage.setItem(
-                    'selected_company',
-                    currentUser.companies[0],
-                )
-            } else {
-                sessionStorage.removeItem(
-                    'selected_company',
-                )
+            const realCompanies = extractRealCompanies(currentUser)
+
+            if (realCompanies.length === 1) {
+                setSelectedCompany(realCompanies[0])
+                onLogin?.(currentUser)
+                return
             }
 
+            if (realCompanies.length > 1) {
+                setSelectedCompany(null)
+                setPendingUser(currentUser)
+                setChosenCompany(realCompanies[0])
+                return
+            }
+
+            setSelectedCompany(null)
             onLogin?.(currentUser)
         } catch (err) {
             let message = err?.message || 'Unable to sign in. Please verify your credentials.'
@@ -107,6 +123,33 @@ function Login({ onLogin }) {
         }
     }
 
+    function handleCompanyContinue(event) {
+        event.preventDefault()
+
+        if (!pendingUser || !chosenCompany) {
+            return
+        }
+
+        setSelectedCompany(chosenCompany)
+        onLogin?.(pendingUser)
+    }
+
+    async function handleSwitchAccount() {
+        try {
+            await apiPost('/auth/logout')
+        } catch {
+            // Best-effort cookie clear before returning to credential form.
+        }
+        sessionStorage.removeItem('chat_user')
+        setSelectedCompany(null)
+        setPendingUser(null)
+        setChosenCompany('')
+        setPassword('')
+        setError('')
+    }
+
+    const pendingCompanies = extractRealCompanies(pendingUser)
+
     return (
         <div className="login-page">
             <main className="login-main">
@@ -125,22 +168,85 @@ function Login({ onLogin }) {
                         </div>
                     </div>
 
-                    <div className="login-heading">
-                        <h1 id="login-title">
-                            Welcome back
-                        </h1>
+                    {pendingUser ? (
+                        <>
+                            <div className="login-heading">
+                                <h1 id="login-title">
+                                    Select a company
+                                </h1>
 
-                        <p>
-                            Sign in to access your financial intelligence
-                            dashboard.
-                        </p>
-                    </div>
+                                <p>
+                                    Signed in as <strong>{pendingUser.username}</strong>.
+                                    Choose which company to open.
+                                </p>
+                            </div>
 
-                    <form
-                        className="login-form"
-                        onSubmit={handleSubmit}
-                        noValidate
-                    >
+                            <form
+                                className="login-form"
+                                onSubmit={handleCompanyContinue}
+                            >
+                                <div
+                                    className="company-picker-list"
+                                    role="radiogroup"
+                                    aria-label="Assigned Tally companies"
+                                >
+                                    {pendingCompanies.map((company) => {
+                                        const selected = chosenCompany === company
+                                        return (
+                                            <button
+                                                key={company}
+                                                type="button"
+                                                role="radio"
+                                                aria-checked={selected}
+                                                className={`company-picker-option${selected ? ' company-picker-option--selected' : ''}`}
+                                                onClick={() => setChosenCompany(company)}
+                                            >
+                                                <Building2 size={16} className="company-picker-icon" aria-hidden="true" />
+                                                <span className="company-picker-name">{company}</span>
+                                                {selected && (
+                                                    <Check size={16} className="company-picker-check" aria-hidden="true" />
+                                                )}
+                                            </button>
+                                        )
+                                    })}
+                                </div>
+
+                                <button
+                                    className="login-submit"
+                                    type="submit"
+                                    disabled={!chosenCompany}
+                                >
+                                    <span>Continue to Dashboard</span>
+                                    <ArrowRight size={16} aria-hidden="true" />
+                                </button>
+
+                                <button
+                                    type="button"
+                                    className="login-secondary-action"
+                                    onClick={handleSwitchAccount}
+                                >
+                                    Sign in with a different account
+                                </button>
+                            </form>
+                        </>
+                    ) : (
+                        <>
+                            <div className="login-heading">
+                                <h1 id="login-title">
+                                    Welcome back
+                                </h1>
+
+                                <p>
+                                    Sign in to access your financial intelligence
+                                    dashboard.
+                                </p>
+                            </div>
+
+                            <form
+                                className="login-form"
+                                onSubmit={handleSubmit}
+                                noValidate
+                            >
                         <div className="login-field">
                             <label htmlFor="username">
                                 Username
@@ -269,6 +375,8 @@ function Login({ onLogin }) {
                                 : 'Sign in'}
                         </button>
                     </form>
+                        </>
+                    )}
 
                     <div className="login-security">
                         <ShieldCheck size={14} />

@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Outlet, Link, useLocation } from 'react-router'
-import { Menu, Sparkles } from 'lucide-react'
+import { AlertTriangle, Building2, Menu, Sparkles } from 'lucide-react'
 
 import Sidebar from './Sidebar'
 import BrowserCacheNotice from '../common/BrowserCacheNotice'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
-import { getSelectedCompany, setSelectedCompany } from '../../api/client'
+import { apiGet, getSelectedCompany, setSelectedCompany } from '../../api/client'
 import { canOpen, readCurrentUser, requiredPermission } from '../../utils/permissions'
 
 const SIDEBAR_STORAGE_KEY = 'tfi.sidebar.expanded'
@@ -61,8 +61,46 @@ function Layout({ onLogout }) {
   const isMobile = useMediaQuery('(max-width: 900px)')
   const [expanded, setExpanded] = useState(readSidebarExpanded)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [companies] = useState(readUserCompanies)
-  const [company, setCompany] = useState(() => initialCompany(companies))
+  const [assignedCompanies] = useState(readUserCompanies)
+  const [company, setCompany] = useState(() => initialCompany(assignedCompanies))
+  const [tallyStatus, setTallyStatus] = useState(null)
+
+  const currentUser = readCurrentUser()
+  const isWildcardUser =
+    Array.isArray(currentUser?.companies) &&
+    currentUser.companies.includes('*')
+
+  // For wildcard/admin accounts with no explicit list, fall back to companies
+  // currently open in Tally so they can still switch cleanly.
+  const companies =
+    assignedCompanies.length > 0
+      ? assignedCompanies
+      : isWildcardUser && Array.isArray(tallyStatus?.open_companies)
+        ? tallyStatus.open_companies
+        : []
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function checkTallyStatus() {
+      try {
+        const result = await apiGet('/tally/status?include_companies=true')
+        if (!cancelled) {
+          setTallyStatus(result)
+        }
+      } catch {
+        if (!cancelled) {
+          setTallyStatus({ connected: false })
+        }
+      }
+    }
+
+    checkTallyStatus()
+
+    return () => {
+      cancelled = true
+    }
+  }, [company])
 
   function changeCompany(next) {
     setSelectedCompany(next)
@@ -78,6 +116,14 @@ function Layout({ onLogout }) {
 
   // The mobile drawer always shows labels, whatever the desktop setting.
   const sidebarState = isMobile || expanded ? 'expanded' : 'collapsed'
+  const showUnavailableWarning =
+    tallyStatus?.connected === true &&
+    Boolean(company) &&
+    tallyStatus?.company_open === false
+
+  const openAuthorizedCompanies = Array.isArray(tallyStatus?.open_companies)
+    ? tallyStatus.open_companies
+    : []
 
   return (
     <div
@@ -105,21 +151,89 @@ function Layout({ onLogout }) {
 
       <div className="app-main">
         <header className="topbar">
-          <button
-            type="button"
-            className="sidebar-icon-button"
-            onClick={() => setMobileOpen(true)}
-            aria-label="Open navigation"
-          >
-            <Menu size={20} />
-          </button>
+          <div className="topbar-left">
+            {isMobile && (
+              <button
+                type="button"
+                className="sidebar-icon-button"
+                onClick={() => setMobileOpen(true)}
+                aria-label="Open navigation"
+              >
+                <Menu size={20} />
+              </button>
+            )}
 
-          <span className="topbar-title">Tally Finance</span>
+            <span className="topbar-title">Tally Finance</span>
+
+            {tallyStatus && (
+              <span
+                className={`topbar-tally-pill ${
+                  tallyStatus.connected
+                    ? 'topbar-tally-pill--connected'
+                    : 'topbar-tally-pill--disconnected'
+                }`}
+                title={tallyStatus.message || ''}
+              >
+                <span className="topbar-tally-dot" aria-hidden="true" />
+                {tallyStatus.connected ? 'Connected' : 'Disconnected'}
+              </span>
+            )}
+          </div>
+
+          <div className="topbar-right">
+            <div className="topbar-company">
+              <Building2 size={15} className="topbar-company-icon" aria-hidden="true" />
+              <div className="topbar-company-copy">
+                <span className="topbar-company-label">
+                  {companies.length > 1 ? 'Company' : 'Current Company'}
+                </span>
+                {companies.length > 1 ? (
+                  <select
+                    className="topbar-company-select"
+                    value={company || ''}
+                    onChange={(event) => changeCompany(event.target.value)}
+                    aria-label="Switch company"
+                    title={company || 'Select company'}
+                  >
+                    {!company && (
+                      <option value="" disabled>
+                        Select company...
+                      </option>
+                    )}
+                    {companies.map((item) => (
+                      <option key={item} value={item}>
+                        {item}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <strong className="topbar-company-name">
+                    {company || (isWildcardUser ? 'All companies' : 'No company')}
+                  </strong>
+                )}
+              </div>
+            </div>
+          </div>
         </header>
 
         <main className="app-content">
           <div className="content-inner">
             <BrowserCacheNotice />
+            {showUnavailableWarning && (
+              <div className="company-unavailable-banner" role="alert">
+                <AlertTriangle size={16} aria-hidden="true" />
+                <div className="company-unavailable-copy">
+                  <strong>Company unavailable in Tally:</strong>{' '}
+                  <span>
+                    &ldquo;{company}&rdquo; is not currently open in the connected Tally instance.
+                    Open it in TallyPrime
+                    {openAuthorizedCompanies.length > 0
+                      ? ` or switch to an open company (${openAuthorizedCompanies.join(', ')}).`
+                      : '.'}
+                  </span>
+                </div>
+              </div>
+            )}
             {canOpen(readCurrentUser(), location.pathname) ? (
               /* Remount the page on company change so it refetches. */
               <Outlet key={company || 'default'} context={{ onLogout }} />
