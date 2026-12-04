@@ -367,6 +367,26 @@ export async function apiPost(
 }
 
 
+export async function apiPut(
+  path,
+  body
+) {
+  const response = await authenticatedFetch(
+    path,
+    {
+      method: "PUT",
+      headers: buildCsrfHeaders(),
+      body:
+        body === undefined
+          ? undefined
+          : JSON.stringify(body),
+    }
+  );
+
+  return handleResponse(response);
+}
+
+
 export async function apiPatch(
   path,
   body

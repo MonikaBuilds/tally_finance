@@ -900,3 +900,148 @@ def test_admin_delete_user(monkeypatch):
             headers={"Authorization": f"Bearer {admin_token}"},
         )
         assert resp_self.status_code == 403
+
+
+def test_superadmin_sync_and_cascading_company_assignment(monkeypatch):
+    """
+    Verify the end-to-end company discovery & assignment flow:
+    1. Superadmin syncs from Tally (additive only; previously synced companies stay).
+    2. Non-superadmin Admin cannot sync from Tally (403).
+    3. Superadmin assigns synced companies to an Admin.
+    4. Admin assigns a subset of their own companies to a User, and cannot
+       assign companies they do not have (403).
+    """
+    from app.security.permissions import assign_role_to_user
+    from app.security.user_store import (
+        create_user,
+        delete_user,
+        get_user_companies,
+        get_user_organization_id,
+        set_user_companies,
+    )
+
+    _enable_auth(monkeypatch)
+
+    superadmin_id = "user-001"
+    original_superadmin_companies = list(get_user_companies(superadmin_id))
+    org_id = get_user_organization_id(superadmin_id) or "default"
+
+    temp_admin_id = "test-temp-admin-sync"
+    temp_user_id = "test-temp-user-sync"
+    delete_user(temp_admin_id)
+    delete_user(temp_user_id)
+
+    tally_batches = [
+        [
+            {"name": "Sync Co Alpha", "guid": "guid-alpha"},
+            {"name": "Sync Co Beta", "guid": "guid-beta"},
+        ],
+        [
+            {"name": "Sync Co Gamma", "guid": "guid-gamma"},
+        ],
+    ]
+    call_index = {"value": 0}
+
+    async def fake_fetch_companies(force_refresh: bool = False, org_id: str | None = None):
+        idx = min(call_index["value"], len(tally_batches) - 1)
+        call_index["value"] += 1
+        return tally_batches[idx]
+
+    monkeypatch.setattr("app.api.admin.fetch_companies", fake_fetch_companies)
+
+    try:
+        create_user(
+            user_id=temp_admin_id,
+            username="temp_sync_admin",
+            password="TempPassword123!",
+            companies=["ABC Pvt Ltd"],
+            organization_id=org_id,
+        )
+        assign_role_to_user(temp_admin_id, "admin")
+
+        create_user(
+            user_id=temp_user_id,
+            username="temp_sync_user",
+            password="TempPassword123!",
+            companies=["ABC Pvt Ltd"],
+            organization_id=org_id,
+        )
+        assign_role_to_user(temp_user_id, "user")
+
+        superadmin_token = _create_token(
+            user_id=superadmin_id,
+            companies=original_superadmin_companies or ["ABC Pvt Ltd"],
+        )
+        temp_admin_token = _create_token(
+            user_id=temp_admin_id,
+            companies=["ABC Pvt Ltd"],
+        )
+
+        with TestClient(app) as client:
+            # 1. Superadmin syncs first batch from Tally
+            resp_sync_1 = client.post(
+                "/api/v1/admin/companies/sync",
+                headers={"Authorization": f"Bearer {superadmin_token}"},
+            )
+            assert resp_sync_1.status_code == 200
+            data_1 = resp_sync_1.json()
+            assert data_1["success"] is True
+            assert "Sync Co Alpha" in data_1["companies"]
+            assert "Sync Co Beta" in data_1["companies"]
+
+            # 2. Second sync returns only Gamma; Alpha & Beta must remain (additive only)
+            resp_sync_2 = client.post(
+                "/api/v1/admin/companies/sync",
+                headers={"Authorization": f"Bearer {superadmin_token}"},
+            )
+            assert resp_sync_2.status_code == 200
+            data_2 = resp_sync_2.json()
+            assert "Sync Co Alpha" in data_2["companies"]
+            assert "Sync Co Beta" in data_2["companies"]
+            assert "Sync Co Gamma" in data_2["companies"]
+            assert data_2["added"] == ["Sync Co Gamma"]
+
+            # 3. Non-superadmin Admin cannot sync from Tally
+            resp_admin_sync = client.post(
+                "/api/v1/admin/companies/sync",
+                headers={"Authorization": f"Bearer {temp_admin_token}"},
+            )
+            assert resp_admin_sync.status_code == 403
+
+            # 4. Superadmin assigns Alpha & Beta (not Gamma) to Admin
+            resp_assign_admin = client.put(
+                f"/api/v1/admin/users/{temp_admin_id}/companies",
+                headers={"Authorization": f"Bearer {superadmin_token}"},
+                json={"companies": ["ABC Pvt Ltd", "Sync Co Alpha", "Sync Co Beta"]},
+            )
+            assert resp_assign_admin.status_code == 200
+            assert set(get_user_companies(temp_admin_id)) == {
+                "ABC Pvt Ltd",
+                "Sync Co Alpha",
+                "Sync Co Beta",
+            }
+
+            # 5. Admin assigns Alpha (within Admin's scope) to User
+            resp_assign_user = client.put(
+                f"/api/v1/admin/users/{temp_user_id}/companies",
+                headers={"Authorization": f"Bearer {temp_admin_token}"},
+                json={"companies": ["ABC Pvt Ltd", "Sync Co Alpha"]},
+            )
+            assert resp_assign_user.status_code == 200
+            assert set(get_user_companies(temp_user_id)) == {
+                "ABC Pvt Ltd",
+                "Sync Co Alpha",
+            }
+
+            # 6. Admin cannot assign Gamma (outside Admin's scope, even though Superadmin has it)
+            resp_assign_forbidden = client.put(
+                f"/api/v1/admin/users/{temp_user_id}/companies",
+                headers={"Authorization": f"Bearer {temp_admin_token}"},
+                json={"companies": ["Sync Co Gamma"]},
+            )
+            assert resp_assign_forbidden.status_code == 403
+    finally:
+        delete_user(temp_user_id)
+        delete_user(temp_admin_id)
+        if original_superadmin_companies:
+            set_user_companies(superadmin_id, original_superadmin_companies)
