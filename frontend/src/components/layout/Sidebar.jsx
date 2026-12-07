@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 
 import { NAV_SECTIONS } from './navConfig'
-import { canOpen } from '../../utils/permissions'
+import { getVisibleNavSections } from '../../utils/permissions'
 import { CompanySelect } from '../common/CompanyDropdown'
 
 
@@ -87,9 +87,7 @@ function Sidebar({
     ? roles.map(formatRole).join(', ')
     : 'Authorized user'
 
-  const canManageUsers =
-    roles.includes('superadmin') ||
-    roles.includes('admin')
+  const visibleSections = getVisibleNavSections(NAV_SECTIONS, user)
 
   // Tooltips are only needed when labels are hidden.
   const tooltip = (label) =>
@@ -174,7 +172,7 @@ function Sidebar({
         className="sidebar-nav"
         aria-label="Main navigation"
       >
-        {NAV_SECTIONS.map((section) => (
+        {visibleSections.map((section) => (
           <div
             className="sidebar-section"
             key={section.label}
@@ -183,49 +181,42 @@ function Sidebar({
               {section.label}
             </span>
 
-            {section.links
-              .filter(
-                (link) =>
-                  (link.to !== '/admin/users' ||
-                    canManageUsers) &&
-                  canOpen(user, link.to)
+            {section.links.map((link) => {
+              const Icon = link.icon
+
+              return (
+                <NavLink
+                  key={link.to}
+                  to={link.to}
+                  end={link.end}
+                  onClick={onNavigate}
+                  aria-label={
+                    collapsed
+                      ? link.label
+                      : undefined
+                  }
+                  data-tooltip={tooltip(
+                    link.label
+                  )}
+                  className={({
+                    isActive,
+                  }) =>
+                    isActive
+                      ? 'sidebar-link sidebar-link--active'
+                      : 'sidebar-link'
+                  }
+                >
+                  <Icon
+                    size={18}
+                    strokeWidth={1.9}
+                  />
+
+                  <span className="sidebar-link-label">
+                    {link.label}
+                  </span>
+                </NavLink>
               )
-              .map((link) => {
-                const Icon = link.icon
-
-                return (
-                  <NavLink
-                    key={link.to}
-                    to={link.to}
-                    end={link.end}
-                    onClick={onNavigate}
-                    aria-label={
-                      collapsed
-                        ? link.label
-                        : undefined
-                    }
-                    data-tooltip={tooltip(
-                      link.label
-                    )}
-                    className={({
-                      isActive,
-                    }) =>
-                      isActive
-                        ? 'sidebar-link sidebar-link--active'
-                        : 'sidebar-link'
-                    }
-                  >
-                    <Icon
-                      size={18}
-                      strokeWidth={1.9}
-                    />
-
-                    <span className="sidebar-link-label">
-                      {link.label}
-                    </span>
-                  </NavLink>
-                )
-              })}
+            })}
           </div>
         ))}
       </nav>

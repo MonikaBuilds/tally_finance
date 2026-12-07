@@ -1,6 +1,11 @@
 import re
 from starlette.concurrency import run_in_threadpool
-from app.security.permissions import can_execute_tool, requires_sensitive_data, user_has_sensitive_data_access
+from app.security.permissions import (
+    can_execute_tool,
+    get_tool_denial_message,
+    requires_sensitive_data,
+    user_has_sensitive_data_access,
+)
 from app.chatbot.context import follow_up_selection, FOLLOW_UP
 from app.chatbot.exports import save_export, load_export
 from app.chatbot.executor import execute_tool
@@ -293,8 +298,14 @@ async def process_chat_message(
             if permitted and record["tool_name"] == "get_monthly_summary" and requires_sensitive_data(record["tool_name"], record.get("arguments")):
                 permitted = await run_in_threadpool(user_has_sensitive_data_access, user_id)
             if not permitted:
+                denial_msg = await run_in_threadpool(
+                    get_tool_denial_message,
+                    user_id,
+                    record["tool_name"],
+                    record.get("arguments"),
+                )
                 return {"success": False, "source": "authorization", "intent": "export_excel",
-                        "answer": "Your current permissions do not allow this report export.", "data": None, "session_id": session_id}
+                        "answer": denial_msg or "Your current permissions do not allow this report export.", "data": None, "session_id": session_id}
             return {"success": True, "source": record["result"].get("source", "tally"), "intent": "export_excel",
                     "answer": "Your Excel report is ready. Use the download button below.",
                     "downloads": [download], "data": None, "session_id": session_id}
@@ -325,11 +336,17 @@ async def process_chat_message(
                 if permitted and tool_name == "get_monthly_summary" and requires_sensitive_data(tool_name, session.get("last_arguments")):
                     permitted = await run_in_threadpool(user_has_sensitive_data_access, user_id)
                 if not permitted:
+                    denial_msg = await run_in_threadpool(
+                        get_tool_denial_message,
+                        user_id,
+                        tool_name,
+                        session.get("last_arguments"),
+                    )
                     return {
                         "success": False,
                         "source": "authorization",
                         "intent": tool_name,
-                        "answer": "You are not authorized to access this report. Please contact your administrator to request access.",
+                        "answer": denial_msg or "You are not authorized to access this report. Please contact your administrator to request access.",
                         "data": None,
                         "session_id": session_id,
                     }

@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Outlet, Link, useLocation } from 'react-router'
-import { AlertTriangle, Building2, Menu, Sparkles } from 'lucide-react'
+import { AlertTriangle, Menu, Sparkles } from 'lucide-react'
 
 import Sidebar from './Sidebar'
 import BrowserCacheNotice from '../common/BrowserCacheNotice'
-import { CompanySelect } from '../common/CompanyDropdown'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { apiGet, getSelectedCompany, setSelectedCompany } from '../../api/client'
 import { canOpen, readCurrentUser, requiredPermission } from '../../utils/permissions'
@@ -151,18 +150,16 @@ function Layout({ onLogout }) {
       />
 
       <div className="app-main">
-        <header className="topbar">
-          <div className="topbar-left">
-            {isMobile && (
-              <button
-                type="button"
-                className="sidebar-icon-button"
-                onClick={() => setMobileOpen(true)}
-                aria-label="Open navigation"
-              >
-                <Menu size={20} />
-              </button>
-            )}
+        {isMobile && (
+          <header className="mobile-topbar">
+            <button
+              type="button"
+              className="sidebar-icon-button"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation"
+            >
+              <Menu size={20} />
+            </button>
 
             <span className="topbar-title">Tally Finance</span>
 
@@ -179,33 +176,8 @@ function Layout({ onLogout }) {
                 {tallyStatus.connected ? 'Connected' : 'Disconnected'}
               </span>
             )}
-          </div>
-
-          <div className="topbar-right">
-            <div className="topbar-company">
-              <Building2 size={15} className="topbar-company-icon" aria-hidden="true" />
-              <div className="topbar-company-copy">
-                <span className="topbar-company-label">
-                  {companies.length > 1 ? 'Company' : 'Current Company'}
-                </span>
-                {companies.length > 1 ? (
-                  <CompanySelect
-                    options={companies}
-                    value={company || ''}
-                    onChange={(next) => changeCompany(next)}
-                    placeholder="Select company..."
-                    ariaLabel="Switch company"
-                    variant="topbar"
-                  />
-                ) : (
-                  <strong className="topbar-company-name">
-                    {company || (isWildcardUser ? 'All companies' : 'No company')}
-                  </strong>
-                )}
-              </div>
-            </div>
-          </div>
-        </header>
+          </header>
+        )}
 
         <main className="app-content">
           <div className="content-inner">
