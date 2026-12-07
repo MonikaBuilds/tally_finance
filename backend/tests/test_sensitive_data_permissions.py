@@ -194,3 +194,26 @@ async def test_follow_up_show_all_items_rechecks_permission(monkeypatch):
     assert res["success"] is False
     assert res["source"] == "authorization"
     assert res["data"] is None
+
+
+@pytest.mark.asyncio
+async def test_executor_denial_explains_missing_sensitive_data_when_financial_is_assigned():
+    """
+    When a user has 'financial' assigned but lacks 'sensitive_data', the denial
+    message must explicitly name 'Sensitive Data Access' instead of blaming 'Financial'.
+    """
+    remove_permission_from_user("user-002", SENSITIVE_DATA_PERMISSION)
+    assign_permission_to_user("user-002", "financial")
+
+    try:
+        res = await executor.execute_tool(
+            "get_profit_loss",
+            {"company_name": "ABC Pvt Ltd"},
+            user_id="user-002",
+        )
+        assert res["success"] is False
+        assert res["source"] == "authorization"
+        assert "Sensitive Data Access" in res["message"]
+        assert "'Financial' data" not in res["message"]
+    finally:
+        remove_permission_from_user("user-002", SENSITIVE_DATA_PERMISSION)

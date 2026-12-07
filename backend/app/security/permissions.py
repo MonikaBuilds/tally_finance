@@ -828,11 +828,11 @@ def get_tool_denial_message(
 DEFAULT_ROLES: tuple[str, ...] = ("admin", "user", "superadmin")
 
 DEFAULT_PERMISSIONS: tuple[tuple[str, str, str, str, str], ...] = (
-    ("financial", "Financial", "Accounting", "Financial Reports", "Access financial reports, profitability, expenses, trends, receivables and payables."),
-    ("inventory", "Inventory / Stock", "Inventory", "Stock Management", "Access stock summaries, stock items, stock details, stock movement and inventory analysis."),
-    ("banking", "Banking", "Banking", "Bank and Cash", "Access bank accounts, cash and bank transactions, balances and related banking information."),
-    ("tax", "Tax / TDS", "Taxation", "TDS and GST", "Access TDS, GST and other supported tax-related information."),
-    ("sensitive_data", "Sensitive Data Access", "Chatbot", "Confidential Data", "Access sensitive financial data in the chatbot, including bank and cash, profit and loss, balance sheet, trial balance, and tax details."),
+    ("financial", "Financial", "Accounting", "Financial Reports", "Access Receivables, Payables, Invoices, Day Book & Party Statements. Unlocks Profit & Loss, Revenue, Expenses, Balance Sheet & Trial Balance in AI Assistant when combined with Sensitive Data Access."),
+    ("inventory", "Inventory / Stock", "Inventory", "Stock Management", "Access Stock Summary, Closing Stock, Stock Items, Movement & Inventory Register reports. Product Profitability in AI Assistant also requires Sensitive Data Access."),
+    ("banking", "Banking", "Banking", "Bank and Cash", "Access Bank & Cash Balances, Cash Flow, and Bank/Cash Transactions in AI Assistant. Requires Sensitive Data Access for standard users."),
+    ("tax", "Tax / TDS", "Taxation", "TDS and GST", "Access GST Summary, Input/Output GST, Tax Liability, and TDS reports in AI Assistant. Requires Sensitive Data Access for standard users."),
+    ("sensitive_data", "Sensitive Data Access", "Chatbot", "Confidential Data", "Confidential AI Assistant clearance for standard users. Required together with Financial, Banking, or Tax/TDS to ask about Profit & Loss, Revenue, Expenses, Balance Sheet, Trial Balance, Bank/Cash, and GST/TDS."),
 )
 
 DEFAULT_TOOL_PERMISSIONS: dict[str, str] = {

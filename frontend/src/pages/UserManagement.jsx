@@ -1,46 +1,108 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  apiGet,
-  apiPost,
-  apiPatch,
-  apiPut,
-  apiDelete,
-} from '../api/client'
-import {
+  AlertTriangle,
+  Building2,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Crown,
   Loader2,
-  Minus,
+  Lock,
+  MoreVertical,
   Plus,
-  UserPlus,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  UserCheck,
+  UserX,
   Users,
+  X,
 } from 'lucide-react'
 
-import PageHeader from '../components/layout/PageHeader'
-import Card from '../components/common/Card'
 import Loader from '../components/common/Loader'
-import { CompanyMultiSelect } from '../components/common/CompanyDropdown'
 import ErrorMessage from '../components/common/ErrorMessage'
+import ActionMenuPortal from '../components/admin/ActionMenuPortal'
+import PermissionsDrawer from '../components/admin/PermissionsDrawer'
+import {
+  CreateUserModal,
+  EditUserDrawer,
+  ViewUserDrawer,
+} from '../components/admin/UserModals'
+import {
+  getAvatarTone,
+  getPermissionVisual,
+  getRoleVisual,
+} from '../components/admin/permissionVisuals'
+import { useMediaQuery } from '../hooks/useMediaQuery'
+import {
+  apiDelete,
+  apiGet,
+  apiPatch,
+  apiPost,
+  apiPut,
+} from '../api/client'
+import {
+  canActorManageTarget,
+  filterAdminUsers,
+  formatCompanySummary,
+  formatPermissionBadges,
+  getUserPermissionNotice,
+  getUserRoleTier,
+} from '../utils/permissions'
 
+const PAGE_SIZE = 8
+
+function formatDisplayName(username) {
+  const clean = String(username || '').trim()
+  if (!clean) {
+    return 'User'
+  }
+  return clean.charAt(0).toUpperCase() + clean.slice(1)
+}
 
 function UserManagement() {
+  const isMobileView = useMediaQuery('(max-width: 640px)')
+
   const [users, setUsers] = useState([])
   const [permissions, setPermissions] = useState([])
   const [roles, setRoles] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
-  const [updating, setUpdating] = useState(null)
   const [message, setMessage] = useState(null)
-  const [creatingUser, setCreatingUser] = useState(false)
   const [syncing, setSyncing] = useState(false)
-  const [companyDrafts, setCompanyDrafts] = useState({})
+  const [backendSyncedAt, setBackendSyncedAt] = useState(null)
+  const syncInFlightRef = useRef(false)
+
+  // Toolbar search, filters, and pagination
+  const [search, setSearch] = useState('')
+  const [roleFilter, setRoleFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [page, setPage] = useState(1)
+
+  // Portal action menu & inline status loading
+  const [actionMenu, setActionMenu] = useState(null)
+  const [statusUpdatingId, setStatusUpdatingId] = useState(null)
+
+  // Drawers & Modals
+  const [drawerUserId, setDrawerUserId] = useState(null)
+  const [drawerSaving, setDrawerSaving] = useState(false)
+  const [drawerError, setDrawerError] = useState(null)
+
+  const [createModalOpen, setCreateModalOpen] = useState(false)
+  const [createSaving, setCreateSaving] = useState(false)
+  const [createError, setCreateError] = useState(null)
+
+  const [editUser, setEditUser] = useState(null)
+  const [editSaving, setEditSaving] = useState(false)
+  const [editError, setEditError] = useState(null)
+
+  const [viewUser, setViewUser] = useState(null)
 
   const currentUser = (() => {
     try {
       const storedUser = sessionStorage.getItem('chat_user')
-
-      return storedUser
-        ? JSON.parse(storedUser)
-        : null
+      return storedUser ? JSON.parse(storedUser) : null
     } catch {
       return null
     }
@@ -50,41 +112,28 @@ function UserManagement() {
     ? currentUser.roles
     : []
 
-  const isSuperadmin =
-    currentUserRoles.includes('superadmin')
+  const isSuperadmin = currentUserRoles.includes('superadmin')
 
   const allowedRoles = roles.filter((role) => {
     if (isSuperadmin) {
-      return (
-        role.role_name === 'admin' ||
-        role.role_name === 'user'
-      )
+      return role.role_name === 'admin' || role.role_name === 'user'
     }
-
     return role.role_name === 'user'
   })
 
-  const [newUser, setNewUser] = useState({
-    username: '',
-    password: '',
-    companies: [],
-    role_name: '',
-  })
-
+  const availableCompanies = useMemo(() => {
+    const raw = Array.isArray(currentUser?.companies) ? currentUser.companies : []
+    return raw.filter((c) => c && c !== '*')
+  }, [currentUser])
 
   async function loadAdminData(showLoader = true) {
     if (showLoader) {
       setLoading(true)
     }
-
     setError(null)
 
     try {
-      const [
-        usersResult,
-        permissionsResult,
-        rolesResult,
-      ] = await Promise.all([
+      const [usersResult, permissionsResult, rolesResult] = await Promise.all([
         apiGet('/admin/users'),
         apiGet('/admin/permissions'),
         apiGet('/admin/roles'),
@@ -102,131 +151,91 @@ function UserManagement() {
     }
   }
 
-
   useEffect(() => {
-    // Loads the admin lists once on mount; the results arrive async.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadAdminData()
+    let active = true
+
+    async function fetchInitialAdminData() {
+      try {
+        const [usersResult, permissionsResult, rolesResult] = await Promise.all([
+          apiGet('/admin/users'),
+          apiGet('/admin/permissions'),
+          apiGet('/admin/roles'),
+        ])
+        if (!active) {
+          return
+        }
+        setUsers(usersResult)
+        setPermissions(permissionsResult)
+        setRoles(rolesResult)
+      } catch (err) {
+        if (active) {
+          setError(err.message)
+        }
+      } finally {
+        if (active) {
+          setLoading(false)
+        }
+      }
+    }
+
+    fetchInitialAdminData()
+    return () => {
+      active = false
+    }
   }, [])
 
+  // Summary metrics derived directly from backend user data
+  const summaryStats = useMemo(() => {
+    const total = users.length
+    const active = users.filter((u) => Boolean(u.is_active)).length
+    const inactive = total - active
+    const superadmins = users.filter(
+      (u) => getUserRoleTier(u) === 'superadmin'
+    ).length
 
-  function handleNewUserChange(event) {
-    const { name, value } = event.target
-
-    setNewUser((current) => ({
-      ...current,
-      [name]: value,
-    }))
-  }
-
-
-  async function handleCreateUser(event) {
-    event.preventDefault()
-
-    setCreatingUser(true)
-    setError(null)
-    setMessage(null)
-
-    try {
-
-      await apiPost(
-        '/admin/users',
-        {
-          username: newUser.username.trim(),
-          password: newUser.password,
-          companies: newUser.companies,
-          role_name: newUser.role_name,
-        }
-      )
-
-      setMessage(
-        `User ${newUser.username} created successfully.`
-      )
-
-      setNewUser({
-        username: '',
-        password: '',
-        companies: [],
-        role_name: '',
-      })
-
-      await loadAdminData()
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setCreatingUser(false)
+    return {
+      total,
+      active,
+      inactive,
+      superadmins,
     }
-  }
+  }, [users])
 
+  // Filtered and paginated users
+  const filteredUsers = useMemo(
+    () =>
+      filterAdminUsers(users, {
+        search,
+        role: roleFilter,
+        status: statusFilter,
+      }),
+    [users, search, roleFilter, statusFilter]
+  )
 
-  function toggleNewUserCompany(company) {
-    setNewUser((current) => ({
-      ...current,
-      companies: current.companies.includes(company)
-        ? current.companies.filter((name) => name !== company)
-        : [...current.companies, company],
-    }))
-  }
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const paginatedUsers = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE
+    return filteredUsers.slice(start, start + PAGE_SIZE)
+  }, [filteredUsers, safePage])
 
-
-  function getCompanyDraft(user) {
-    return companyDrafts[user.user_id] ?? user.companies ?? []
-  }
-
-
-  function toggleUserCompany(user, company) {
-    const draft = getCompanyDraft(user)
-
-    setCompanyDrafts((current) => ({
-      ...current,
-      [user.user_id]: draft.includes(company)
-        ? draft.filter((name) => name !== company)
-        : [...draft, company],
-    }))
-  }
-
-
-  async function handleSaveCompanies(user) {
-    const operationKey = `${user.user_id}-companies`
-
-    setUpdating(operationKey)
-    setError(null)
-    setMessage(null)
-
-    try {
-      await apiPut(
-        `/admin/users/${user.user_id}/companies`,
-        { companies: getCompanyDraft(user) }
-      )
-
-      setCompanyDrafts((current) => {
-        const next = { ...current }
-        delete next[user.user_id]
-        return next
-      })
-
-      setMessage(`Company access updated for ${user.username}.`)
-      await loadAdminData(false)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setUpdating(null)
-    }
-  }
-
+  const drawerUser = useMemo(
+    () => users.find((u) => u.user_id === drawerUserId) || null,
+    [users, drawerUserId]
+  )
 
   async function handleSyncCompanies() {
+    if (syncInFlightRef.current || syncing) {
+      return
+    }
+    syncInFlightRef.current = true
     setSyncing(true)
     setError(null)
     setMessage(null)
 
     try {
       const result = await apiPost('/admin/companies/sync')
-
-      // Keep the stored session in step with the new company scope.
-      const stored = JSON.parse(
-        sessionStorage.getItem('chat_user') || 'null'
-      )
+      const stored = JSON.parse(sessionStorage.getItem('chat_user') || 'null')
       if (stored) {
         sessionStorage.setItem(
           'chat_user',
@@ -234,511 +243,889 @@ function UserManagement() {
         )
       }
 
+      const serverSyncTime = result.synced_at || result.last_synced_at || null
+      if (serverSyncTime) {
+        setBackendSyncedAt(serverSyncTime)
+      }
+
       setMessage(
         result.added.length > 0
-          ? `Added from Tally: ${result.added.join(', ')}. Reload the page to see them in the header switcher.`
+          ? `Added from Tally: ${result.added.join(', ')}. Reload the page to see them in the sidebar switcher.`
           : 'Your company list is already up to date with Tally.'
       )
+      await loadAdminData(false)
     } catch (err) {
       setError(err.message)
     } finally {
+      syncInFlightRef.current = false
       setSyncing(false)
     }
   }
 
-
-  async function handleAssign(userId, permissionCode) {
-    const operationKey =
-      `${userId}-${permissionCode}`
-
-    setUpdating(operationKey)
-    setError(null)
+  async function handleCreateUser(payload) {
+    setCreateSaving(true)
+    setCreateError(null)
     setMessage(null)
 
     try {
-      await apiPost(
-        `/admin/users/${encodeURIComponent(userId)}/permissions`,
-        {
-          permission_code: permissionCode,
-        }
-      )
-
-      setMessage(
-        `${permissionCode} permission assigned successfully.`
-      )
-
+      await apiPost('/admin/users', payload)
+      setCreateModalOpen(false)
+      setMessage(`User "${payload.username}" created successfully.`)
       await loadAdminData(false)
     } catch (err) {
-      setError(err.message)
+      setCreateError(err.message)
     } finally {
-      setUpdating(null)
+      setCreateSaving(false)
     }
   }
 
+  async function handleEditUser(user, { companies, roleName }) {
+    const access = canActorManageTarget(currentUser, user)
+    if (!access.canEdit) {
+      setEditError('You cannot modify this account.')
+      return
+    }
 
-  async function handleRemove(userId, permissionCode) {
-    const operationKey =
-      `${userId}-${permissionCode}`
-
-    setUpdating(operationKey)
-    setError(null)
+    setEditSaving(true)
+    setEditError(null)
     setMessage(null)
 
     try {
-      await apiDelete(
-        `/admin/users/${encodeURIComponent(
-          userId
-        )}/permissions/${encodeURIComponent(
-          permissionCode
-        )}`
-      )
+      const currentCompanies = Array.isArray(user.companies) ? user.companies : []
+      const companiesChanged =
+        companies.length !== currentCompanies.length ||
+        companies.some((c) => !currentCompanies.includes(c))
 
-      setMessage(
-        `${permissionCode} permission removed successfully.`
-      )
+      if (companiesChanged) {
+        await apiPut(`/admin/users/${encodeURIComponent(user.user_id)}/companies`, {
+          companies,
+        })
+      }
 
+      const currentRole =
+        Array.isArray(user.roles) && user.roles[0] ? user.roles[0] : ''
+      if (roleName && roleName !== currentRole) {
+        await apiPut(`/admin/users/${encodeURIComponent(user.user_id)}/role`, {
+          role_name: roleName,
+        })
+      }
+
+      setEditUser(null)
+      setMessage(`Updated settings for "${user.username}".`)
       await loadAdminData(false)
     } catch (err) {
-      setError(err.message)
+      setEditError(err.message)
     } finally {
-      setUpdating(null)
+      setEditSaving(false)
     }
   }
 
+  async function handleSavePermissions(user, diff) {
+    const access = canActorManageTarget(currentUser, user)
+    if (!access.canManagePermissions) {
+      setDrawerError('You cannot modify permissions for this account.')
+      return
+    }
 
-  async function handleUserStatusChange(userId, isActive) {
-    const operationKey = `${userId}-status`
+    setDrawerSaving(true)
+    setDrawerError(null)
+    setMessage(null)
 
-    setUpdating(operationKey)
+    try {
+      const requests = [
+        ...diff.toAssign.map((permissionCode) =>
+          apiPost(
+            `/admin/users/${encodeURIComponent(user.user_id)}/permissions`,
+            { permission_code: permissionCode }
+          )
+        ),
+        ...diff.toRemove.map((permissionCode) =>
+          apiDelete(
+            `/admin/users/${encodeURIComponent(user.user_id)}/permissions/${encodeURIComponent(
+              permissionCode
+            )}`
+          )
+        ),
+      ]
+
+      await Promise.all(requests)
+      await loadAdminData(false)
+      setDrawerUserId(null)
+      setMessage(`Permissions updated for "${user.username}".`)
+    } catch (err) {
+      setDrawerError(err.message)
+      await loadAdminData(false)
+    } finally {
+      setDrawerSaving(false)
+    }
+  }
+
+  async function handleUserStatusChange(user, nextActive) {
+    const access = canActorManageTarget(currentUser, user)
+    if (!access.canToggleStatus) {
+      return
+    }
+
+    setStatusUpdatingId(user.user_id)
+    setActionMenu(null)
     setMessage(null)
     setError(null)
 
     try {
       const result = await apiPatch(
-        `/admin/users/${encodeURIComponent(userId)}/status`,
-        {
-          is_active: isActive,
-        }
+        `/admin/users/${encodeURIComponent(user.user_id)}/status`,
+        { is_active: nextActive }
       )
-
       setMessage(result.message)
-
       await loadAdminData(false)
     } catch (err) {
       setError(err.message)
     } finally {
-      setUpdating(null)
+      setStatusUpdatingId(null)
     }
   }
 
+  function openPermissionsDrawer(user) {
+    const access = canActorManageTarget(currentUser, user)
+    if (!access.canManagePermissions) {
+      return
+    }
+    setActionMenu(null)
+    setDrawerError(null)
+    setDrawerUserId(user.user_id)
+  }
+
+  function handleToggleActionMenu(user, event) {
+    const anchorEl = event.currentTarget
+    setActionMenu((prev) => {
+      if (prev && prev.user.user_id === user.user_id) {
+        return null
+      }
+      return {
+        user,
+        anchorEl,
+        rect: anchorEl.getBoundingClientRect(),
+      }
+    })
+  }
+
+  function renderCompanyCell(user) {
+    const summary = formatCompanySummary(user.companies, user)
+    return (
+      <span className="um-company-chip" title={summary.title}>
+        <Building2 size={13} aria-hidden="true" />
+        <span>{summary.label}</span>
+      </span>
+    )
+  }
+
+  function renderPermissionBadges(user, access) {
+    if (access.isSuperadminTarget) {
+      return (
+        <span
+          className="um-badge um-badge--amber"
+          title="Superadmin has full system access automatically"
+        >
+          <Crown size={12} aria-hidden="true" />
+          Full System Access
+        </span>
+      )
+    }
+
+    const summary = formatPermissionBadges(
+      user.permissions,
+      permissions,
+      2,
+      user
+    )
+    const notice = getUserPermissionNotice(user)
+    const showSensitiveWarning =
+      access.targetTier === 'user' && notice?.tone === 'warning'
+
+    if (summary.allGranted) {
+      if (!access.canManagePermissions) {
+        return (
+          <span className="um-badge um-badge--all">
+            <Sparkles size={12} aria-hidden="true" />
+            All Permissions
+          </span>
+        )
+      }
+      return (
+        <button
+          type="button"
+          className="um-badge um-badge--all um-badge-btn"
+          onClick={() => openPermissionsDrawer(user)}
+          title="Click to manage permissions"
+        >
+          <Sparkles size={12} aria-hidden="true" />
+          All Permissions
+        </button>
+      )
+    }
+
+    if (summary.ordered.length === 0) {
+      if (!access.canManagePermissions) {
+        return (
+          <span className="um-badge um-badge--muted">No permissions</span>
+        )
+      }
+      return (
+        <button
+          type="button"
+          className="um-badge um-badge--muted um-badge-btn"
+          onClick={() => openPermissionsDrawer(user)}
+          title="Click to assign permissions"
+        >
+          No permissions
+        </button>
+      )
+    }
+
+    return (
+      <div className="um-badges-inline">
+        {summary.visible.map((perm) => {
+          const visual = getPermissionVisual(perm.permission_code)
+          const Icon = visual.icon
+          return (
+            <span
+              key={perm.permission_code}
+              className={`um-badge um-badge--${visual.tone}`}
+            >
+              <Icon size={12} aria-hidden="true" />
+              {perm.permission_name}
+            </span>
+          )
+        })}
+
+        {summary.extraCount > 0 &&
+          (access.canManagePermissions ? (
+            <button
+              type="button"
+              className="um-badge um-badge--more um-badge-btn"
+              onClick={() => openPermissionsDrawer(user)}
+              title={`Show all ${summary.ordered.length} permissions`}
+            >
+              +{summary.extraCount} more
+            </button>
+          ) : (
+            <span className="um-badge um-badge--more">
+              +{summary.extraCount} more
+            </span>
+          ))}
+
+        {showSensitiveWarning && (
+          <span
+            className="um-badge um-badge--warning-hint"
+            title={notice.message}
+            aria-label={notice.title}
+          >
+            <AlertTriangle size={11} aria-hidden="true" />
+            Restricted AI
+          </span>
+        )}
+      </div>
+    )
+  }
+
+  function renderStatusControl(user, access) {
+    if (access.isSuperadminTarget) {
+      return (
+        <span
+          className="um-status-pill um-status-pill--active"
+          title="Superadmin accounts remain permanently active"
+        >
+          <Lock size={11} aria-hidden="true" />
+          Always Active
+        </span>
+      )
+    }
+
+    const isToggling = statusUpdatingId === user.user_id
+
+    return (
+      <div className="um-status-cell">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={Boolean(user.is_active)}
+          aria-label={`Toggle active status for ${user.username}`}
+          disabled={!access.canToggleStatus || isToggling}
+          title={
+            access.isSelf
+              ? 'You cannot deactivate your own account'
+              : !access.canToggleStatus
+                ? 'Insufficient permissions to change status'
+                : undefined
+          }
+          className={`um-switch um-switch--sm ${
+            user.is_active ? 'um-switch--on' : ''
+          }`}
+          onClick={() => handleUserStatusChange(user, !user.is_active)}
+        >
+          <span className="um-switch-thumb" />
+        </button>
+        <span
+          className={
+            user.is_active
+              ? 'um-status-text um-status-text--active'
+              : 'um-status-text'
+          }
+        >
+          {isToggling ? (
+            <Loader2 size={12} className="spin" />
+          ) : user.is_active ? (
+            'Active'
+          ) : (
+            'Inactive'
+          )}
+        </span>
+      </div>
+    )
+  }
+
+  const startIndex =
+    filteredUsers.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1
+  const endIndex = Math.min(safePage * PAGE_SIZE, filteredUsers.length)
+  const activeMenuAccess = actionMenu
+    ? canActorManageTarget(currentUser, actionMenu.user)
+    : null
 
   return (
-    <>
-      <PageHeader
-        title="User Management"
-        subtitle="Create users and control which parts of Tally they can access"
-      />
+    <div className="um-page">
+      <div className="um-header-row">
+        <div>
+          <h1>User Management</h1>
+          <p>
+            Manage users, company access and Tally permissions across your organization.
+          </p>
+        </div>
 
-      {loading && <Loader />}
+        {isSuperadmin && (
+          <div className="um-sync-wrap">
+            <button
+              type="button"
+              className="btn btn--sm btn-secondary um-sync-btn"
+              onClick={handleSyncCompanies}
+              disabled={syncing}
+            >
+              <RefreshCw
+                size={14}
+                className={syncing ? 'spin' : ''}
+                aria-hidden="true"
+              />
+              {syncing ? 'Syncing...' : 'Sync Companies from Tally'}
+            </button>
+            {backendSyncedAt && (
+              <span className="um-sync-meta">Last synced: {backendSyncedAt}</span>
+            )}
+          </div>
+        )}
+      </div>
 
-      {error && (
-        <ErrorMessage message={error} />
-      )}
+      {error && <ErrorMessage message={error} />}
 
       {message && (
         <div className="success-message" role="status">
-          <CheckCircle2 size={18} />
+          <CheckCircle2 size={18} aria-hidden="true" />
           <span>{message}</span>
         </div>
       )}
 
-      {!loading && (
+      {loading ? (
+        <Loader />
+      ) : (
         <>
-          {isSuperadmin && (
-            <div className="company-sync-bar">
-              <button
-                type="button"
-                className="btn btn--sm btn-secondary"
-                onClick={handleSyncCompanies}
-                disabled={syncing}
-              >
-                {syncing ? (
-                  <>
-                    <Loader2 size={14} className="spin" />
-                    Syncing...
-                  </>
-                ) : (
-                  'Sync companies from Tally'
-                )}
-              </button>
-            </div>
-          )}
-
-          <Card
-            title="Create New User"
-            subtitle="New users can sign in immediately with these credentials"
-          >
-            <form onSubmit={handleCreateUser}>
-              <div className="form-grid">
-                <div className="form-field">
-                  <label htmlFor="username">
-                    Username
-                  </label>
-
-                  <input
-                    id="username"
-                    name="username"
-                    type="text"
-                    value={newUser.username}
-                    onChange={handleNewUserChange}
-                    required
-                    disabled={creatingUser}
-                  />
+          <section className="um-kpi-grid" aria-label="User summary">
+            <button
+              type="button"
+              className={`um-kpi-card um-kpi-card--blue ${
+                roleFilter === 'all' && statusFilter === 'all'
+                  ? 'um-kpi-card--selected'
+                  : ''
+              }`}
+              aria-pressed={roleFilter === 'all' && statusFilter === 'all'}
+              onClick={() => {
+                setRoleFilter('all')
+                setStatusFilter('all')
+                setPage(1)
+              }}
+            >
+              <div className="um-kpi-top">
+                <div className="um-kpi-copy">
+                  <span className="um-kpi-label">Total Users</span>
+                  <strong className="um-kpi-value">{summaryStats.total}</strong>
                 </div>
-
-                <div className="form-field">
-                  <label htmlFor="password">
-                    Password
-                  </label>
-
-                  <input
-                    id="password"
-                    name="password"
-                    type="password"
-                    value={newUser.password}
-                    onChange={handleNewUserChange}
-                    required
-                    minLength={8}
-                    autoComplete="new-password"
-                    disabled={creatingUser}
-                  />
-
-                  <p className="form-hint">
-                    At least 8 characters.
-                  </p>
-                </div>
-
-                <div className="form-field">
-                  <label>
-                    Company
-                  </label>
-
-                  <CompanyMultiSelect
-                    options={currentUser?.companies || []}
-                    selected={newUser.companies}
-                    onChange={(next) =>
-                      setNewUser((current) => ({
-                        ...current,
-                        companies: next,
-                      }))
-                    }
-                    disabled={creatingUser}
-                    placeholder="Select companies..."
-                    ariaLabel="Assign companies to new user"
-                  />
-                </div>
-
-                <div className="form-field">
-                  <label htmlFor="role_name">
-                    Role
-                  </label>
-
-                  <select
-                    id="role_name"
-                    name="role_name"
-                    value={newUser.role_name}
-                    onChange={handleNewUserChange}
-                    required
-                    disabled={creatingUser}
-                  >
-                    <option value="">
-                      Select a role
-                    </option>
-
-                    {allowedRoles.map((role) => (
-                      <option
-                        key={role.role_id}
-                        value={role.role_name}
-                      >
-                        {role.role_name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <span className="um-kpi-icon um-kpi-icon--blue" aria-hidden="true">
+                  <Users size={20} />
+                </span>
               </div>
+              <div className="um-kpi-bottom">
+                <span className="um-kpi-sub">All org accounts</span>
+              </div>
+            </button>
 
-              <div className="form-actions">
+            <button
+              type="button"
+              className={`um-kpi-card um-kpi-card--emerald ${
+                statusFilter === 'active' && roleFilter === 'all'
+                  ? 'um-kpi-card--selected'
+                  : ''
+              }`}
+              aria-pressed={statusFilter === 'active' && roleFilter === 'all'}
+              onClick={() => {
+                setRoleFilter('all')
+                setStatusFilter('active')
+                setPage(1)
+              }}
+            >
+              <div className="um-kpi-top">
+                <div className="um-kpi-copy">
+                  <span className="um-kpi-label">Active Users</span>
+                  <strong className="um-kpi-value">{summaryStats.active}</strong>
+                </div>
+                <span className="um-kpi-icon um-kpi-icon--emerald" aria-hidden="true">
+                  <UserCheck size={20} />
+                </span>
+              </div>
+              <div className="um-kpi-bottom">
+                <span className="um-kpi-sub">Can sign in now</span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className={`um-kpi-card um-kpi-card--rose ${
+                statusFilter === 'inactive' && roleFilter === 'all'
+                  ? 'um-kpi-card--selected'
+                  : ''
+              }`}
+              aria-pressed={statusFilter === 'inactive' && roleFilter === 'all'}
+              onClick={() => {
+                setRoleFilter('all')
+                setStatusFilter('inactive')
+                setPage(1)
+              }}
+            >
+              <div className="um-kpi-top">
+                <div className="um-kpi-copy">
+                  <span className="um-kpi-label">Inactive Users</span>
+                  <strong className="um-kpi-value">{summaryStats.inactive}</strong>
+                </div>
+                <span className="um-kpi-icon um-kpi-icon--rose" aria-hidden="true">
+                  <UserX size={20} />
+                </span>
+              </div>
+              <div className="um-kpi-bottom">
+                <span className="um-kpi-sub">Suspended access</span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className={`um-kpi-card um-kpi-card--amber ${
+                roleFilter === 'superadmin' ? 'um-kpi-card--selected' : ''
+              }`}
+              aria-pressed={roleFilter === 'superadmin'}
+              disabled={!isSuperadmin}
+              onClick={() => {
+                if (!isSuperadmin) {
+                  return
+                }
+                setStatusFilter('all')
+                setRoleFilter('superadmin')
+                setPage(1)
+              }}
+            >
+              <div className="um-kpi-top">
+                <div className="um-kpi-copy">
+                  <span className="um-kpi-label">Superadmins</span>
+                  <strong className="um-kpi-value">
+                    {summaryStats.superadmins}
+                  </strong>
+                </div>
+                <span className="um-kpi-icon um-kpi-icon--amber" aria-hidden="true">
+                  <Crown size={20} />
+                </span>
+              </div>
+              <div className="um-kpi-bottom">
+                <span className="um-kpi-sub">Full system control</span>
+              </div>
+            </button>
+          </section>
+
+          <section className="um-toolbar" aria-label="Filter and actions">
+            <div className="um-search-wrap">
+              <Search size={15} className="um-search-icon" aria-hidden="true" />
+              <input
+                type="text"
+                className="um-search-input"
+                placeholder="Search by username..."
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value)
+                  setPage(1)
+                }}
+                aria-label="Search users by username"
+              />
+              {search && (
                 <button
-                  type="submit"
-                  className="btn"
-                  disabled={
-                    creatingUser ||
-                    newUser.companies.length === 0 ||
-                    !newUser.role_name
-                  }
+                  type="button"
+                  className="um-search-clear"
+                  onClick={() => {
+                    setSearch('')
+                    setPage(1)
+                  }}
+                  aria-label="Clear search"
                 >
-                  {creatingUser ? (
-                    <Loader2
-                      size={16}
-                      className="spin"
-                    />
-                  ) : (
-                    <UserPlus size={16} />
-                  )}
-
-                  {creatingUser
-                    ? 'Creating...'
-                    : 'Create User'}
+                  <X size={14} />
                 </button>
-              </div>
-            </form>
-          </Card>
+              )}
+            </div>
 
-          {!error && (
-            <>
-              <Card
-                title="Users"
-                subtitle={`${users.length} ${
-                  users.length === 1
-                    ? 'user'
-                    : 'users'
-                }`}
+            <div className="um-filter-group">
+              <select
+                className="um-filter-select"
+                value={roleFilter}
+                onChange={(e) => {
+                  setRoleFilter(e.target.value)
+                  setPage(1)
+                }}
+                aria-label="Filter by role"
               >
-                {users.length === 0 ? (
-                  <div className="empty-state">
-                    <Users
-                      size={28}
-                      strokeWidth={1.5}
-                    />
-                    <span>No users found.</span>
+                <option value="all">All Roles</option>
+                <option value="user">User</option>
+                {isSuperadmin && <option value="admin">Admin</option>}
+                {isSuperadmin && <option value="superadmin">Superadmin</option>}
+              </select>
+
+              <select
+                className="um-filter-select"
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value)
+                  setPage(1)
+                }}
+                aria-label="Filter by account status"
+              >
+                <option value="all">All Status</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              className="btn um-create-btn"
+              onClick={() => {
+                setCreateError(null)
+                setCreateModalOpen(true)
+              }}
+            >
+              <Plus size={16} aria-hidden="true" />
+              Create User
+            </button>
+          </section>
+
+          <section className="um-surface-card">
+            {filteredUsers.length === 0 ? (
+              <div className="empty-state um-empty-state">
+                <Users size={30} strokeWidth={1.5} aria-hidden="true" />
+                <strong>No matching users found</strong>
+                <span>
+                  {users.length === 0
+                    ? 'Create your first user to grant Tally access.'
+                    : 'Try adjusting your search or filters.'}
+                </span>
+              </div>
+            ) : (
+              <>
+                {!isMobileView ? (
+                  <div className="um-table-wrap">
+                    <table className="um-table">
+                      <thead>
+                        <tr>
+                          <th>User</th>
+                          <th>Role</th>
+                          <th>Company</th>
+                          <th>Permissions</th>
+                          <th>Status</th>
+                          <th className="um-th-actions">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {paginatedUsers.map((user) => {
+                          const avatarTone = getAvatarTone(user.username)
+                          const access = canActorManageTarget(currentUser, user)
+                          const roleTier = getUserRoleTier(user)
+                          const roleVisual = getRoleVisual(roleTier)
+                          const RoleIcon = roleVisual.icon
+                          const isMenuOpen =
+                            actionMenu?.user.user_id === user.user_id
+
+                          return (
+                            <tr key={user.user_id}>
+                              <td>
+                                <div className="um-user-cell">
+                                  <div
+                                    className={`um-avatar um-avatar--${avatarTone}`}
+                                  >
+                                    {(user.username || 'U')
+                                      .trim()
+                                      .charAt(0)
+                                      .toUpperCase()}
+                                  </div>
+                                  <div className="um-user-cell-copy">
+                                    <div className="um-user-cell-title">
+                                      <strong>
+                                        {formatDisplayName(user.username)}
+                                      </strong>
+                                      {access.isSelf && (
+                                        <span className="um-self-tag">You</span>
+                                      )}
+                                    </div>
+                                    <span>@{user.username}</span>
+                                  </div>
+                                </div>
+                              </td>
+
+                              <td>
+                                <span
+                                  className={`um-badge um-badge--${roleVisual.tone}`}
+                                >
+                                  <RoleIcon size={12} aria-hidden="true" />
+                                  {roleVisual.label}
+                                </span>
+                              </td>
+
+                              <td>{renderCompanyCell(user)}</td>
+
+                              <td>{renderPermissionBadges(user, access)}</td>
+
+                              <td>{renderStatusControl(user, access)}</td>
+
+                              <td className="um-td-actions">
+                                <button
+                                  type="button"
+                                  className="um-action-dots"
+                                  aria-label={`Actions for ${user.username}`}
+                                  aria-haspopup="menu"
+                                  aria-expanded={isMenuOpen}
+                                  onClick={(e) => handleToggleActionMenu(user, e)}
+                                >
+                                  <MoreVertical size={16} />
+                                </button>
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
                   </div>
                 ) : (
-                  <div className="user-list">
-                    {users.map((user) => (
-                      <div
-                        key={user.user_id}
-                        className="user-row"
-                      >
-                        <div className="user-row-header">
-                          <div className="sidebar-avatar">
-                            {(user.username || 'U')
-                              .trim()
-                              .charAt(0)
-                              .toUpperCase()}
-                          </div>
+                  <div className="um-mobile-cards">
+                    {paginatedUsers.map((user) => {
+                      const avatarTone = getAvatarTone(user.username)
+                      const access = canActorManageTarget(currentUser, user)
+                      const roleTier = getUserRoleTier(user)
+                      const roleVisual = getRoleVisual(roleTier)
+                      const RoleIcon = roleVisual.icon
+                      const companySummary = formatCompanySummary(
+                        user.companies,
+                        user
+                      )
+                      const isMenuOpen =
+                        actionMenu?.user.user_id === user.user_id
 
-                          <div className="user-row-identity">
-                            <strong>
-                              {user.username}
-                            </strong>
-                          </div>
-
-                          <div className="tag-list">
-                            <span
-                              className={
-                                user.is_active
-                                  ? 'tag tag--accent'
-                                  : 'tag'
-                              }
-                            >
-                              {user.is_active
-                                ? 'Active'
-                                : 'Inactive'}
-                            </span>
-
-                            {user.roles.length > 0 ? (
-                              user.roles.map((role) => (
-                                <span
-                                  key={role}
-                                  className={
-                                    role === 'admin' ||
-                                    role === 'superadmin'
-                                      ? 'tag tag--accent'
-                                      : 'tag'
-                                  }
-                                >
-                                  {role}
+                      return (
+                        <div key={user.user_id} className="um-mobile-card">
+                          <div className="um-mobile-card-top">
+                            <div className="um-user-cell">
+                              <div className={`um-avatar um-avatar--${avatarTone}`}>
+                                {(user.username || 'U')
+                                  .trim()
+                                  .charAt(0)
+                                  .toUpperCase()}
+                              </div>
+                              <div className="um-user-cell-copy">
+                                <div className="um-user-cell-title">
+                                  <strong>
+                                    {formatDisplayName(user.username)}
+                                  </strong>
+                                  {access.isSelf && (
+                                    <span className="um-self-tag">You</span>
+                                  )}
+                                </div>
+                                <span>
+                                  @{user.username} &bull; {companySummary.label}
                                 </span>
-                              ))
-                            ) : (
-                              <span className="tag">
-                                No role
-                              </span>
-                            )}
-
-                            <button
-                              type="button"
-                              className={
-                                user.is_active
-                                  ? 'btn btn--sm btn--danger'
-                                  : 'btn btn--sm btn-secondary'
-                              }
-                              disabled={
-                                updating ===
-                                `${user.user_id}-status`
-                              }
-                              onClick={() =>
-                                handleUserStatusChange(
-                                  user.user_id,
-                                  !user.is_active
-                                )
-                              }
-                            >
-                              {updating ===
-                              `${user.user_id}-status` ? (
-                                <>
-                                  <Loader2
-                                    size={14}
-                                    className="spin"
-                                  />
-                                  Updating...
-                                </>
-                              ) : user.is_active ? (
-                                'Deactivate'
-                              ) : (
-                                'Activate'
-                              )}
-                            </button>
-                          </div>
-                        </div>
-
-                        {!user.roles.includes('superadmin') && (
-                          <div className="company-editor">
-                            <strong>Companies</strong>
-
-                            <div className="company-editor-control">
-                              <CompanyMultiSelect
-                                options={currentUser?.companies || []}
-                                selected={getCompanyDraft(user)}
-                                onChange={(next) =>
-                                  setCompanyDrafts((prev) => ({
-                                    ...prev,
-                                    [user.user_id]: next,
-                                  }))
-                                }
-                                disabled={updating === `${user.user_id}-companies`}
-                                placeholder="Select companies..."
-                                ariaLabel={`Companies for ${user.username}`}
-                              />
+                              </div>
                             </div>
 
                             <button
                               type="button"
-                              className="btn btn--sm btn-secondary"
-                              disabled={
-                                updating === `${user.user_id}-companies` ||
-                                getCompanyDraft(user).length === 0 ||
-                                companyDrafts[user.user_id] === undefined
-                              }
-                              onClick={() => handleSaveCompanies(user)}
+                              className="um-action-dots"
+                              aria-label={`Actions for ${user.username}`}
+                              aria-haspopup="menu"
+                              aria-expanded={isMenuOpen}
+                              onClick={(e) => handleToggleActionMenu(user, e)}
                             >
-                              {updating === `${user.user_id}-companies`
-                                ? 'Saving...'
-                                : 'Save companies'}
+                              <MoreVertical size={16} />
                             </button>
                           </div>
-                        )}
 
-                        <div className="permission-grid">
-                          {permissions.map((permission) => {
-                            const assigned =
-                              user.permissions.includes(
-                                permission.permission_code
-                              )
+                          <div className="um-mobile-card-meta">
+                            <span
+                              className={`um-badge um-badge--${roleVisual.tone}`}
+                            >
+                              <RoleIcon size={12} aria-hidden="true" />
+                              {roleVisual.label}
+                            </span>
 
-                            const operationKey =
-                              `${user.user_id}-${permission.permission_code}`
+                            {renderStatusControl(user, access)}
+                          </div>
 
-                            const isUpdating =
-                              updating === operationKey
+                          <div className="um-mobile-card-perms">
+                            {renderPermissionBadges(user, access)}
+                          </div>
 
-                            return (
-                              <div
-                                key={permission.permission_id}
-                                className={
-                                  assigned
-                                    ? 'permission-tile permission-tile--assigned'
-                                    : 'permission-tile'
-                                }
-                              >
-                                <div className="permission-tile-copy">
-                                  <strong>
-                                    {permission.permission_name}
-                                  </strong>
-
-                                  <span>
-                                    {assigned
-                                      ? 'Assigned'
-                                      : 'Not assigned'}
-                                  </span>
-                                </div>
-
-                                {assigned ? (
-                                  <button
-                                    type="button"
-                                    className="btn btn--sm btn--danger"
-                                    disabled={isUpdating}
-                                    onClick={() =>
-                                      handleRemove(
-                                        user.user_id,
-                                        permission.permission_code
-                                      )
-                                    }
-                                  >
-                                    {isUpdating ? (
-                                      <Loader2
-                                        size={14}
-                                        className="spin"
-                                      />
-                                    ) : (
-                                      <Minus size={14} />
-                                    )}
-
-                                    {isUpdating
-                                      ? 'Removing...'
-                                      : 'Remove'}
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    className="btn btn--sm btn-secondary"
-                                    disabled={isUpdating}
-                                    onClick={() =>
-                                      handleAssign(
-                                        user.user_id,
-                                        permission.permission_code
-                                      )
-                                    }
-                                  >
-                                    {isUpdating ? (
-                                      <Loader2
-                                        size={14}
-                                        className="spin"
-                                      />
-                                    ) : (
-                                      <Plus size={14} />
-                                    )}
-
-                                    {isUpdating
-                                      ? 'Assigning...'
-                                      : 'Assign'}
-                                  </button>
-                                )}
-                              </div>
-                            )
-                          })}
+                          {access.canManagePermissions && (
+                            <button
+                              type="button"
+                              className="btn btn--sm btn-secondary um-mobile-perm-btn"
+                              onClick={() => openPermissionsDrawer(user)}
+                            >
+                              <ShieldCheck size={14} aria-hidden="true" />
+                              Manage Permissions
+                            </button>
+                          )}
                         </div>
-                      </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 )}
-              </Card>
 
-            </>
-          )}
+                <div className="um-pagination">
+                  <span className="um-pagination-summary">
+                    Showing {startIndex}&ndash;{endIndex} of {filteredUsers.length}{' '}
+                    user{filteredUsers.length === 1 ? '' : 's'}
+                  </span>
+
+                  <div className="um-pagination-controls">
+                    <button
+                      type="button"
+                      className="um-page-btn"
+                      disabled={safePage <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      aria-label="Previous page"
+                    >
+                      <ChevronLeft size={15} />
+                    </button>
+
+                    {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
+                      (pageNum) => (
+                        <button
+                          key={pageNum}
+                          type="button"
+                          className={`um-page-btn ${
+                            pageNum === safePage ? 'um-page-btn--active' : ''
+                          }`}
+                          onClick={() => setPage(pageNum)}
+                        >
+                          {pageNum}
+                        </button>
+                      )
+                    )}
+
+                    <button
+                      type="button"
+                      className="um-page-btn"
+                      disabled={safePage >= totalPages}
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      aria-label="Next page"
+                    >
+                      <ChevronRight size={15} />
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </section>
         </>
       )}
-    </>
+
+      <ActionMenuPortal
+        menuState={actionMenu}
+        access={activeMenuAccess}
+        onClose={() => setActionMenu(null)}
+        onViewUser={(u) => setViewUser(u)}
+        onManagePermissions={openPermissionsDrawer}
+        onEditUser={(u) => {
+          setEditError(null)
+          setEditUser(u)
+        }}
+        onToggleStatus={handleUserStatusChange}
+      />
+
+      {drawerUser && (
+        <PermissionsDrawer
+          key={`${drawerUser.user_id}:${(drawerUser.permissions || []).join(',')}`}
+          user={drawerUser}
+          allPermissions={permissions}
+          saving={drawerSaving}
+          error={drawerError}
+          onClose={() => {
+            setDrawerError(null)
+            setDrawerUserId(null)
+          }}
+          onSave={handleSavePermissions}
+        />
+      )}
+
+      {createModalOpen && (
+        <CreateUserModal
+          open={createModalOpen}
+          availableCompanies={availableCompanies}
+          allowedRoles={allowedRoles}
+          saving={createSaving}
+          error={createError}
+          onClose={() => {
+            setCreateError(null)
+            setCreateModalOpen(false)
+          }}
+          onCreate={handleCreateUser}
+        />
+      )}
+
+      {editUser && (
+        <EditUserDrawer
+          key={editUser.user_id}
+          user={editUser}
+          availableCompanies={availableCompanies}
+          allowedRoles={allowedRoles}
+          saving={editSaving}
+          error={editError}
+          onClose={() => {
+            setEditError(null)
+            setEditUser(null)
+          }}
+          onSave={handleEditUser}
+        />
+      )}
+
+      {viewUser && (
+        <ViewUserDrawer
+          key={viewUser.user_id}
+          user={viewUser}
+          allPermissions={permissions}
+          canManagePermissions={
+            canActorManageTarget(currentUser, viewUser).canManagePermissions
+          }
+          onClose={() => setViewUser(null)}
+          onOpenPermissions={openPermissionsDrawer}
+        />
+      )}
+    </div>
   )
 }
 

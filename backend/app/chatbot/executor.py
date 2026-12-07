@@ -12,6 +12,7 @@ from app.security.permissions import (
     can_execute_tool,
     get_required_permission,
     requires_sensitive_data,
+    user_has_permission,
     user_has_sensitive_data_access,
 )
 from app.cache.config import cache_settings
@@ -297,6 +298,22 @@ class _NonCacheableToolResult(Exception):
         self.result = result
 
 
+_SENSITIVE_DATA_DENIAL_MESSAGE = (
+    "You are not authorized to access sensitive financial data "
+    "('Sensitive Data Access' permission required). "
+    "Please contact your administrator to request access."
+)
+
+
+def _auth_denied(message: str) -> dict:
+    return {
+        "success": False,
+        "source": "authorization",
+        "message": message,
+        "data": None,
+    }
+
+
 async def execute_tool(
     tool_name: str,
     arguments: dict[str, Any] | None = None,
@@ -341,16 +358,20 @@ async def execute_tool(
         tool_name=tool_name,
     ):
         req_perm = get_required_permission(tool_name)
+        if (
+            user_id
+            and req_perm
+            and requires_sensitive_data(tool_name, arguments)
+            and user_has_permission(user_id, req_perm)
+            and not user_has_sensitive_data_access(user_id)
+        ):
+            return _auth_denied(_SENSITIVE_DATA_DENIAL_MESSAGE)
+
         perm_label = f"'{req_perm.title()}'" if req_perm else "this type of financial"
-        return {
-            "success": False,
-            "source": "authorization",
-            "message": (
-                f"You are not authorized to access {perm_label} data. "
-                "Please contact your administrator to request access."
-            ),
-            "data": None,
-        }
+        return _auth_denied(
+            f"You are not authorized to access {perm_label} data. "
+            "Please contact your administrator to request access."
+        )
 
     try:
         # ---------------------------------------------
@@ -369,16 +390,7 @@ async def execute_tool(
             and requires_sensitive_data(tool_name, prepared_arguments)
             and not user_has_sensitive_data_access(user_id)
         ):
-            return {
-                "success": False,
-                "source": "authorization",
-                "message": (
-                    "You are not authorized to access sensitive financial data "
-                    "('Sensitive Data Access' permission required). "
-                    "Please contact your administrator to request access."
-                ),
-                "data": None,
-            }
+            return _auth_denied(_SENSITIVE_DATA_DENIAL_MESSAGE)
 
         if (
             tool_name in {"get_ledger_balance", "get_ledger_report", "get_ledger_transactions"}
@@ -388,16 +400,7 @@ async def execute_tool(
                 prepared_arguments.get("ledger_name"),
             )
         ):
-            return {
-                "success": False,
-                "source": "authorization",
-                "message": (
-                    "You are not authorized to access sensitive financial data "
-                    "('Sensitive Data Access' permission required). "
-                    "Please contact your administrator to request access."
-                ),
-                "data": None,
-            }
+            return _auth_denied(_SENSITIVE_DATA_DENIAL_MESSAGE)
 
         tool_function = (
             TOOL_FUNCTIONS[
