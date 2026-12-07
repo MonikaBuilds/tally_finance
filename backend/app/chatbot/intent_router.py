@@ -645,19 +645,36 @@ def detect_local_intent(
     # Invoice status only needs the invoice or bill reference.
     # Extract it locally so a simple status check does not
     # depend on Gemini.
-    invoice_status_match = re.search(
-        r"\b(?:show\s+)?invoice\s+status\s+(?:for|of)\s+(.+?)\s*$",
-        message,
-        flags=re.IGNORECASE,
+    invoice_status_match = (
+        re.search(
+            r"\b(?:show\s+|check\s+|what\s+is\s+(?:the\s+)?)?"
+            r"(?:invoice|bill)\s+status\s+(?:for|of)\s+"
+            r"(?:(?:invoice|bill)\s+)?(?:(?:no\.?|number|#)\s*)?(.+?)\s*$",
+            message,
+            flags=re.IGNORECASE,
+        )
+        or re.search(
+            r"\b(?:what\s+is\s+(?:the\s+)?|check\s+|show\s+(?:me\s+)?)?"
+            r"status\s+(?:for|of)\s+(?:the\s+)?(?:invoice|bill)\s+"
+            r"(?:(?:no\.?|number|#)\s*)?(.+?)\s*$",
+            message,
+            flags=re.IGNORECASE,
+        )
+        or re.search(
+            r"\b(?:check\s+|show\s+)?(?:invoice|bill)\s+"
+            r"(?:(?:no\.?|number|#)\s*)?([A-Za-z0-9][A-Za-z0-9/\-_.]*)\s+status\b",
+            message,
+            flags=re.IGNORECASE,
+        )
     )
 
     if invoice_status_match:
-        invoice_number = (
-            invoice_status_match
-            .group(1)
-            .strip()
-            .rstrip(" ?")
-        )
+        invoice_number = re.sub(
+            r"\s+please$",
+            "",
+            invoice_status_match.group(1).strip().rstrip(" ?."),
+            flags=re.IGNORECASE,
+        ).strip()
 
         if invoice_number:
             return {

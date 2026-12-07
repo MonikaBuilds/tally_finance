@@ -3483,15 +3483,30 @@ def format_tool_response(
         ])
 
     if tool_name == "get_invoice_status":
-        invoice_reference = data.get(
-            "invoice_reference",
-            "Unknown Invoice",
+        matches = data.get("matches")
+        if matches is None and (
+            data.get("invoice_number") is not None
+            or data.get("status") is not None
+            or data.get("party_name") is not None
+        ):
+            amount = data.get("original_amount")
+            outstanding = data.get("outstanding_amount")
+            return "\n".join([
+                f"Invoice Status: {data.get('invoice_number') or 'Reference unavailable'}",
+                f"Party: {data.get('party_name') or 'not reported by Tally'}",
+                f"Date: {data.get('invoice_date') or 'not reported by Tally'}",
+                f"Status: {data.get('status') or 'not available'}",
+                f"Original amount: {format_indian_currency(amount) if amount is not None else 'not reported'}",
+                f"Outstanding amount: {format_indian_currency(outstanding) if outstanding is not None else 'not reported'}",
+            ])
+
+        invoice_reference = (
+            data.get("invoice_reference")
+            or data.get("invoice_number")
+            or "Unknown Invoice"
         )
 
-        matches = data.get(
-            "matches",
-            [],
-        ) or []
+        matches = matches or []
 
         if not matches:
             return (
