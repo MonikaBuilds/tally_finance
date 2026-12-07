@@ -1,8 +1,13 @@
 import pytest
 import asyncio
 
+from app.chatbot.formatter import format_tool_response
 from app.chatbot.intent_router import detect_local_intent
-from app.chatbot.tools import get_invoice_details_tool, get_stock_summary_tool
+from app.chatbot.tools import (
+    get_invoice_details_tool,
+    get_invoice_status_tool,
+    get_stock_summary_tool,
+)
 from app.financial.service import build_outstanding_summary
 from app.tally.parsers.financial import parse_bill_allocations
 import app.chatbot.tools as chatbot_tools
@@ -204,3 +209,62 @@ async def test_gemini_timeout_uses_configured_openrouter_fallback(monkeypatch):
         "arguments": {},
         "error": None,
     }
+
+
+def test_invoice_status_query_routes_locally():
+    for query in [
+        "What is the status of invoice FIN/01/202526?",
+        "Show invoice status of FIN/01/202526",
+        "Check status of invoice no. FIN/01/202526 please?",
+        "Check invoice FIN/01/202526 status",
+    ]:
+        intent = detect_local_intent(query)
+        assert isinstance(intent, dict), f"Expected dict intent for {query!r}, got {intent!r}"
+        assert intent["tool_name"] == "get_invoice_status"
+        assert intent["arguments"]["invoice_number"] == "FIN/01/202526"
+
+
+@pytest.mark.asyncio
+async def test_invoice_status_tool_and_formatter_display_actual_status(monkeypatch):
+    async def fake_allocations(**kwargs):
+        return [
+            {
+                "party": "Eagle Paradise Pvt. Ltd.",
+                "bill_reference": "FIN/01/202526",
+                "bill_type": "New Ref",
+                "bill_date": "2025-04-01",
+                "voucher_type": "Sales",
+                "voucher_number": "FIN/01/202526",
+                "voucher_date": "2025-04-01",
+                "amount": -118000.0,
+                "is_cancelled": False,
+                "is_deleted": False,
+            },
+            {
+                "party": "Eagle Paradise Pvt. Ltd.",
+                "bill_reference": "FIN/01/202526",
+                "bill_type": "Agst Ref",
+                "bill_date": "2025-04-15",
+                "voucher_type": "Receipt",
+                "voucher_number": "RCPT/01",
+                "voucher_date": "2025-04-15",
+                "amount": 50000.0,
+                "is_cancelled": False,
+                "is_deleted": False,
+            },
+        ]
+
+    monkeypatch.setattr(chatbot_tools, "fetch_bill_allocations", fake_allocations)
+    result = await get_invoice_status_tool(invoice_number="FIN/01/202526")
+    assert result["success"] is True
+
+    formatted = format_tool_response("get_invoice_status", result)
+    assert "Unknown Invoice" not in formatted
+    assert "was not found" not in formatted
+    assert "Invoice Status: FIN/01/202526" in formatted
+    assert "Party: Eagle Paradise Pvt. Ltd." in formatted
+    assert "Date: 2025-04-01" in formatted
+    assert "Status: Partially Paid" in formatted
+    assert "Original amount: ₹1,18,000" in formatted
+    assert "Outstanding amount: ₹68,000" in formatted
+
