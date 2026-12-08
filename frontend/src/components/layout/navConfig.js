@@ -11,7 +11,6 @@ import {
   Scale,
   Sparkles,
   TrendingUp,
-  Users,
 } from 'lucide-react'
 
 import { ALL_REPORTS } from '../../reportsConfig'
@@ -50,7 +49,6 @@ export const NAV_SECTIONS = [
     label: 'System',
     links: [
       { to: '/tally-status', label: 'Tally Status', icon: Activity },
-      { to: '/admin/users', label: 'User Management', icon: Users },
     ],
   },
 ]

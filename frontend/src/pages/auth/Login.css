@@ -315,3 +315,41 @@
     padding: 24px 20px;
   }
 }
+
+.login-card--wide {
+  max-width: 440px;
+}
+
+.login-card--embedded {
+  max-width: 520px;
+  width: 100%;
+  box-shadow: var(--shadow-sm);
+}
+
+.auth-field-error {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--negative);
+  line-height: 1.4;
+}
+
+.auth-success {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--positive) 30%, transparent);
+  border-radius: var(--radius);
+  background: var(--positive-soft);
+  color: var(--positive);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.auth-signout-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}

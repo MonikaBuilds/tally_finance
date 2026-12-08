@@ -5,6 +5,7 @@ import {
   Crown,
   Eye,
   EyeOff,
+  KeyRound,
   Loader2,
   Lock,
   Pencil,
@@ -14,6 +15,11 @@ import {
 } from 'lucide-react'
 
 import { CompanyMultiSelect } from '../common/CompanyDropdown'
+import {
+  PASSWORD_MAX_LENGTH,
+  validatePassword,
+  validateUsername,
+} from '../../pages/auth/passwordValidation'
 import {
   getUserPermissionNotice,
   getUserRoleTier,
@@ -31,17 +37,21 @@ export function CreateUserModal({
   allowedRoles,
   saving,
   error,
+  onClearError,
   onClose,
   onCreate,
 }) {
   const [form, setForm] = useState(() => ({
     username: '',
     password: '',
+    confirmPassword: '',
     companies: availableCompanies.length === 1 ? [availableCompanies[0]] : [],
     role_name: allowedRoles.length === 1 ? allowedRoles[0].role_name : '',
   }))
   const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [validationError, setValidationError] = useState(null)
+  const [fieldErrors, setFieldErrors] = useState({})
 
   useEffect(() => {
     if (!open) {
@@ -63,13 +73,27 @@ export function CreateUserModal({
   async function handleSubmit(event) {
     event.preventDefault()
     const cleanUsername = form.username.trim()
+    const nextFieldErrors = {}
 
-    if (!cleanUsername) {
-      setValidationError('Username is required.')
-      return
+    const usernameErr = validateUsername(cleanUsername)
+    if (usernameErr) {
+      nextFieldErrors.username = usernameErr
     }
-    if (form.password.length < 8) {
-      setValidationError('Password must be at least 8 characters.')
+    const passwordErr = validatePassword(form.password, {
+      username: cleanUsername,
+    })
+    if (passwordErr) {
+      nextFieldErrors.password = passwordErr
+    }
+    if (!form.confirmPassword) {
+      nextFieldErrors.confirmPassword = 'Please confirm the password.'
+    } else if (form.password !== form.confirmPassword) {
+      nextFieldErrors.confirmPassword = 'Passwords do not match.'
+    }
+
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors)
+      setValidationError(null)
       return
     }
     if (form.companies.length === 0) {
@@ -81,6 +105,7 @@ export function CreateUserModal({
       return
     }
 
+    setFieldErrors({})
     setValidationError(null)
     await onCreate({
       username: cleanUsername,
@@ -146,14 +171,30 @@ export function CreateUserModal({
                   id="modal-username"
                   type="text"
                   value={form.username}
-                  onChange={(e) =>
+                  onChange={(e) => {
                     setForm((prev) => ({ ...prev, username: e.target.value }))
-                  }
+                    setFieldErrors((prev) => ({ ...prev, username: '' }))
+                    setValidationError(null)
+                    onClearError?.()
+                  }}
+                  onBlur={() => {
+                    if (form.username.trim()) {
+                      const err = validateUsername(form.username)
+                      if (err) {
+                        setFieldErrors((prev) => ({ ...prev, username: err }))
+                      }
+                    }
+                  }}
                   placeholder="e.g. mansi"
                   required
                   disabled={saving}
                   autoFocus
                 />
+                {fieldErrors.username && (
+                  <p className="auth-field-error" role="alert">
+                    {fieldErrors.username}
+                  </p>
+                )}
               </div>
 
               <div className="form-field">
@@ -163,12 +204,26 @@ export function CreateUserModal({
                     id="modal-password"
                     type={showPassword ? 'text' : 'password'}
                     value={form.password}
-                    onChange={(e) =>
+                    onChange={(e) => {
                       setForm((prev) => ({ ...prev, password: e.target.value }))
-                    }
-                    placeholder="Minimum 8 characters"
+                      setFieldErrors((prev) => ({ ...prev, password: '' }))
+                      setValidationError(null)
+                      onClearError?.()
+                    }}
+                    onBlur={() => {
+                      if (form.password) {
+                        const err = validatePassword(form.password, {
+                          username: form.username,
+                        })
+                        if (err) {
+                          setFieldErrors((prev) => ({ ...prev, password: err }))
+                        }
+                      }
+                    }}
+                    placeholder="Enter password"
                     required
                     minLength={8}
+                    maxLength={PASSWORD_MAX_LENGTH}
                     autoComplete="new-password"
                     disabled={saving}
                   />
@@ -181,7 +236,65 @@ export function CreateUserModal({
                     {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                   </button>
                 </div>
-                <p className="form-hint">At least 8 characters.</p>
+                {fieldErrors.password && (
+                  <p className="auth-field-error" role="alert">
+                    {fieldErrors.password}
+                  </p>
+                )}
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="modal-confirm-password">Confirm Password</label>
+                <div className="um-password-wrap">
+                  <input
+                    id="modal-confirm-password"
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    value={form.confirmPassword}
+                    onChange={(e) => {
+                      setForm((prev) => ({
+                        ...prev,
+                        confirmPassword: e.target.value,
+                      }))
+                      setFieldErrors((prev) => ({ ...prev, confirmPassword: '' }))
+                      setValidationError(null)
+                      onClearError?.()
+                    }}
+                    onBlur={() => {
+                      if (
+                        form.confirmPassword &&
+                        form.confirmPassword !== form.password
+                      ) {
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          confirmPassword: 'Passwords do not match.',
+                        }))
+                      }
+                    }}
+                    placeholder="Confirm password"
+                    required
+                    minLength={8}
+                    maxLength={PASSWORD_MAX_LENGTH}
+                    autoComplete="new-password"
+                    disabled={saving}
+                  />
+                  <button
+                    type="button"
+                    className="um-password-toggle"
+                    onClick={() => setShowConfirmPassword((v) => !v)}
+                    aria-label={
+                      showConfirmPassword
+                        ? 'Hide confirm password'
+                        : 'Show confirm password'
+                    }
+                  >
+                    {showConfirmPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+                {fieldErrors.confirmPassword && (
+                  <p className="auth-field-error" role="alert">
+                    {fieldErrors.confirmPassword}
+                  </p>
+                )}
               </div>
 
               <div className="form-field">
@@ -755,6 +868,234 @@ export function ViewUserDrawer({
           </div>
         </div>
       </aside>
+    </div>
+  )
+}
+
+export function ResetPasswordModal({
+  user,
+  saving,
+  error,
+  onClearError,
+  onClose,
+  onReset,
+}) {
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirm, setShowConfirm] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState({})
+
+  useEffect(() => {
+    if (!user) {
+      return undefined
+    }
+    function onKeyDown(event) {
+      if (event.key === 'Escape' && !saving) {
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [user, saving, onClose])
+
+  if (!user) {
+    return null
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    const nextErrors = {}
+
+    const passwordErr = validatePassword(password, {
+      username: user.username,
+    })
+    if (passwordErr) {
+      nextErrors.password = passwordErr
+    }
+    if (!confirmPassword) {
+      nextErrors.confirmPassword = 'Please confirm the new password.'
+    } else if (password !== confirmPassword) {
+      nextErrors.confirmPassword = 'Passwords do not match.'
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors)
+      return
+    }
+
+    setFieldErrors({})
+    await onReset(user, password)
+  }
+
+  return (
+    <div
+      className="um-modal-overlay"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !saving) {
+          onClose()
+        }
+      }}
+    >
+      <div
+        className="um-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="reset-password-modal-title"
+      >
+        <div className="um-modal-header">
+          <div className="um-drawer-heading">
+            <span className="um-drawer-heading-icon" aria-hidden="true">
+              <KeyRound size={18} />
+            </span>
+            <div>
+              <h2 id="reset-password-modal-title">Reset Password</h2>
+              <p>Update login password for @{user.username}.</p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="um-icon-close"
+            onClick={onClose}
+            disabled={saving}
+            aria-label="Close reset password dialog"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} noValidate>
+          <div className="um-modal-body">
+            {error && (
+              <div className="um-inline-alert um-inline-alert--error" role="alert">
+                <AlertTriangle size={16} aria-hidden="true" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <div className="um-modal-fields">
+              <div className="form-field">
+                <label htmlFor="reset-new-password">New Password</label>
+                <div className="um-password-wrap">
+                  <input
+                    id="reset-new-password"
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value)
+                      setFieldErrors((prev) => ({ ...prev, password: '' }))
+                      onClearError?.()
+                    }}
+                    onBlur={() => {
+                      if (password) {
+                        const err = validatePassword(password, {
+                          username: user.username,
+                        })
+                        if (err) {
+                          setFieldErrors((prev) => ({ ...prev, password: err }))
+                        }
+                      }
+                    }}
+                    placeholder="Enter new password"
+                    required
+                    minLength={8}
+                    maxLength={PASSWORD_MAX_LENGTH}
+                    autoComplete="new-password"
+                    autoFocus
+                    disabled={saving}
+                  />
+                  <button
+                    type="button"
+                    className="um-password-toggle"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+                {fieldErrors.password && (
+                  <p className="auth-field-error" role="alert">
+                    {fieldErrors.password}
+                  </p>
+                )}
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="reset-confirm-password">Confirm Password</label>
+                <div className="um-password-wrap">
+                  <input
+                    id="reset-confirm-password"
+                    type={showConfirm ? 'text' : 'password'}
+                    value={confirmPassword}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value)
+                      setFieldErrors((prev) => ({ ...prev, confirmPassword: '' }))
+                      onClearError?.()
+                    }}
+                    onBlur={() => {
+                      if (confirmPassword && confirmPassword !== password) {
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          confirmPassword: 'Passwords do not match.',
+                        }))
+                      }
+                    }}
+                    placeholder="Confirm new password"
+                    required
+                    minLength={8}
+                    maxLength={PASSWORD_MAX_LENGTH}
+                    autoComplete="new-password"
+                    disabled={saving}
+                  />
+                  <button
+                    type="button"
+                    className="um-password-toggle"
+                    onClick={() => setShowConfirm((v) => !v)}
+                    aria-label={
+                      showConfirm
+                        ? 'Hide confirm password'
+                        : 'Show confirm password'
+                    }
+                  >
+                    {showConfirm ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+                {fieldErrors.confirmPassword && (
+                  <p className="auth-field-error" role="alert">
+                    {fieldErrors.confirmPassword}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="um-modal-footer">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={onClose}
+              disabled={saving}
+            >
+              Cancel
+            </button>
+            <button type="submit" className="btn" disabled={saving}>
+              {saving ? (
+                <>
+                  <Loader2 size={15} className="spin" aria-hidden="true" />
+                  Resetting...
+                </>
+              ) : (
+                <>
+                  <KeyRound size={15} aria-hidden="true" />
+                  Reset Password
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   )
 }

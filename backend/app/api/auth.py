@@ -12,6 +12,7 @@ from fastapi import (
 )
 from pydantic import BaseModel, Field
 
+from app.auth_password import validate_password
 from app.security.auth import (
     UserContext,
     create_access_token,
@@ -58,6 +59,7 @@ class LoginResponse(BaseModel):
     companies: list[str]
     roles: list[str] = Field(default_factory=list)
     permissions: list[str] = Field(default_factory=list)
+    must_change_password: bool = False
 
 
 class CurrentUserResponse(BaseModel):
@@ -66,6 +68,7 @@ class CurrentUserResponse(BaseModel):
     companies: list[str]
     roles: list[str]
     permissions: list[str]
+    must_change_password: bool = False
 
 
 class ChangePasswordRequest(BaseModel):
@@ -74,7 +77,7 @@ class ChangePasswordRequest(BaseModel):
         max_length=256,
     )
     new_password: str = Field(
-        min_length=8,
+        min_length=1,
         max_length=256,
     )
 
@@ -100,11 +103,12 @@ def login(
     client_host = (
         http_request.client.host if http_request.client else ""
     )
+    rate_limit_username = request.username.strip().casefold()
 
-    if login_rate_limiter.is_blocked(client_host, request.username):
+    if login_rate_limiter.is_blocked(client_host, rate_limit_username):
         logger.warning(
             "Authentication throttled: too many failed attempts for username '%s'.",
-            request.username,
+            rate_limit_username,
         )
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -121,11 +125,11 @@ def login(
 
     if result is None:
         login_rate_limiter.register_failure(
-            client_host, request.username
+            client_host, rate_limit_username
         )
         logger.warning(
             "Authentication failed: Invalid credentials for username '%s'.",
-            request.username,
+            rate_limit_username,
         )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -133,7 +137,7 @@ def login(
         )
 
     # A correct password clears the counters for this key.
-    login_rate_limiter.reset(client_host, request.username)
+    login_rate_limiter.reset(client_host, rate_limit_username)
 
     user, companies = result
 
@@ -220,6 +224,7 @@ def login(
         companies=list(companies),
         roles=roles,
         permissions=permissions,
+        must_change_password=bool(user.must_change_password),
     )
 
 
@@ -258,6 +263,7 @@ def get_me(
         ),
         roles=access["roles"],
         permissions=access["permissions"],
+        must_change_password=bool(user.must_change_password),
     )
 
 @router.post(
@@ -462,16 +468,28 @@ def change_password(
             detail="User account is unavailable.",
         )
 
-    if not verify_password(request.current_password, user.password_hash):
+    if not request.current_password or not verify_password(
+        request.current_password, user.password_hash
+    ):
+        logger.warning(
+            "Password change rejected: incorrect current password for user '%s'.",
+            user.username,
+        )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Current password is incorrect.",
         )
 
     try:
+        validate_password(
+            request.new_password,
+            username=user.username,
+            current_password=request.current_password,
+        )
         update_user_password(
             user_id=current_user.user_id,
             new_password=request.new_password,
+            must_change_password=False,
         )
     except ValueError as exc:
         raise HTTPException(
@@ -542,5 +560,6 @@ def change_password(
     return {
         "success": True,
         "message": "Password changed successfully.",
+        "must_change_password": False,
     }
 
