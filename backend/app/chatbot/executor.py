@@ -286,10 +286,40 @@ async def _is_sensitive_ledger(
         return False
 
     target_lower = resolution.value.strip().casefold()
+    immediate_parent = ""
     for ledger in ledgers:
         if (ledger.get("name") or "").strip().casefold() == target_lower:
-            parent = (ledger.get("parent") or "").strip().casefold()
-            return parent in SENSITIVE_LEDGER_GROUPS
+            immediate_parent = (ledger.get("parent") or "").strip().casefold()
+            break
+
+    if not immediate_parent:
+        return False
+    if immediate_parent in SENSITIVE_LEDGER_GROUPS:
+        return True
+
+    # Walk Tally group hierarchy so ledgers nested under custom sub-groups
+    # of Bank/Cash/Tax/Expense/Income groups are also gated.
+    group_parents: dict[str, str] = {}
+    try:
+        from app.tally.service import fetch_group_summary
+
+        groups = await fetch_group_summary(company_name=company_name)
+        if isinstance(groups, list):
+            for group in groups:
+                if isinstance(group, dict) and group.get("name"):
+                    g_name = str(group["name"]).strip().casefold()
+                    g_parent = str(group.get("parent") or "").strip().casefold()
+                    group_parents[g_name] = g_parent
+    except Exception:
+        group_parents = {}
+
+    visited: set[str] = set()
+    current_group = immediate_parent
+    while current_group and current_group not in visited:
+        if current_group in SENSITIVE_LEDGER_GROUPS:
+            return True
+        visited.add(current_group)
+        current_group = group_parents.get(current_group, "")
     return False
 
 
@@ -393,11 +423,11 @@ async def execute_tool(
             return _auth_denied(_SENSITIVE_DATA_DENIAL_MESSAGE)
 
         if (
-            tool_name in {"get_ledger_balance", "get_ledger_report", "get_ledger_transactions"}
+            tool_name in {"get_ledger_balance", "get_ledger_report", "get_ledger_transactions", "get_party_statement"}
             and not user_has_sensitive_data_access(user_id)
             and await _is_sensitive_ledger(
                 prepared_arguments.get("company_name"),
-                prepared_arguments.get("ledger_name"),
+                prepared_arguments.get("ledger_name") or prepared_arguments.get("party_name"),
             )
         ):
             return _auth_denied(_SENSITIVE_DATA_DENIAL_MESSAGE)

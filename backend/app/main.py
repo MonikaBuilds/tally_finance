@@ -111,14 +111,20 @@ app.include_router(
     dashboard_router,
     prefix="/api/v1/dashboard",
     tags=["Dashboard"],
-    dependencies=[Depends(require_permission("financial"))],
+    dependencies=[
+        Depends(require_permission("financial")),
+        Depends(require_permission("sensitive_data")),
+    ],
 )
 
 app.include_router(
     dashboard_export_router,
     prefix="/api/v1/dashboard",
     tags=["Dashboard"],
-    dependencies=[Depends(require_permission("financial"))],
+    dependencies=[
+        Depends(require_permission("financial")),
+        Depends(require_permission("sensitive_data")),
+    ],
 )
 
 app.include_router(

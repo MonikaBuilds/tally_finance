@@ -88,14 +88,17 @@ def ensure_can_manage_user(
     Admin may not manage another Admin or a
     Superadmin.
     """
+    clean_target_user_id = target_user_id.strip()
+    clean_current_user_id = current_user.user_id.strip()
+
     ensure_same_organization(
         current_user=current_user,
-        target_user_id=target_user_id,
+        target_user_id=clean_target_user_id,
     )
 
     # Prevent a manager from modifying their own
     # account through User Management.
-    if current_user.user_id == target_user_id:
+    if clean_current_user_id == clean_target_user_id:
         raise HTTPException(
             status_code=403,
             detail=(
@@ -105,7 +108,7 @@ def ensure_can_manage_user(
         )
 
     target_access = get_user_access(
-        target_user_id
+        clean_target_user_id
     )
 
     target_roles = set(

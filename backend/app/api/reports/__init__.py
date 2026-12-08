@@ -84,7 +84,10 @@ from app.api.reports.inventory import router as inventory_router
 # Unified reports router for main application inclusion
 # Every report also needs the matching permission category, not only
 # access to the company (RBAC was previously enforced only in the chatbot).
-_financial = [Depends(require_permission("financial"))]
+_financial = [
+    Depends(require_permission("financial")),
+    Depends(require_permission("sensitive_data")),
+]
 _inventory = [Depends(require_permission("inventory"))]
 
 router = APIRouter()
