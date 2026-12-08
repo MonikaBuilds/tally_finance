@@ -284,40 +284,6 @@ def refresh_access_token(
             detail="Refresh token is required.",
         )
 
-    refresh_session = get_refresh_session(
-        refresh_token
-    )
-
-    if refresh_session is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired refresh session.",
-        )
-
-    user = get_user_by_id(
-        refresh_session.user_id
-    )
-
-    if user is None or not user.is_active:
-        revoke_refresh_session(refresh_token)
-
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User account is unavailable.",
-        )
-
-    companies = get_user_companies(
-        user.user_id
-    )
-
-    if not companies:
-        revoke_refresh_session(refresh_token)
-
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="This user does not have access to any company.",
-        )
-
     new_refresh_token = generate_refresh_token()
 
     new_refresh_expires_at = (
@@ -336,7 +302,27 @@ def refresh_access_token(
     if rotated_session is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Refresh session is no longer valid.",
+            detail="Invalid or expired refresh session.",
+        )
+
+    user = get_user_by_id(
+        rotated_session.user_id
+    )
+
+    if user is None or not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User account is unavailable.",
+        )
+
+    companies = get_user_companies(
+        user.user_id
+    )
+
+    if not companies:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This user does not have access to any company.",
         )
 
     org_id = get_user_organization_id(user.user_id) or "default"
@@ -371,6 +357,18 @@ def refresh_access_token(
         secure=secure_cookie,
         samesite=settings.cookie_samesite,
         path=settings.refresh_cookie_path,
+    )
+
+    # Renew CSRF token on refresh to prevent CSRF cookie expiration
+    new_csrf_token = generate_csrf_token()
+    response.set_cookie(
+        key=settings.csrf_cookie_name,
+        value=new_csrf_token,
+        max_age=refresh_max_age,
+        httponly=False,
+        secure=secure_cookie,
+        samesite=settings.cookie_samesite,
+        path=settings.cookie_path,
     )
 
 @router.post(

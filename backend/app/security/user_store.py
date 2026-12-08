@@ -460,9 +460,6 @@ def get_user_organization_id(
     if not clean_user_id:
         return None
 
-    if clean_user_id == "development-user":
-        return "default"
-
     connection = get_connection()
     cursor = connection.cursor(dictionary=True)
 
