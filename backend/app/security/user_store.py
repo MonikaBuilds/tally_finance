@@ -23,6 +23,7 @@ class StoredUser:
     username: str
     password_hash: str
     is_active: bool
+    must_change_password: bool = False
 
 
 def initialize_user_store() -> None:
@@ -37,6 +38,7 @@ def initialize_user_store() -> None:
                 username VARCHAR(255) NOT NULL UNIQUE,
                 password_hash VARCHAR(255) NOT NULL,
                 is_active BOOLEAN NOT NULL DEFAULT TRUE,
+                must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
                 organization_id VARCHAR(100) NOT NULL,
 
                 CONSTRAINT fk_users_organization
@@ -45,6 +47,15 @@ def initialize_user_store() -> None:
             )
             """
         )
+
+        cursor.execute("SHOW COLUMNS FROM users LIKE 'must_change_password'")
+        if cursor.fetchone() is None:
+            cursor.execute(
+                """
+                ALTER TABLE users
+                ADD COLUMN must_change_password BOOLEAN NOT NULL DEFAULT FALSE
+                """
+            )
 
         cursor.execute(
             """
@@ -181,6 +192,7 @@ def create_user(
     password: str,
     companies: list[str],
     organization_id: str = "default",
+    must_change_password: bool = False,
 ) -> str:
     clean_user_id = user_id.strip() if user_id and user_id.strip() else str(uuid.uuid4())
     clean_username = username.strip()
@@ -219,14 +231,16 @@ def create_user(
                 username,
                 password_hash,
                 is_active,
+                must_change_password,
                 organization_id
             )
-            VALUES (%s, %s, %s, 1, %s)
+            VALUES (%s, %s, %s, 1, %s, %s)
             """,
             (
                 clean_user_id,
                 clean_username,
                 password_hash,
+                1 if must_change_password else 0,
                 clean_organization_id,
             ),
         )
@@ -381,7 +395,8 @@ def get_user_by_username(
                 user_id,
                 username,
                 password_hash,
-                is_active
+                is_active,
+                must_change_password
             FROM users
             WHERE username = %s
             """,
@@ -402,6 +417,7 @@ def get_user_by_username(
         username=row["username"],
         password_hash=row["password_hash"],
         is_active=bool(row["is_active"]),
+        must_change_password=bool(row.get("must_change_password", False)),
     )
 
 def get_user_by_id(
@@ -426,7 +442,8 @@ def get_user_by_id(
                 user_id,
                 username,
                 password_hash,
-                is_active
+                is_active,
+                must_change_password
             FROM users
             WHERE user_id = %s
             """,
@@ -447,6 +464,7 @@ def get_user_by_id(
         username=row["username"],
         password_hash=row["password_hash"],
         is_active=bool(row["is_active"]),
+        must_change_password=bool(row.get("must_change_password", False)),
     )
 
 def get_user_organization_id(
@@ -513,7 +531,8 @@ def get_all_users(
             SELECT
                 user_id,
                 username,
-                is_active
+                is_active,
+                must_change_password
             FROM users
             WHERE organization_id = %s
             ORDER BY username
@@ -579,6 +598,7 @@ class UserAccessState:
     is_active: bool
     organization_id: str | None
     companies: tuple[str, ...]
+    must_change_password: bool = False
 
 
 def get_user_access_state(
@@ -603,6 +623,7 @@ def get_user_access_state(
             """
             SELECT
                 u.is_active,
+                u.must_change_password,
                 u.organization_id,
                 uc.company_name
             FROM users u
@@ -631,6 +652,7 @@ def get_user_access_state(
             for row in rows
             if row["company_name"]
         ),
+        must_change_password=bool(rows[0].get("must_change_password", False)),
     )
 
 
@@ -831,6 +853,7 @@ def update_user_password(
     new_password: str = "",
     *,
     user_id: str | None = None,
+    must_change_password: bool = False,
 ) -> str:
     """
     Update a user's password in MySQL and immediately invalidate
@@ -876,11 +899,13 @@ def update_user_password(
         cursor.execute(
             """
             UPDATE users
-            SET password_hash = %s
+            SET password_hash = %s,
+                must_change_password = %s
             WHERE user_id = %s
             """,
             (
                 password_hash,
+                1 if must_change_password else 0,
                 resolved_user_id,
             ),
         )
@@ -890,6 +915,7 @@ def update_user_password(
         # Invalidate all active refresh sessions for the user
         from app.security.refresh_store import revoke_all_user_sessions
         revoke_all_user_sessions(resolved_user_id)
+        _invalidate_auth_state(resolved_user_id)
 
         return resolved_user_id
 

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from mysql.connector import IntegrityError
 from pydantic import BaseModel, Field
 
+from app.auth_password import validate_password, validate_username
 from app.security.auth import UserContext
 from app.security.permissions import (
     SENSITIVE_DATA_PERMISSION,
@@ -448,12 +449,16 @@ def create_admin_user(
     )
 
     try:
+        clean_username = validate_username(request.username)
+        validate_password(request.password, username=clean_username)
+
         user_id = create_user(
             user_id=request.user_id,
-            username=request.username,
+            username=clean_username,
             password=request.password,
             companies=companies,
             organization_id=organization_id,
+            must_change_password=True,
         )
 
         role_assigned = assign_role_to_user(
@@ -493,8 +498,9 @@ def create_admin_user(
         "success": True,
         "message": "User created successfully.",
         "user_id": user_id,
-        "username": request.username,
+        "username": clean_username,
         "role_name": request.role_name,
+        "must_change_password": True,
     }
 
 
@@ -802,7 +808,7 @@ def update_user_role(
 
 
 class ResetUserPasswordRequest(BaseModel):
-    new_password: str = Field(min_length=8, max_length=256)
+    new_password: str = Field(min_length=1, max_length=256)
 
 
 @router.post(
@@ -814,7 +820,7 @@ def reset_user_password(
     current_user: UserContext = Depends(require_admin),
 ):
     """
-    Reset a user's password.
+    Reset a user's password and require a password change on next login.
 
     Superadmin may reset Admin and User passwords.
     Admin may reset User passwords only.
@@ -833,9 +839,14 @@ def reset_user_password(
         )
 
     try:
+        validate_password(
+            request.new_password,
+            username=user.username,
+        )
         update_user_password(
             user_id=user_id,
             new_password=request.new_password,
+            must_change_password=True,
         )
     except ValueError as exc:
         raise HTTPException(
@@ -845,8 +856,9 @@ def reset_user_password(
 
     return {
         "success": True,
-        "message": f"Password reset successfully for user {user.username}.",
+        "message": f"Password reset successfully for user {user.username}. User must change password on next login.",
         "user_id": user_id,
+        "must_change_password": True,
     }
 
 

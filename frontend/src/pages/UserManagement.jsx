@@ -27,6 +27,7 @@ import PermissionsDrawer from '../components/admin/PermissionsDrawer'
 import {
   CreateUserModal,
   EditUserDrawer,
+  ResetPasswordModal,
   ViewUserDrawer,
 } from '../components/admin/UserModals'
 import {
@@ -96,6 +97,10 @@ function UserManagement() {
   const [editUser, setEditUser] = useState(null)
   const [editSaving, setEditSaving] = useState(false)
   const [editError, setEditError] = useState(null)
+
+  const [resetUser, setResetUser] = useState(null)
+  const [resetSaving, setResetSaving] = useState(false)
+  const [resetError, setResetError] = useState(null)
 
   const [viewUser, setViewUser] = useState(null)
 
@@ -317,6 +322,33 @@ function UserManagement() {
       setEditError(err.message)
     } finally {
       setEditSaving(false)
+    }
+  }
+
+  async function handleResetPassword(user, newPassword) {
+    const access = canActorManageTarget(currentUser, user)
+    if (!access.canEdit) {
+      setResetError('You cannot reset password for this account.')
+      return
+    }
+
+    setResetSaving(true)
+    setResetError(null)
+    setMessage(null)
+
+    try {
+      await apiPost(`/admin/users/${encodeURIComponent(user.user_id)}/reset-password`, {
+        new_password: newPassword,
+      })
+      setResetUser(null)
+      setMessage(
+        `Temporary password set for "${user.username}". They must change it on next login.`
+      )
+      await loadAdminData(false)
+    } catch (err) {
+      setResetError(err.message)
+    } finally {
+      setResetSaving(false)
     }
   }
 
@@ -1064,6 +1096,10 @@ function UserManagement() {
           setEditError(null)
           setEditUser(u)
         }}
+        onResetPassword={(u) => {
+          setResetError(null)
+          setResetUser(u)
+        }}
         onToggleStatus={handleUserStatusChange}
       />
 
@@ -1089,11 +1125,27 @@ function UserManagement() {
           allowedRoles={allowedRoles}
           saving={createSaving}
           error={createError}
+          onClearError={() => setCreateError(null)}
           onClose={() => {
             setCreateError(null)
             setCreateModalOpen(false)
           }}
           onCreate={handleCreateUser}
+        />
+      )}
+
+      {resetUser && (
+        <ResetPasswordModal
+          key={resetUser.user_id}
+          user={resetUser}
+          saving={resetSaving}
+          error={resetError}
+          onClearError={() => setResetError(null)}
+          onClose={() => {
+            setResetError(null)
+            setResetUser(null)
+          }}
+          onReset={handleResetPassword}
         />
       )}
 
