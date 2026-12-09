@@ -155,6 +155,7 @@ function App() {
     if (user) {
       setCurrentUser(user)
       setIsAuthenticated(true)
+      navigate('/', { replace: true })
       return
     }
 
@@ -171,6 +172,7 @@ function App() {
     }
 
     setIsAuthenticated(true)
+    navigate('/', { replace: true })
   }
 
 
@@ -213,6 +215,7 @@ function App() {
 
     setCurrentUser(null)
     setIsAuthenticated(false)
+    navigate('/', { replace: true })
   }
 }
 
@@ -279,7 +282,7 @@ function App() {
     <Routes>
       <Route element={<Layout onLogout={handleLogout} />}>
         <Route
-          path="/settings"
+          path="/settings/*"
           element={
             <Settings
               currentUser={currentUser}
@@ -289,7 +292,7 @@ function App() {
         />
         <Route
           path="/change-password"
-          element={<Navigate to="/settings?tab=security" replace />}
+          element={<Navigate to="/settings/security" replace />}
         />
         <Route
           path="/"
@@ -345,7 +348,16 @@ function App() {
           path="/admin/users"
           element={
             canManageUsers
-              ? <Navigate to="/settings?tab=users" replace />
+              ? <Navigate to="/settings/user-management/users" replace />
+              : <Navigate to="/" replace />
+          }
+        />
+
+        <Route
+          path="/audit-trail"
+          element={
+            canManageUsers
+              ? <Navigate to="/settings/user-management/activity-logs" replace />
               : <Navigate to="/" replace />
           }
         />

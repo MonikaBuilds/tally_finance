@@ -596,6 +596,7 @@ class UserAccessState:
     organization_id: str | None
     companies: tuple[str, ...]
     must_change_password: bool = False
+    username: str | None = None
 
 
 def get_user_access_state(
@@ -619,6 +620,7 @@ def get_user_access_state(
         cursor.execute(
             """
             SELECT
+                u.username,
                 u.is_active,
                 u.must_change_password,
                 u.organization_id,
@@ -650,6 +652,7 @@ def get_user_access_state(
             if row["company_name"]
         ),
         must_change_password=bool(rows[0].get("must_change_password", False)),
+        username=rows[0].get("username"),
     )
 
 

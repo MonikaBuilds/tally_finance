@@ -7,6 +7,7 @@ import jwt
 from fastapi import Depends, HTTPException, Request, status
 from starlette.concurrency import run_in_threadpool
 
+from app.audit.context import set_audit_actor
 from app.auth_password import ensure_password_change_satisfied
 from app.security.config import get_auth_settings
 
@@ -244,6 +245,13 @@ async def get_current_user(
         request_path=request_path,
     )
 
+    set_audit_actor(
+        user_id=str(user_id),
+        username=getattr(state, "username", None),
+        organization_id=str(state.organization_id or org),
+        request=request,
+    )
+
     # MySQL is authoritative for company access; the token's list may be
     # out of date after an administrator changed it.
     return UserContext(
@@ -254,6 +262,7 @@ async def get_current_user(
 
 
 async def get_authorized_company(
+    request: Request,
     company_name: str | None = None,
     current_user: UserContext = Depends(
         get_current_user
@@ -268,10 +277,17 @@ async def get_authorized_company(
     consistently.
     """
 
-    return authorize_company(
+    resolved = authorize_company(
         user=current_user,
         requested_company=company_name,
     )
+    set_audit_actor(
+        user_id=current_user.user_id,
+        organization_id=current_user.organization_id,
+        company=resolved,
+        request=request,
+    )
+    return resolved
 
 
 def authorize_company(
@@ -299,6 +315,11 @@ def authorize_company(
     # select it automatically.
     if requested_company is None:
         if len(allowed) == 1:
+            set_audit_actor(
+                user_id=user.user_id,
+                organization_id=user.organization_id,
+                company=allowed[0],
+            )
             return allowed[0]
 
         raise HTTPException(
@@ -310,6 +331,11 @@ def authorize_company(
 
     for company in allowed:
         if company.casefold() == requested_key:
+            set_audit_actor(
+                user_id=user.user_id,
+                organization_id=user.organization_id,
+                company=company,
+            )
             return company
 
     raise HTTPException(

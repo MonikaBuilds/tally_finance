@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from mysql.connector import IntegrityError
 from pydantic import BaseModel, Field
 
+from app.audit import record_audit_event
 from app.auth_password import validate_password, validate_username
 from app.security.auth import UserContext
 from app.security.permissions import (
@@ -494,6 +495,21 @@ def create_admin_user(
             detail=str(exc),
         ) from exc
 
+    record_audit_event(
+        action="USER_CREATE",
+        result="SUCCESS",
+        user_id=current_user.user_id,
+        organization_id=organization_id,
+        company=companies[0] if len(companies) == 1 else None,
+        resource=f"/api/v1/admin/users/{user_id}",
+        details={
+            "target_user_id": user_id,
+            "target_username": clean_username,
+            "role_name": request.role_name,
+            "companies": companies,
+        },
+    )
+
     return {
         "success": True,
         "message": "User created successfully.",
@@ -542,6 +558,22 @@ def assign_user_permission(
             detail="User or permission not found.",
         )
 
+    target_companies = get_user_companies(user_id)
+    target_obj = get_user_by_id(user_id)
+    record_audit_event(
+        action="PERMISSION_ASSIGN",
+        result="SUCCESS",
+        user_id=current_user.user_id,
+        organization_id=current_user.organization_id or "default",
+        company=target_companies[0] if len(target_companies) == 1 else None,
+        resource=f"/api/v1/admin/users/{user_id}/permissions",
+        details={
+            "target_user_id": user_id,
+            "target_username": target_obj.username if target_obj else None,
+            "permission_code": request.permission_code,
+        },
+    )
+
     return {
         "success": True,
         "message": "Permission assigned successfully.",
@@ -588,6 +620,22 @@ def remove_user_permission(
             detail="Permission assignment not found.",
         )
 
+    target_companies = get_user_companies(user_id)
+    target_obj = get_user_by_id(user_id)
+    record_audit_event(
+        action="PERMISSION_REMOVE",
+        result="SUCCESS",
+        user_id=current_user.user_id,
+        organization_id=current_user.organization_id or "default",
+        company=target_companies[0] if len(target_companies) == 1 else None,
+        resource=f"/api/v1/admin/users/{user_id}/permissions/{permission_code}",
+        details={
+            "target_user_id": user_id,
+            "target_username": target_obj.username if target_obj else None,
+            "permission_code": permission_code,
+        },
+    )
+
     return {
         "success": True,
         "message": "Permission removed successfully.",
@@ -626,6 +674,22 @@ def update_user_status(
             status_code=404,
             detail="User not found.",
         )
+
+    target_companies = get_user_companies(user_id)
+    target_obj = get_user_by_id(user_id)
+    record_audit_event(
+        action="USER_STATUS_CHANGE",
+        result="SUCCESS",
+        user_id=current_user.user_id,
+        organization_id=current_user.organization_id or "default",
+        company=target_companies[0] if len(target_companies) == 1 else None,
+        resource=f"/api/v1/admin/users/{user_id}/status",
+        details={
+            "target_user_id": user_id,
+            "target_username": target_obj.username if target_obj else None,
+            "is_active": request.is_active,
+        },
+    )
 
     return {
         "success": True,
@@ -693,11 +757,21 @@ async def sync_companies_from_tally(
 
     before = set(get_user_companies(current_user.user_id))
     companies = add_user_companies(current_user.user_id, names)
+    added = sorted(set(companies) - before)
+
+    record_audit_event(
+        action="COMPANY_SYNC",
+        result="SUCCESS",
+        user_id=current_user.user_id,
+        organization_id=current_user.organization_id or "default",
+        resource="/api/v1/admin/companies/sync",
+        details={"added": added, "discovered": names},
+    )
 
     return {
         "success": True,
         "companies": list(companies),
-        "added": sorted(set(companies) - before),
+        "added": added,
         "discovered": names,
     }
 
@@ -736,6 +810,21 @@ def update_user_companies(
             status_code=400,
             detail=str(exc),
         ) from exc
+
+    target_obj = get_user_by_id(user_id)
+    record_audit_event(
+        action="USER_COMPANIES_UPDATE",
+        result="SUCCESS",
+        user_id=current_user.user_id,
+        organization_id=current_user.organization_id or "default",
+        company=updated_companies[0] if len(updated_companies) == 1 else None,
+        resource=f"/api/v1/admin/users/{user_id}/companies",
+        details={
+            "target_user_id": user_id,
+            "target_username": target_obj.username if target_obj else None,
+            "companies": list(updated_companies),
+        },
+    )
 
     return {
         "success": True,
@@ -799,6 +888,23 @@ def update_user_role(
     from app.security.refresh_store import revoke_all_user_sessions
     revoke_all_user_sessions(user_id)
 
+    target_companies = get_user_companies(user_id)
+    target_obj = get_user_by_id(user_id)
+    record_audit_event(
+        action="USER_ROLE_CHANGE",
+        result="SUCCESS",
+        user_id=current_user.user_id,
+        organization_id=current_user.organization_id or "default",
+        company=target_companies[0] if len(target_companies) == 1 else None,
+        resource=f"/api/v1/admin/users/{user_id}/role",
+        details={
+            "target_user_id": user_id,
+            "target_username": target_obj.username if target_obj else None,
+            "previous_roles": existing_roles,
+            "role_name": request.role_name,
+        },
+    )
+
     return {
         "success": True,
         "message": "User role updated successfully.",
@@ -854,6 +960,20 @@ def reset_user_password(
             detail=str(exc),
         ) from exc
 
+    target_companies = get_user_companies(user_id)
+    record_audit_event(
+        action="PASSWORD_RESET",
+        result="SUCCESS",
+        user_id=current_user.user_id,
+        organization_id=current_user.organization_id or "default",
+        company=target_companies[0] if len(target_companies) == 1 else None,
+        resource=f"/api/v1/admin/users/{user_id}/reset-password",
+        details={
+            "target_user_id": user_id,
+            "target_username": user.username,
+        },
+    )
+
     return {
         "success": True,
         "message": f"Password reset successfully for user {user.username}. User must change password on next login.",
@@ -882,6 +1002,9 @@ def delete_admin_user(
         target_user_id=user_id,
     )
 
+    target_companies = get_user_companies(user_id)
+    target_obj = get_user_by_id(user_id)
+
     from app.security.refresh_store import revoke_all_user_sessions
     revoke_all_user_sessions(user_id)
 
@@ -891,6 +1014,19 @@ def delete_admin_user(
             status_code=404,
             detail="User not found.",
         )
+
+    record_audit_event(
+        action="USER_DELETE",
+        result="SUCCESS",
+        user_id=current_user.user_id,
+        organization_id=current_user.organization_id or "default",
+        company=target_companies[0] if len(target_companies) == 1 else None,
+        resource=f"/api/v1/admin/users/{user_id}",
+        details={
+            "target_user_id": user_id,
+            "target_username": target_obj.username if target_obj else None,
+        },
+    )
 
     return {
         "success": True,

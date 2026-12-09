@@ -10,6 +10,7 @@ from app.api.dashboard import router as dashboard_router
 from app.api.dashboard_export import router as dashboard_export_router
 from app.api.reports import router as reports_router
 from app.api.tally import router as tally_router
+from app.audit import audit_request_middleware, audit_router, initialize_audit_store
 from app.core.logging_config import configure_logging
 from app.security.config import get_auth_settings
 from app.security.refresh_store import initialize_refresh_store
@@ -52,6 +53,7 @@ async def lifespan(app: FastAPI):
     initialize_rbac_store()
     bootstrap_initial_admin()
     initialize_refresh_store()
+    initialize_audit_store()
 
     # Start shared HTTP client for Tally connections.
     await TallyClient.start_shared_client()
@@ -72,6 +74,10 @@ app = FastAPI(
     title="Tally Financial Intelligence API",
     version="1.0.0",
     lifespan=lifespan,
+)
+
+app.middleware("http")(
+    audit_request_middleware
 )
 
 app.middleware("http")(
@@ -100,6 +106,12 @@ app.include_router(
     admin_router,
     prefix="/api/v1/admin",
     tags=["Admin"],
+)
+
+app.include_router(
+    audit_router,
+    prefix="/api/v1/admin",
+    tags=["Audit"],
 )
 
 app.include_router(
