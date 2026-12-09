@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink, useNavigate } from 'react-router'
+import { NavLink, useLocation, useNavigate } from 'react-router'
 import {
   BarChart3,
   Building2,
@@ -68,14 +68,15 @@ function Sidebar({
   onCompanyChange,
 }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const [settingsMenuAnchor, setSettingsMenuAnchor] = useState(null)
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false)
   const settingsMenuOpen = Boolean(settingsMenuAnchor)
+  const onSettingsPage =
+    location.pathname === '/settings' ||
+    location.pathname.startsWith('/settings/')
 
   const user = getCurrentUser()
-  const userRoles = Array.isArray(user?.roles) ? user.roles : []
-  const canManageUsers =
-    userRoles.includes('superadmin') || userRoles.includes('admin')
 
   const hasWildcard =
     Array.isArray(user?.companies) &&
@@ -256,7 +257,7 @@ function Sidebar({
           {!collapsed && (
             <button
               type="button"
-              className={`sidebar-settings-trigger${settingsMenuOpen ? ' is-open' : ''}`}
+              className={`sidebar-settings-trigger${settingsMenuOpen ? ' is-open' : ''}${onSettingsPage ? ' is-active' : ''}`}
               onClick={(event) =>
                 setSettingsMenuAnchor((prev) =>
                   prev ? null : event.currentTarget
@@ -275,7 +276,7 @@ function Sidebar({
         {collapsed && (
           <button
             type="button"
-            className={`sidebar-toggle sidebar-settings-collapsed${settingsMenuOpen ? ' is-open' : ''}`}
+            className={`sidebar-toggle sidebar-settings-collapsed${settingsMenuOpen ? ' is-open' : ''}${onSettingsPage ? ' is-active' : ''}`}
             onClick={(event) =>
               setSettingsMenuAnchor((prev) =>
                 prev ? null : event.currentTarget
@@ -294,7 +295,6 @@ function Sidebar({
       <SidebarSettingsMenu
         anchorEl={settingsMenuAnchor}
         open={settingsMenuOpen}
-        canManageUsers={canManageUsers}
         onClose={() => setSettingsMenuAnchor(null)}
         onNavigate={(path) => {
           onCloseMobile?.()

@@ -1,18 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { KeyRound, LogOut, Moon, Sun, Users } from 'lucide-react'
-import { getActiveTheme, setTheme } from '../../utils/theme'
+import { ChevronRight, LogOut, Settings } from 'lucide-react'
 
 function SidebarSettingsMenu({
   anchorEl,
   open,
-  canManageUsers,
   onClose,
   onNavigate,
   onRequestLogout,
 }) {
   const menuRef = useRef(null)
-  const [theme, setThemeState] = useState(() => getActiveTheme())
 
   useEffect(() => {
     if (!open) {
@@ -52,24 +49,19 @@ function SidebarSettingsMenu({
   }
 
   const rect = anchorEl.getBoundingClientRect()
-  const menuWidth = 236
+  const menuWidth = 220
   const left = Math.max(
     10,
     Math.min(rect.left, window.innerWidth - menuWidth - 10)
   )
   const bottom = Math.max(12, window.innerHeight - rect.top + 8)
 
-  function toggleTheme() {
-    const next = theme === 'dark' ? 'light' : 'dark'
-    setThemeState(setTheme(next))
-  }
-
   return createPortal(
     <div
       ref={menuRef}
       className="sidebar-settings-popover"
       role="menu"
-      aria-label="Account and workspace settings"
+      aria-label="Workspace menu"
       style={{
         position: 'fixed',
         left: `${left}px`,
@@ -77,56 +69,20 @@ function SidebarSettingsMenu({
         width: `${menuWidth}px`,
       }}
     >
-      {canManageUsers && (
-        <button
-          type="button"
-          role="menuitem"
-          className="sidebar-settings-item"
-          onClick={() => {
-            onClose()
-            onNavigate('/settings?tab=users')
-          }}
-        >
-          <span className="sidebar-settings-item-left">
-            <Users size={15} aria-hidden="true" />
-            <span>User Management</span>
-          </span>
-        </button>
-      )}
-
-      <button
-        type="button"
-        role="menuitemcheckbox"
-        aria-checked={theme === 'dark'}
-        className="sidebar-settings-item"
-        onClick={toggleTheme}
-      >
-        <span className="sidebar-settings-item-left">
-          {theme === 'dark' ? (
-            <Moon size={15} aria-hidden="true" />
-          ) : (
-            <Sun size={15} aria-hidden="true" />
-          )}
-          <span>Appearance</span>
-        </span>
-        <span className={`sidebar-theme-pill ${theme === 'dark' ? 'is-dark' : ''}`}>
-          {theme === 'dark' ? 'Dark' : 'Light'}
-        </span>
-      </button>
-
       <button
         type="button"
         role="menuitem"
         className="sidebar-settings-item"
         onClick={() => {
           onClose()
-          onNavigate('/settings?tab=security')
+          onNavigate('/settings')
         }}
       >
         <span className="sidebar-settings-item-left">
-          <KeyRound size={15} aria-hidden="true" />
-          <span>Change Password</span>
+          <Settings size={15} aria-hidden="true" />
+          <span>Settings</span>
         </span>
+        <ChevronRight size={14} className="sidebar-settings-chevron" aria-hidden="true" />
       </button>
 
       <div className="sidebar-settings-divider" role="separator" />

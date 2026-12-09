@@ -12,6 +12,7 @@ from fastapi import (
 )
 from pydantic import BaseModel, Field
 
+from app.audit import record_audit_event
 from app.auth_password import validate_password
 from app.security.auth import (
     UserContext,
@@ -27,6 +28,7 @@ from app.security.permissions import get_user_access
 from app.security.user_store import (
     authenticate_user,
     get_user_by_id,
+    get_user_by_username,
     get_user_companies,
     get_user_organization_id,
     update_user_password,
@@ -40,6 +42,22 @@ from app.security.refresh_store import (
 )
 
 router = APIRouter()
+
+
+def _resolve_failed_login_audit_scope(
+    username: str,
+) -> tuple[str | None, str, str | None]:
+    """Resolve user_id, organization_id, and primary company for failed login audits."""
+    try:
+        target = get_user_by_username(username)
+        if not target:
+            return None, "default", None
+        org_id = get_user_organization_id(target.user_id) or "default"
+        companies = get_user_companies(target.user_id)
+        primary_company = next((c for c in companies if c and c != "*"), None)
+        return target.user_id, str(org_id), primary_company
+    except Exception:
+        return None, "default", None
 
 
 class LoginRequest(BaseModel):
@@ -110,6 +128,19 @@ def login(
             "Authentication throttled: too many failed attempts for username '%s'.",
             rate_limit_username,
         )
+        audit_uid, audit_org_id, audit_company = _resolve_failed_login_audit_scope(
+            request.username
+        )
+        record_audit_event(
+            action="LOGIN_BLOCKED",
+            result="DENIED",
+            user_id=audit_uid,
+            username=rate_limit_username,
+            organization_id=audit_org_id,
+            company=audit_company,
+            resource="/api/v1/auth/login",
+            details={"reason": "Rate limit exceeded"},
+        )
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=(
@@ -130,6 +161,19 @@ def login(
         logger.warning(
             "Authentication failed: Invalid credentials for username '%s'.",
             rate_limit_username,
+        )
+        audit_uid, audit_org_id, audit_company = _resolve_failed_login_audit_scope(
+            request.username
+        )
+        record_audit_event(
+            action="LOGIN_FAILED",
+            result="FAILURE",
+            user_id=audit_uid,
+            username=rate_limit_username,
+            organization_id=audit_org_id,
+            company=audit_company,
+            resource="/api/v1/auth/login",
+            details={"reason": "Invalid credentials"},
         )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -217,6 +261,16 @@ def login(
     permissions = access.get("permissions", [])
 
     logger.info("User '%s' authenticated successfully.", user.username)
+    record_audit_event(
+        action="LOGIN_SUCCESS",
+        result="SUCCESS",
+        user_id=user.user_id,
+        username=user.username,
+        organization_id=org_id,
+        company=companies[0] if len(companies) == 1 else None,
+        resource="/api/v1/auth/login",
+        details={"companies": list(companies), "roles": roles},
+    )
 
     return LoginResponse(
         user_id=user.user_id,
@@ -400,10 +454,29 @@ def logout(
         settings.refresh_token_cookie_name
     )
 
+    audit_user_id = None
+    audit_username = None
+    audit_org = "default"
     if refresh_token:
+        session = get_refresh_session(refresh_token)
+        if session is not None:
+            audit_user_id = session.user_id
+            u = get_user_by_id(session.user_id)
+            if u is not None:
+                audit_username = u.username
+                audit_org = get_user_organization_id(u.user_id) or "default"
         revoke_refresh_session(
             refresh_token
         )
+
+    record_audit_event(
+        action="LOGOUT",
+        result="SUCCESS",
+        user_id=audit_user_id,
+        username=audit_username,
+        organization_id=audit_org,
+        resource="/api/v1/auth/logout",
+    )
 
     secure_cookie = is_secure_cookie(
         request, settings.cookie_secure
@@ -475,6 +548,15 @@ def change_password(
             "Password change rejected: incorrect current password for user '%s'.",
             user.username,
         )
+        record_audit_event(
+            action="PASSWORD_CHANGE",
+            result="FAILURE",
+            user_id=user.user_id,
+            username=user.username,
+            organization_id=current_user.organization_id or "default",
+            resource="/api/v1/auth/change-password",
+            details={"reason": "Current password incorrect"},
+        )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Current password is incorrect.",
@@ -492,10 +574,29 @@ def change_password(
             must_change_password=False,
         )
     except ValueError as exc:
+        record_audit_event(
+            action="PASSWORD_CHANGE",
+            result="FAILURE",
+            user_id=user.user_id,
+            username=user.username,
+            organization_id=current_user.organization_id or "default",
+            resource="/api/v1/auth/change-password",
+            details={"reason": str(exc)},
+        )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         ) from exc
+
+    record_audit_event(
+        action="PASSWORD_CHANGE",
+        result="SUCCESS",
+        user_id=user.user_id,
+        username=user.username,
+        organization_id=current_user.organization_id or "default",
+        resource="/api/v1/auth/change-password",
+        details={"forced_first_login_cleared": bool(user.must_change_password)},
+    )
 
     # Issue fresh tokens for the current session
     companies = get_user_companies(user.user_id)
