@@ -7,6 +7,7 @@ import jwt
 from fastapi import Depends, HTTPException, Request, status
 from starlette.concurrency import run_in_threadpool
 
+from app.auth_password import ensure_password_change_satisfied
 from app.security.config import get_auth_settings
 
 
@@ -235,6 +236,13 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User account is unavailable.",
         )
+
+    request_url = getattr(request, "url", None)
+    request_path = getattr(request_url, "path", "") if request_url is not None else ""
+    ensure_password_change_satisfied(
+        must_change_password=bool(getattr(state, "must_change_password", False)),
+        request_path=request_path,
+    )
 
     # MySQL is authoritative for company access; the token's list may be
     # out of date after an administrator changed it.

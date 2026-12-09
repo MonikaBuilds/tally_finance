@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
-import { Routes, Route, Navigate } from 'react-router'
+import { Routes, Route, Navigate, useNavigate } from 'react-router'
 import { BarChart3, Loader2 } from 'lucide-react'
 
 import Layout from './components/layout/Layout'
@@ -33,8 +33,9 @@ const LocationMonthlySummary = lazy(() => import('./pages/LocationMonthlySummary
 const LocationVouchers = lazy(() => import('./pages/LocationVouchers'))
 const TallyStatus = lazy(() => import('./pages/TallyStatus'))
 const Chatbot = lazy(() => import('./pages/Chatbot'))
-import Login from './pages/Login'
-const UserManagement = lazy(() => import('./pages/UserManagement'))
+import Login from './pages/auth/Login'
+import ChangePassword from './pages/auth/ChangePassword'
+const Settings = lazy(() => import('./pages/Settings'))
 const ReportsIndex = lazy(() => import('./pages/ReportsIndex'))
 
 import { apiGet, apiPost, clearCsrfCookie } from './api/client'
@@ -51,6 +52,7 @@ const LEGACY_REPORT_REDIRECTS = [
 
 
 function App() {
+  const navigate = useNavigate()
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [authLoading, setAuthLoading] = useState(true)
 
@@ -129,9 +131,22 @@ function App() {
       setIsAuthenticated(false)
     }
 
+    function handlePasswordChangeRequired() {
+      setCurrentUser((prev) => {
+        if (!prev || prev.must_change_password) {
+          return prev
+        }
+        const updated = { ...prev, must_change_password: true }
+        sessionStorage.setItem('chat_user', JSON.stringify(updated))
+        return updated
+      })
+    }
+
     window.addEventListener('tfi:session-expired', handleSessionExpired)
+    window.addEventListener('tfi:password-change-required', handlePasswordChangeRequired)
     return () => {
       window.removeEventListener('tfi:session-expired', handleSessionExpired)
+      window.removeEventListener('tfi:password-change-required', handlePasswordChangeRequired)
     }
   }, [])
 
@@ -156,6 +171,21 @@ function App() {
     }
 
     setIsAuthenticated(true)
+  }
+
+
+  function handlePasswordChanged(shouldRedirect = true) {
+    setCurrentUser((prev) => {
+      if (!prev) {
+        return prev
+      }
+      const updated = { ...prev, must_change_password: false }
+      sessionStorage.setItem('chat_user', JSON.stringify(updated))
+      return updated
+    })
+    if (shouldRedirect) {
+      navigate('/', { replace: true })
+    }
   }
 
 
@@ -209,6 +239,25 @@ function App() {
   }
 
 
+  if (currentUser?.must_change_password) {
+    return (
+      <Routes>
+        <Route
+          path="/change-password"
+          element={
+            <ChangePassword
+              currentUser={currentUser}
+              onPasswordChanged={() => handlePasswordChanged(true)}
+              onLogout={handleLogout}
+            />
+          }
+        />
+        <Route path="*" element={<Navigate to="/change-password" replace />} />
+      </Routes>
+    )
+  }
+
+
   const roles = Array.isArray(currentUser?.roles)
     ? currentUser.roles
     : []
@@ -229,6 +278,19 @@ function App() {
     >
     <Routes>
       <Route element={<Layout onLogout={handleLogout} />}>
+        <Route
+          path="/settings"
+          element={
+            <Settings
+              currentUser={currentUser}
+              onPasswordChanged={() => handlePasswordChanged(false)}
+            />
+          }
+        />
+        <Route
+          path="/change-password"
+          element={<Navigate to="/settings?tab=security" replace />}
+        />
         <Route
           path="/"
           element={<Dashboard />}
@@ -283,7 +345,7 @@ function App() {
           path="/admin/users"
           element={
             canManageUsers
-              ? <UserManagement />
+              ? <Navigate to="/settings?tab=users" replace />
               : <Navigate to="/" replace />
           }
         />
