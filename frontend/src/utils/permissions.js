@@ -83,6 +83,7 @@ export const PERMISSION_DISPLAY_ORDER = [
   'tax',
   'inventory',
   'sensitive_data',
+  'export',
 ]
 
 export const PERMISSION_METADATA = {
@@ -110,6 +111,11 @@ export const PERMISSION_METADATA = {
     scopeLabel: 'AI Confidential Lock',
     fallbackDescription:
       'Confidential AI Assistant clearance for standard users. Required together with Financial, Banking, or Tax/TDS to ask about Profit & Loss, Revenue, Expenses, Balance Sheet, Trial Balance, Bank/Cash, and GST/TDS.',
+  },
+  export: {
+    scopeLabel: 'Download Module',
+    fallbackDescription:
+      'Download reports and AI Assistant results as PDF or Excel. Off by default: every download is logged and limited per day.',
   },
 }
 

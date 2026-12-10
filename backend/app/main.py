@@ -10,9 +10,12 @@ from app.api.dashboard import router as dashboard_router
 from app.api.dashboard_export import router as dashboard_export_router
 from app.api.reports import router as reports_router
 from app.api.tally import router as tally_router
+from app.api.daybook import router as daybook_router
 from app.audit import audit_request_middleware, audit_router, initialize_audit_store
 from app.core.logging_config import configure_logging
 from app.security.config import get_auth_settings
+from app.security.daybook_store import initialize_daybook_store
+from app.security.export_guard import export_guard
 from app.security.refresh_store import initialize_refresh_store
 from app.security.organization_store import (
     initialize_organization_store,
@@ -53,6 +56,7 @@ async def lifespan(app: FastAPI):
     initialize_rbac_store()
     bootstrap_initial_admin()
     initialize_refresh_store()
+    initialize_daybook_store()
     initialize_audit_store()
 
     # Start shared HTTP client for Tally connections.
@@ -137,6 +141,7 @@ app.include_router(
     dependencies=[
         Depends(require_permission("financial")),
         Depends(require_permission("sensitive_data")),
+        Depends(export_guard),
     ],
 )
 
@@ -147,9 +152,22 @@ app.include_router(
 )
 
 app.include_router(
+    daybook_router,
+    prefix="/api/v1/day-book",
+    tags=["Day Book"],
+    dependencies=[
+        Depends(require_permission("financial")),
+        Depends(require_permission("sensitive_data")),
+    ],
+)
+
+app.include_router(
     chat_router,
     prefix="/api/v1",
     tags=["Chatbot"],
+    dependencies=[
+        Depends(export_guard),
+    ],
 )
 
 

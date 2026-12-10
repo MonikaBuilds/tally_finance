@@ -7,9 +7,23 @@ import jwt
 from fastapi import Depends, HTTPException, Request, status
 from starlette.concurrency import run_in_threadpool
 
-from app.audit.context import set_audit_actor
 from app.auth_password import ensure_password_change_satisfied
 from app.security.config import get_auth_settings
+
+
+def set_audit_actor(**kwargs) -> None:
+    """
+    Attach the authenticated actor to the audit request context.
+
+    Imported lazily: app.audit imports app.security.auth, so a module-level
+    import here would create a circular import that depends on load order.
+    """
+    try:
+        from app.audit.context import set_audit_actor as _set_audit_actor
+
+        _set_audit_actor(**kwargs)
+    except Exception:  # pragma: no cover - auditing must never break auth
+        pass
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,6 @@
 import {
   Crown,
+  Download,
   Landmark,
   Lock,
   Package,
@@ -34,6 +35,11 @@ export const PERMISSION_THEME = {
     icon: Lock,
     tone: 'amber',
     shortDesc: 'Access to confidential financial information (requires additional authorization)',
+  },
+  export: {
+    icon: Download,
+    tone: 'teal',
+    shortDesc: 'Download reports and chat results as PDF or Excel (logged)',
   },
 }
 

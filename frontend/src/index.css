@@ -1037,6 +1037,16 @@ textarea {
   font-size: 13px;
 }
 
+/* S8: reminder that every PDF/Excel download is watermarked and logged. */
+.export-logged-notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 /* Segmented control (e.g. Detailed / Monthly Summary) */
 .segmented {
   display: inline-flex;
@@ -3427,6 +3437,278 @@ textarea {
   font-weight: 500;
 }
 
+/* Review / comment column */
+.daybook-review-col {
+  width: 64px;
+  text-align: center;
+}
+
+.daybook-review-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+.daybook-review-btn:hover {
+  color: var(--text-h);
+  border-color: var(--border-strong, #cbd5e1);
+  background: var(--surface-hover, #f8fafc);
+}
+
+.daybook-review-btn--done {
+  border-color: #abefc6;
+  background: #ecfdf3;
+  color: #067647;
+}
+
+.daybook-review-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.daybook-review-count {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+
+/* Review drawer */
+.daybook-review-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.daybook-review-meta strong {
+  color: var(--text-h);
+  font-size: 14px;
+}
+
+.daybook-review-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+}
+
+.daybook-review-status strong {
+  color: var(--text-h);
+  font-size: 13px;
+}
+
+.daybook-review-toggle {
+  white-space: nowrap;
+}
+
+.daybook-comment-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.daybook-comment {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.daybook-comment-avatar {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: #eff4ff;
+  color: #2563eb;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.daybook-comment-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.daybook-comment-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+}
+
+.daybook-comment-head strong {
+  color: var(--text-h);
+}
+
+.daybook-comment-head span {
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.daybook-comment-body p {
+  margin: 3px 0 0;
+  color: var(--text);
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.daybook-comment-delete {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.daybook-comment-delete:hover {
+  color: #b42318;
+}
+
+.daybook-comment-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.daybook-comment-form textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 64px;
+}
+
+.daybook-comment-form-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Saved filters menu */
+.daybook-saved {
+  position: relative;
+}
+
+.daybook-saved-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  width: 300px;
+  max-width: 90vw;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.daybook-saved-empty {
+  margin: 0;
+  font-size: 13px;
+}
+
+.daybook-saved-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.daybook-saved-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.daybook-saved-apply {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font-size: 13px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.daybook-saved-apply:hover {
+  background: var(--surface-hover, #f8fafc);
+  border-color: var(--border);
+}
+
+.daybook-saved-save {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.daybook-saved-save-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.daybook-saved-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.daybook-saved-form input {
+  width: 100%;
+}
+
+.daybook-saved-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .chat-download { margin-top: 10px; white-space: normal; }
 .chat-download .btn { max-width: 100%; }
 
@@ -4785,6 +5067,11 @@ textarea {
 .um-perm-icon--amber {
   background: #fef3c7;
   color: #b45309;
+}
+
+.um-perm-icon--teal {
+  background: #f0fdfa;
+  color: #0f766e;
 }
 
 .um-perm-copy {
