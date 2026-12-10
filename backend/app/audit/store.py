@@ -46,6 +46,7 @@ _CATEGORY_ACTIONS: dict[str, tuple[str, ...]] = {
         "LOGIN_FAILED",
         "LOGIN_BLOCKED",
         "LOGOUT",
+        "COMPANY_SWITCH",
     ),
     "downloads": (
         "REPORT_EXPORT",

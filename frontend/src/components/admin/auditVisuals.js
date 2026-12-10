@@ -13,6 +13,7 @@ const ACTION_META = {
   PERMISSION_REMOVE: { label: 'Permission Removed', tone: 'purple', category: 'user_management' },
   USER_DELETE: { label: 'User Deleted', tone: 'rose', category: 'user_management' },
   COMPANY_SYNC: { label: 'Companies Synced', tone: 'emerald', category: 'user_management' },
+  COMPANY_SWITCH: { label: 'Company Switched', tone: 'blue', category: 'auth' },
   REPORT_VIEW: { label: 'Report Viewed', tone: 'blue', category: 'reports' },
   REPORT_EXPORT: { label: 'Report Downloaded', tone: 'emerald', category: 'reports' },
   CHATBOT_QUERY: { label: 'AI Assistant Query', tone: 'purple', category: 'chatbot' },
@@ -237,6 +238,10 @@ export function formatActivityHeadline(item) {
       return target ? `Deleted user account ${target}` : 'Deleted user account'
     case 'COMPANY_SYNC':
       return 'Synced companies from Tally'
+    case 'COMPANY_SWITCH':
+      return parsed?.company
+        ? `Switched company to ${parsed.company}`
+        : 'Switched active company'
     case 'REPORT_VIEW':
       return `Viewed ${resourceName}`
     case 'REPORT_EXPORT':

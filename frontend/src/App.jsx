@@ -38,7 +38,7 @@ import ChangePassword from './pages/auth/ChangePassword'
 const Settings = lazy(() => import('./pages/Settings'))
 const ReportsIndex = lazy(() => import('./pages/ReportsIndex'))
 
-import { apiGet, apiPost, clearCsrfCookie } from './api/client'
+import { apiGet, apiPost, clearCsrfCookie, getSelectedCompany } from './api/client'
 import { clearBrowserCache } from './utils/browserCache'
 import { clearChatHistory } from './utils/chatHistory'
 
@@ -195,8 +195,12 @@ function App() {
   // The next step will add /auth/logout so the backend
   // can delete the HttpOnly authentication cookie.
   async function handleLogout() {
+  const activeCompany = getSelectedCompany()
   try {
-    await apiPost('/auth/logout')
+    await apiPost(
+      '/auth/logout',
+      activeCompany ? { company: activeCompany } : undefined
+    )
   } catch (error) {
     console.error(
       'Backend logout failed:',

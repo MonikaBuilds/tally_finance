@@ -5,7 +5,7 @@ import { AlertTriangle, Menu, Sparkles } from 'lucide-react'
 import Sidebar from './Sidebar'
 import BrowserCacheNotice from '../common/BrowserCacheNotice'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
-import { apiGet, getSelectedCompany, setSelectedCompany } from '../../api/client'
+import { apiGet, apiPost, getSelectedCompany, setSelectedCompany } from '../../api/client'
 import { canOpen, readCurrentUser, requiredPermission } from '../../utils/permissions'
 
 const SIDEBAR_STORAGE_KEY = 'tfi.sidebar.expanded'
@@ -103,8 +103,15 @@ function Layout({ onLogout }) {
   }, [company])
 
   function changeCompany(next) {
+    const prev = company
     setSelectedCompany(next)
     setCompany(next)
+    if (next && next !== prev) {
+      apiPost('/auth/active-company', {
+        company: next,
+        previous_company: prev || null,
+      }).catch(() => {})
+    }
   }
 
   function toggleSidebar() {
