@@ -40,3 +40,4 @@ class ChatResponse(BaseModel):
     is_stale: bool = False
     session_id: str | None = None
     downloads: list[ChatDownload] = Field(default_factory=list)
+    suggestions: list[str] = Field(default_factory=list)

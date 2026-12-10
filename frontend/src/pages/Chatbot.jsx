@@ -65,23 +65,48 @@ function newSessionId() {
 }
 
 function Chatbot() {
+  const [activeCompany, setActiveCompany] = useState(() => getSelectedCompany())
+
   // Restore this tab's conversation for the selected company, so leaving
   // the page does not lose the chat or break follow-up questions.
-  const [stored] = useState(() => loadChatHistory(getSelectedCompany()))
-
-  const [messages, setMessages] = useState(
-    () => stored?.messages?.length ? stored.messages : [WELCOME_MESSAGE],
-  )
+  const [messages, setMessages] = useState(() => {
+    const stored = loadChatHistory(getSelectedCompany())
+    return stored?.messages?.length ? stored.messages : [WELCOME_MESSAGE]
+  })
 
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [pendingDownload, setPendingDownload] = useState(null)
   const [downloadErrors, setDownloadErrors] = useState({})
-  const [sessionId] = useState(() => stored?.sessionId || newSessionId())
+  const [sessionId, setSessionId] = useState(() => {
+    const stored = loadChatHistory(getSelectedCompany())
+    return stored?.sessionId || newSessionId()
+  })
 
   const listRef = useRef(null)
   const hasScrolledRef = useRef(false)
+
+  useEffect(() => {
+    function handleCompanyChanged(event) {
+      const nextCompany = event?.detail?.company ?? getSelectedCompany()
+      if (nextCompany === activeCompany) {
+        return
+      }
+      const nextStored = loadChatHistory(nextCompany)
+      setActiveCompany(nextCompany)
+      setMessages(
+        nextStored?.messages?.length ? nextStored.messages : [WELCOME_MESSAGE]
+      )
+      setSessionId(nextStored?.sessionId || newSessionId())
+      setError(null)
+      setPendingDownload(null)
+      setDownloadErrors({})
+    }
+
+    window.addEventListener('tfi:company-changed', handleCompanyChanged)
+    return () => window.removeEventListener('tfi:company-changed', handleCompanyChanged)
+  }, [activeCompany])
 
   // Scroll only the message list. scrollIntoView() would also scroll every
   // ancestor (the whole page), which made the screen jump on each reply.
@@ -106,8 +131,8 @@ function Chatbot() {
   }, [messages, loading])
 
   useEffect(() => {
-    saveChatHistory(getSelectedCompany(), sessionId, messages)
-  }, [messages, sessionId])
+    saveChatHistory(activeCompany, sessionId, messages)
+  }, [activeCompany, messages, sessionId])
 
   async function sendMessage(text) {
     const trimmed = text.trim()
@@ -116,7 +141,7 @@ function Chatbot() {
       return
     }
 
-    const companyName = getSelectedCompany()
+    const companyName = activeCompany || getSelectedCompany()
 
     // A cross-company comparison does not need one active company:
     // the question names the companies itself and the backend
@@ -163,6 +188,7 @@ function Chatbot() {
           blocked:
             response.intent === 'write_operation',
           isStale: Boolean(response.is_stale || response.source === 'stale_cache'),
+          suggestions: Array.isArray(response.suggestions) ? response.suggestions : [],
         },
       ])
     } catch (err) {
@@ -224,6 +250,8 @@ function Chatbot() {
                   pendingDownload={pendingDownload}
                   downloadErrors={downloadErrors}
                   onDownload={downloadReport}
+                  onSuggestionClick={sendMessage}
+                  suggestionsDisabled={loading}
                 />
               )}
             </div>
@@ -278,9 +306,10 @@ function Chatbot() {
             type="text"
             placeholder="Ask about revenue, payables, invoices..."
             value={input}
-            onChange={(event) =>
+            onChange={(event) => {
               setInput(event.target.value)
-            }
+              if (error) setError(null)
+            }}
             disabled={loading}
           />
 

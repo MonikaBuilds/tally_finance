@@ -11,7 +11,8 @@ from starlette.concurrency import run_in_threadpool
 
 from app.security.auth import UserContext, get_current_user
 from app.security.config import get_auth_settings
-from app.security.permissions import require_permission, user_has_permission
+import app.security.permissions as _permissions
+from app.security.permissions import require_permission
 from app.security.export_guard import export_guard
 
 # Re-export all common helpers, constants, and column definitions
@@ -127,11 +128,18 @@ def _require_report_permission(default_code: str):
         perm_code = _resolve_report_permission_for_path(
             request.url.path, default_code
         )
-        allowed = await run_in_threadpool(
-            user_has_permission,
-            current_user.user_id,
-            perm_code,
-        )
+        legacy_code = _permissions.REPORT_PERMISSION_LEGACY_FALLBACK.get(perm_code)
+
+        def _check_access() -> bool:
+            if _permissions.user_has_permission(current_user.user_id, perm_code):
+                return True
+            if legacy_code:
+                return _permissions.user_has_permission(
+                    current_user.user_id, legacy_code
+                )
+            return False
+
+        allowed = await run_in_threadpool(_check_access)
         if not allowed:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

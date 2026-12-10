@@ -1,4 +1,5 @@
 import logging
+import re
 from fastapi import (
     APIRouter,
     Depends,
@@ -17,11 +18,12 @@ from app.chatbot.schemas import (
 )
 from app.chatbot.service import process_chat_message
 from app.chatbot.exports import load_export, export_excel
+from app.security.export_guard import export_guard
 from app.security.permissions import can_execute_tool, requires_sensitive_data, user_has_sensitive_data_access
 from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 from uuid import UUID
-from app.security.user_store import get_user_organization_id
+from app.security.user_store import get_user_by_id, get_user_organization_id
 from app.security.auth import (
     UserContext,
     authorize_company,
@@ -82,12 +84,20 @@ async def chat(
                 ),
             )
 
-        # Make sure the logged-in user is allowed to access
-        # the requested Tally company.
-        company_name = authorize_company(
-            user=current_user,
-            requested_company=request.company_name,
+        is_comparison_query = bool(
+            re.search(
+                r"\b(compare|comparison|versus|vs\.?)\b",
+                request.message or "",
+                re.IGNORECASE,
+            )
         )
+        if request.company_name is None and is_comparison_query and current_user.allowed_companies:
+            company_name = None
+        else:
+            company_name = authorize_company(
+                user=current_user,
+                requested_company=request.company_name,
+            )
 
         # Resolve the organization from the validated token (or DB fallback).
         resolved_org = str(current_user.organization_id or get_user_organization_id(current_user.user_id) or "default") or "default"
@@ -107,10 +117,12 @@ async def chat(
 
         from app.audit import record_audit_event
 
+        actor_user = await run_in_threadpool(get_user_by_id, current_user.user_id)
         record_audit_event(
             action="CHATBOT_QUERY",
             result="SUCCESS" if result.get("success", False) else "DENIED",
             user_id=current_user.user_id,
+            username=actor_user.username if actor_user else None,
             organization_id=org_id,
             company=company_name,
             resource="/api/v1/chat",
@@ -137,6 +149,7 @@ async def chat(
             is_stale=result.get("is_stale", False),
             session_id=result.get("session_id") or request.session_id,
             downloads=result.get("downloads") or [],
+            suggestions=result.get("suggestions") or [],
         )
     except HTTPException:
         # Preserve expected API errors such as
@@ -163,7 +176,11 @@ async def chat(
             )
 
 @router.get("/chat/exports/{token}.xlsx")
-async def download_chat_excel(token: UUID, company_name: str, current_user: UserContext = Depends(get_current_user)):
+async def download_chat_excel(
+    token: UUID,
+    company_name: str,
+    current_user: UserContext = Depends(export_guard),
+):
     company = authorize_company(user=current_user, requested_company=company_name)
     org = str(current_user.organization_id or get_user_organization_id(current_user.user_id) or "default")
     record = await load_export(current_user.user_id, org, company, str(token))
