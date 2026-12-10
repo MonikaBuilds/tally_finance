@@ -105,6 +105,22 @@ async def chat(
             session_id=request.session_id,
         )
 
+        from app.audit import record_audit_event
+
+        record_audit_event(
+            action="CHATBOT_QUERY",
+            result="SUCCESS" if result.get("success", False) else "DENIED",
+            user_id=current_user.user_id,
+            organization_id=org_id,
+            company=company_name,
+            resource="/api/v1/chat",
+            details={
+                "question_preview": (request.message or "").strip()[:160],
+                "intent": result.get("intent"),
+                "source": result.get("source"),
+            },
+        )
+
         return ChatResponse(
             success=result.get(
                 "success",

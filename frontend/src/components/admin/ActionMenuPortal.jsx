@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { Eye, Pencil, Power, ShieldCheck } from 'lucide-react'
+import { Eye, KeyRound, Pencil, Power, ShieldCheck } from 'lucide-react'
 
 function ActionMenuPortal({
   menuState,
@@ -9,6 +9,7 @@ function ActionMenuPortal({
   onViewUser,
   onManagePermissions,
   onEditUser,
+  onResetPassword,
   onToggleStatus,
 }) {
   const menuRef = useRef(null)
@@ -58,7 +59,7 @@ function ActionMenuPortal({
 
   const { user, rect } = menuState
   const menuWidth = 204
-  const estimatedHeight = access?.canManagePermissions ? 176 : 52
+  const estimatedHeight = access?.canManagePermissions ? 216 : 52
   const openUpward = rect.bottom + estimatedHeight > window.innerHeight - 12
   const left = Math.max(
     8,
@@ -126,6 +127,21 @@ function ActionMenuPortal({
         >
           <Pencil size={14} aria-hidden="true" />
           Edit User
+        </button>
+      )}
+
+      {access?.canEdit && onResetPassword && (
+        <button
+          type="button"
+          role="menuitem"
+          className="um-dropdown-item"
+          onClick={() => {
+            onClose()
+            onResetPassword(user)
+          }}
+        >
+          <KeyRound size={14} aria-hidden="true" />
+          Reset Password
         </button>
       )}
 

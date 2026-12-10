@@ -7,7 +7,23 @@ import jwt
 from fastapi import Depends, HTTPException, Request, status
 from starlette.concurrency import run_in_threadpool
 
+from app.auth_password import ensure_password_change_satisfied
 from app.security.config import get_auth_settings
+
+
+def set_audit_actor(**kwargs) -> None:
+    """
+    Attach the authenticated actor to the audit request context.
+
+    Imported lazily: app.audit imports app.security.auth, so a module-level
+    import here would create a circular import that depends on load order.
+    """
+    try:
+        from app.audit.context import set_audit_actor as _set_audit_actor
+
+        _set_audit_actor(**kwargs)
+    except Exception:  # pragma: no cover - auditing must never break auth
+        pass
 
 
 @dataclass(frozen=True)
@@ -236,6 +252,20 @@ async def get_current_user(
             detail="User account is unavailable.",
         )
 
+    request_url = getattr(request, "url", None)
+    request_path = getattr(request_url, "path", "") if request_url is not None else ""
+    ensure_password_change_satisfied(
+        must_change_password=bool(getattr(state, "must_change_password", False)),
+        request_path=request_path,
+    )
+
+    set_audit_actor(
+        user_id=str(user_id),
+        username=getattr(state, "username", None),
+        organization_id=str(state.organization_id or org),
+        request=request,
+    )
+
     # MySQL is authoritative for company access; the token's list may be
     # out of date after an administrator changed it.
     return UserContext(
@@ -246,6 +276,7 @@ async def get_current_user(
 
 
 async def get_authorized_company(
+    request: Request,
     company_name: str | None = None,
     current_user: UserContext = Depends(
         get_current_user
@@ -260,10 +291,17 @@ async def get_authorized_company(
     consistently.
     """
 
-    return authorize_company(
+    resolved = authorize_company(
         user=current_user,
         requested_company=company_name,
     )
+    set_audit_actor(
+        user_id=current_user.user_id,
+        organization_id=current_user.organization_id,
+        company=resolved,
+        request=request,
+    )
+    return resolved
 
 
 def authorize_company(
@@ -291,6 +329,11 @@ def authorize_company(
     # select it automatically.
     if requested_company is None:
         if len(allowed) == 1:
+            set_audit_actor(
+                user_id=user.user_id,
+                organization_id=user.organization_id,
+                company=allowed[0],
+            )
             return allowed[0]
 
         raise HTTPException(
@@ -302,6 +345,11 @@ def authorize_company(
 
     for company in allowed:
         if company.casefold() == requested_key:
+            set_audit_actor(
+                user_id=user.user_id,
+                organization_id=user.organization_id,
+                company=company,
+            )
             return company
 
     raise HTTPException(

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import {
+  Activity,
   AlertTriangle,
   Building2,
   CheckCircle2,
@@ -27,8 +29,11 @@ import PermissionsDrawer from '../components/admin/PermissionsDrawer'
 import {
   CreateUserModal,
   EditUserDrawer,
+  ResetPasswordModal,
   ViewUserDrawer,
 } from '../components/admin/UserModals'
+import ActivityLogTab from '../components/admin/ActivityLogTab'
+import RolesPermissionsTab from '../components/admin/RolesPermissionsTab'
 import {
   getAvatarTone,
   getPermissionVisual,
@@ -61,8 +66,25 @@ function formatDisplayName(username) {
   return clean.charAt(0).toUpperCase() + clean.slice(1)
 }
 
-function UserManagement() {
+function UserManagement({
+  embedded = false,
+  controlledSubTab = null,
+  hideSubTabNav = false,
+  onOpenUsersTab = null,
+}) {
   const isMobileView = useMediaQuery('(max-width: 640px)')
+  const [searchParams, setSearchParams] = useSearchParams()
+
+  const requestedSubTab = controlledSubTab || searchParams.get('subtab') || 'users'
+  const activeSubTab = ['users', 'activity', 'permissions'].includes(requestedSubTab)
+    ? requestedSubTab
+    : 'users'
+
+  function selectSubTab(nextSubTab) {
+    const nextParams = new URLSearchParams(searchParams)
+    nextParams.set('subtab', nextSubTab)
+    setSearchParams(nextParams, { replace: true })
+  }
 
   const [users, setUsers] = useState([])
   const [permissions, setPermissions] = useState([])
@@ -96,6 +118,10 @@ function UserManagement() {
   const [editUser, setEditUser] = useState(null)
   const [editSaving, setEditSaving] = useState(false)
   const [editError, setEditError] = useState(null)
+
+  const [resetUser, setResetUser] = useState(null)
+  const [resetSaving, setResetSaving] = useState(false)
+  const [resetError, setResetError] = useState(null)
 
   const [viewUser, setViewUser] = useState(null)
 
@@ -152,6 +178,9 @@ function UserManagement() {
   }
 
   useEffect(() => {
+    if (hideSubTabNav && activeSubTab === 'activity') {
+      return undefined
+    }
     let active = true
 
     async function fetchInitialAdminData() {
@@ -182,7 +211,7 @@ function UserManagement() {
     return () => {
       active = false
     }
-  }, [])
+  }, [hideSubTabNav, activeSubTab])
 
   // Summary metrics derived directly from backend user data
   const summaryStats = useMemo(() => {
@@ -208,7 +237,13 @@ function UserManagement() {
         search,
         role: roleFilter,
         status: statusFilter,
-      }),
+      }).sort((a, b) =>
+        String(a?.username || '').localeCompare(
+          String(b?.username || ''),
+          undefined,
+          { sensitivity: 'base' }
+        )
+      ),
     [users, search, roleFilter, statusFilter]
   )
 
@@ -317,6 +352,33 @@ function UserManagement() {
       setEditError(err.message)
     } finally {
       setEditSaving(false)
+    }
+  }
+
+  async function handleResetPassword(user, newPassword) {
+    const access = canActorManageTarget(currentUser, user)
+    if (!access.canEdit) {
+      setResetError('You cannot reset password for this account.')
+      return
+    }
+
+    setResetSaving(true)
+    setResetError(null)
+    setMessage(null)
+
+    try {
+      await apiPost(`/admin/users/${encodeURIComponent(user.user_id)}/reset-password`, {
+        new_password: newPassword,
+      })
+      setResetUser(null)
+      setMessage(
+        `Temporary password set for "${user.username}". They must change it on next login.`
+      )
+      await loadAdminData(false)
+    } catch (err) {
+      setResetError(err.message)
+    } finally {
+      setResetSaving(false)
     }
   }
 
@@ -593,36 +655,148 @@ function UserManagement() {
 
   return (
     <div className="um-page">
-      <div className="um-header-row">
-        <div>
-          <h1>User Management</h1>
-          <p>
-            Manage users, company access and Tally permissions across your organization.
-          </p>
-        </div>
+      {!embedded && (
+        <div className="um-header-row">
+          <div>
+            <h1>User Management</h1>
+            <p>
+              Manage users, company access and Tally permissions across your organization.
+            </p>
+          </div>
 
-        {isSuperadmin && (
-          <div className="um-sync-wrap">
+          {isSuperadmin && (
+            <div className="um-sync-wrap">
+              <button
+                type="button"
+                className="btn btn--sm btn-secondary um-sync-btn"
+                onClick={handleSyncCompanies}
+                disabled={syncing}
+              >
+                <RefreshCw
+                  size={14}
+                  className={syncing ? 'spin' : ''}
+                  aria-hidden="true"
+                />
+                {syncing ? 'Syncing...' : 'Sync Companies from Tally'}
+              </button>
+              {backendSyncedAt && (
+                <span className="um-sync-meta">Last synced: {backendSyncedAt}</span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {!hideSubTabNav && (
+        <div className="um-subtabs-row">
+          <div className="um-subtabs" role="tablist" aria-label="User management sections">
             <button
               type="button"
-              className="btn btn--sm btn-secondary um-sync-btn"
-              onClick={handleSyncCompanies}
-              disabled={syncing}
+              role="tab"
+              aria-selected={activeSubTab === 'users'}
+              className={`um-subtab${activeSubTab === 'users' ? ' is-active' : ''}`}
+              onClick={() => selectSubTab('users')}
             >
-              <RefreshCw
-                size={14}
-                className={syncing ? 'spin' : ''}
-                aria-hidden="true"
-              />
-              {syncing ? 'Syncing...' : 'Sync Companies from Tally'}
+              <Users size={15} aria-hidden="true" />
+              <span>Users</span>
+              {!loading && <span className="um-subtab-count">{users.length}</span>}
             </button>
-            {backendSyncedAt && (
-              <span className="um-sync-meta">Last synced: {backendSyncedAt}</span>
-            )}
-          </div>
-        )}
-      </div>
 
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSubTab === 'activity'}
+              className={`um-subtab${activeSubTab === 'activity' ? ' is-active' : ''}`}
+              onClick={() => selectSubTab('activity')}
+            >
+              <Activity size={15} aria-hidden="true" />
+              <span>Activity Log</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSubTab === 'permissions'}
+              className={`um-subtab${activeSubTab === 'permissions' ? ' is-active' : ''}`}
+              onClick={() => selectSubTab('permissions')}
+            >
+              <ShieldCheck size={15} aria-hidden="true" />
+              <span>Roles &amp; Permissions</span>
+            </button>
+          </div>
+
+          {embedded && isSuperadmin && (
+            <div className="um-sync-wrap">
+              <button
+                type="button"
+                className="btn btn--sm btn-secondary um-sync-btn"
+                onClick={handleSyncCompanies}
+                disabled={syncing}
+              >
+                <RefreshCw
+                  size={14}
+                  className={syncing ? 'spin' : ''}
+                  aria-hidden="true"
+                />
+                {syncing ? 'Syncing...' : 'Sync Companies from Tally'}
+              </button>
+              {backendSyncedAt && (
+                <span className="um-sync-meta">Last synced: {backendSyncedAt}</span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {hideSubTabNav && embedded && activeSubTab === 'users' && (
+        <div className="um-header-row um-header-row--compact">
+          <div>
+            <h1>Users</h1>
+            <p>
+              Manage user accounts, company access, and Tally module permissions.
+            </p>
+          </div>
+
+          {isSuperadmin && (
+            <div className="um-sync-wrap">
+              <button
+                type="button"
+                className="btn btn--sm btn-secondary um-sync-btn"
+                onClick={handleSyncCompanies}
+                disabled={syncing}
+              >
+                <RefreshCw
+                  size={14}
+                  className={syncing ? 'spin' : ''}
+                  aria-hidden="true"
+                />
+                {syncing ? 'Syncing...' : 'Sync Companies from Tally'}
+              </button>
+              {backendSyncedAt && (
+                <span className="um-sync-meta">Last synced: {backendSyncedAt}</span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeSubTab === 'activity' ? (
+        <ActivityLogTab />
+      ) : activeSubTab === 'permissions' ? (
+        <RolesPermissionsTab
+          users={users}
+          permissions={permissions}
+          showPageHeader={hideSubTabNav}
+          onOpenUsersTab={() => {
+            if (onOpenUsersTab) {
+              onOpenUsersTab()
+            } else {
+              selectSubTab('users')
+            }
+          }}
+        />
+      ) : (
+        <>
       {error && <ErrorMessage message={error} />}
 
       {message && (
@@ -1053,6 +1227,8 @@ function UserManagement() {
           </section>
         </>
       )}
+        </>
+      )}
 
       <ActionMenuPortal
         menuState={actionMenu}
@@ -1063,6 +1239,10 @@ function UserManagement() {
         onEditUser={(u) => {
           setEditError(null)
           setEditUser(u)
+        }}
+        onResetPassword={(u) => {
+          setResetError(null)
+          setResetUser(u)
         }}
         onToggleStatus={handleUserStatusChange}
       />
@@ -1089,11 +1269,27 @@ function UserManagement() {
           allowedRoles={allowedRoles}
           saving={createSaving}
           error={createError}
+          onClearError={() => setCreateError(null)}
           onClose={() => {
             setCreateError(null)
             setCreateModalOpen(false)
           }}
           onCreate={handleCreateUser}
+        />
+      )}
+
+      {resetUser && (
+        <ResetPasswordModal
+          key={resetUser.user_id}
+          user={resetUser}
+          saving={resetSaving}
+          error={resetError}
+          onClearError={() => setResetError(null)}
+          onClose={() => {
+            setResetError(null)
+            setResetUser(null)
+          }}
+          onReset={handleResetPassword}
         />
       )}
 

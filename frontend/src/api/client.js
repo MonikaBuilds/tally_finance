@@ -160,6 +160,17 @@ async function handleResponse(response) {
   }
 
   if (!response.ok) {
+    const authAction = response.headers?.get?.("X-Auth-Action");
+    if (
+      response.status === 403 &&
+      (authAction === "PASSWORD_CHANGE_REQUIRED" ||
+        data?.detail ===
+          "You must change your temporary password before accessing the application.") &&
+      typeof window !== "undefined"
+    ) {
+      window.dispatchEvent(new CustomEvent("tfi:password-change-required"));
+    }
+
     const message =
       data?.detail ||
       data?.message ||

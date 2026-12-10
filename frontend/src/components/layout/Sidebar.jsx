@@ -1,16 +1,19 @@
-import { NavLink } from 'react-router'
+import { useState } from 'react'
+import { NavLink, useLocation, useNavigate } from 'react-router'
 import {
   BarChart3,
   Building2,
-  LogOut,
   PanelLeftClose,
   PanelLeftOpen,
+  Settings,
   X,
 } from 'lucide-react'
 
 import { NAV_SECTIONS } from './navConfig'
 import { getVisibleNavSections } from '../../utils/permissions'
 import { CompanySelect } from '../common/CompanyDropdown'
+import SidebarSettingsMenu from './SidebarSettingsMenu'
+import LogoutConfirmModal from './LogoutConfirmModal'
 
 
 function getCurrentUser() {
@@ -64,6 +67,15 @@ function Sidebar({
   selectedCompany,
   onCompanyChange,
 }) {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [settingsMenuAnchor, setSettingsMenuAnchor] = useState(null)
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false)
+  const settingsMenuOpen = Boolean(settingsMenuAnchor)
+  const onSettingsPage =
+    location.pathname === '/settings' ||
+    location.pathname.startsWith('/settings/')
+
   const user = getCurrentUser()
 
   const hasWildcard =
@@ -222,48 +234,83 @@ function Sidebar({
       </nav>
 
       <div className="sidebar-footer">
-        <div
-          className="sidebar-user"
-          data-tooltip={tooltip(
-            user?.username || 'User'
+        <div className="sidebar-user-row">
+          <div
+            className="sidebar-user"
+            data-tooltip={tooltip(
+              user?.username || 'User'
+            )}
+          >
+            <div className="sidebar-avatar">
+              {getInitial(user?.username)}
+            </div>
+
+            <div className="sidebar-user-info">
+              <strong title={user?.username}>
+                {user?.username || 'User'}
+              </strong>
+
+              <span>{roleLabel}</span>
+            </div>
+          </div>
+
+          {!collapsed && (
+            <button
+              type="button"
+              className={`sidebar-settings-trigger${settingsMenuOpen ? ' is-open' : ''}${onSettingsPage ? ' is-active' : ''}`}
+              onClick={(event) =>
+                setSettingsMenuAnchor((prev) =>
+                  prev ? null : event.currentTarget
+                )
+              }
+              aria-haspopup="menu"
+              aria-expanded={settingsMenuOpen}
+              aria-label="Open settings menu"
+              title="Settings"
+            >
+              <Settings size={17} strokeWidth={1.9} />
+            </button>
           )}
-        >
-          <div className="sidebar-avatar">
-            {getInitial(user?.username)}
-          </div>
-
-          <div className="sidebar-user-info">
-            <strong title={user?.username}>
-              {user?.username || 'User'}
-            </strong>
-
-            <span>{roleLabel}</span>
-          </div>
         </div>
 
-        {!collapsed ? (
+        {collapsed && (
           <button
             type="button"
-            className="sidebar-industrial-logout"
-            onClick={onLogout}
-            aria-label="Sign out"
-            title="Sign out of account"
+            className={`sidebar-toggle sidebar-settings-collapsed${settingsMenuOpen ? ' is-open' : ''}${onSettingsPage ? ' is-active' : ''}`}
+            onClick={(event) =>
+              setSettingsMenuAnchor((prev) =>
+                prev ? null : event.currentTarget
+              )
+            }
+            aria-haspopup="menu"
+            aria-expanded={settingsMenuOpen}
+            aria-label="Open settings menu"
+            data-tooltip="Settings"
           >
-            <LogOut size={16} />
-            <span>Sign Out</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="sidebar-toggle sidebar-logout-collapsed"
-            onClick={onLogout}
-            aria-label="Sign out"
-            data-tooltip="Sign out"
-          >
-            <LogOut size={18} />
+            <Settings size={18} strokeWidth={1.9} />
           </button>
         )}
       </div>
+
+      <SidebarSettingsMenu
+        anchorEl={settingsMenuAnchor}
+        open={settingsMenuOpen}
+        onClose={() => setSettingsMenuAnchor(null)}
+        onNavigate={(path) => {
+          onCloseMobile?.()
+          navigate(path)
+        }}
+        onRequestLogout={() => setLogoutConfirmOpen(true)}
+      />
+
+      <LogoutConfirmModal
+        open={logoutConfirmOpen}
+        onCancel={() => setLogoutConfirmOpen(false)}
+        onConfirm={async () => {
+          setLogoutConfirmOpen(false)
+          await onLogout?.()
+        }}
+      />
     </aside>
   )
 }

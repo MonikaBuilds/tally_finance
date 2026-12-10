@@ -2,7 +2,14 @@
 // (403 for anything outside the user's permissions); this only keeps the
 // menu honest and shows a clear message instead of a failing page.
 
-const OPEN_PATHS = new Set(['/chatbot', '/tally-status', '/reports', '/admin/users'])
+const OPEN_PATHS = new Set([
+  '/chatbot',
+  '/tally-status',
+  '/reports',
+  '/admin/users',
+  '/audit-trail',
+  '/settings',
+])
 
 const INVENTORY_PATH = /(inventory|stock|godown|location|registers)/i
 
@@ -62,7 +69,8 @@ export function getVisibleNavSections(sections, user) {
       ...section,
       links: (Array.isArray(section?.links) ? section.links : []).filter(
         (link) =>
-          (link.to !== '/admin/users' || allowUserManagement) &&
+          ((link.to !== '/admin/users' && link.to !== '/audit-trail') ||
+            allowUserManagement) &&
           canOpen(user, link.to)
       ),
     }))

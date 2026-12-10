@@ -63,9 +63,10 @@ def is_export_path(path: str) -> bool:
 
 def build_export_marker(user_id: str, username: str | None) -> dict:
     """
-    Metadata recorded against a download for the audit trail.
+    Metadata describing who downloaded a file and when.
 
-    This is logged only - it is not stamped onto the generated file.
+    Exposed for callers/tests; the audit row itself is written by the
+    app.audit request middleware. This is never stamped onto the file.
     """
     now = datetime.now(_IST)
     name = (username or user_id or "User").strip()
@@ -141,38 +142,6 @@ async def _remaining_exports(org_id: str, user_id: str, limit: int) -> int | Non
         return None
 
 
-def _display_name(user_id: str) -> str:
-    """Best-effort username for the audit row."""
-    try:
-        from app.security.user_store import get_user_by_id
-
-        record = get_user_by_id(user_id)
-        if record and record.username:
-            return record.username
-    except Exception:
-        logger.debug("Username lookup failed for export", exc_info=True)
-    return user_id
-
-
-def _company_from_query(request: Request) -> str | None:
-    value = request.query_params.get("company_name")
-    return value.strip() if value and value.strip() else None
-
-
-def _report_from_path(path: str) -> str:
-    """A readable report name from an export URL (best-effort)."""
-    clean = path.split("?", 1)[0].strip("/")
-    # /api/v1/reports/profit-loss/export/pdf -> profit-loss
-    parts = [p for p in clean.split("/") if p]
-    if "export" in parts:
-        idx = parts.index("export")
-        if idx > 0:
-            return parts[idx - 1]
-    if "exports" in parts:
-        return "chat"
-    return parts[-2] if len(parts) >= 2 else "export"
-
-
 async def export_guard(
     request: Request,
     current_user: UserContext = Depends(get_current_user),
@@ -182,32 +151,17 @@ async def export_guard(
 
     On a non-export request it is a no-op. On an export request it:
       1. requires the `export` permission (default off),
-      2. enforces the per-user daily limit (Redis, fail-open),
-      3. records who/when for the audit trail.
+      2. enforces the per-user daily limit (Redis, fail-open).
+
+    The audit trail row for the download is written by app.audit's request
+    middleware, so this guard does not duplicate that recording.
     """
     if not is_export_path(request.url.path):
         return current_user
 
     settings = get_auth_settings()
 
-    org_id = str(current_user.organization_id or "default")
-    username = await run_in_threadpool(_display_name, current_user.user_id)
-
-    # Publish the audit context BEFORE any gate runs, so a denied or
-    # rate-limited download is still recorded against the real user.
-    request.state.export_audit = {
-        "user_id": current_user.user_id,
-        "username": username,
-        "organization_id": org_id,
-        "company_name": _company_from_query(request),
-        "report": _report_from_path(request.url.path),
-        "format": request.url.path.rsplit("/", 1)[-1],
-        "exported_as": None,
-        "daily_count": None,
-        "daily_limit": daily_limit(),
-    }
-
-    # Development mode (auth disabled) still gets audited but skips RBAC.
+    # Development mode (auth disabled) skips RBAC but keeps the daily limit.
     if settings.auth_enabled:
         allowed = await run_in_threadpool(
             user_has_permission,
@@ -224,6 +178,7 @@ async def export_guard(
                 ),
             )
 
+    org_id = str(current_user.organization_id or "default")
     limit = daily_limit()
 
     remaining = await _remaining_exports(org_id, current_user.user_id, limit)
@@ -245,16 +200,5 @@ async def export_guard(
                 "Try again after midnight (IST)."
             ),
         )
-
-    # Record who/when for the audit trail and enrich it with the daily count.
-    marker = build_export_marker(current_user.user_id, username)
-
-    request.state.export_audit.update(
-        {
-            "exported_as": marker["text"],
-            "daily_count": count,
-            "daily_limit": limit,
-        }
-    )
 
     return current_user

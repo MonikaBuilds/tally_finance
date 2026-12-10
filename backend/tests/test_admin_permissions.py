@@ -743,7 +743,7 @@ def test_user_change_password_and_invalidates_old_sessions(monkeypatch):
             headers={"Authorization": f"Bearer {token}"},
             json={
                 "current_password": "password",
-                "new_password": "NewSecretPassword2026!",
+                "new_password": "NewSecret2026!",
             },
         )
         assert resp_ok.status_code == 200
@@ -753,7 +753,7 @@ def test_user_change_password_and_invalidates_old_sessions(monkeypatch):
         assert get_refresh_session(old_refresh_token) is None
 
         # Verify authentication works with new password
-        auth_new = authenticate_user("user2", "NewSecretPassword2026!")
+        auth_new = authenticate_user("user2", "NewSecret2026!")
         assert auth_new is not None
 
         # Restore original password for other tests
@@ -795,13 +795,13 @@ def test_admin_reset_user_password(monkeypatch):
         resp_ok = client.post(
             "/api/v1/admin/users/user-002/reset-password",
             headers={"Authorization": f"Bearer {admin_token}"},
-            json={"new_password": "AdminResetPassword2026!"},
+            json={"new_password": "AdminReset26!"},
         )
         assert resp_ok.status_code == 200
         assert resp_ok.json()["success"] is True
 
         # Verify authentication with new password
-        auth_res = authenticate_user("user2", "AdminResetPassword2026!")
+        auth_res = authenticate_user("user2", "AdminReset26!")
         assert auth_res is not None
 
         # Restore password

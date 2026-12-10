@@ -11,12 +11,11 @@ from app.api.dashboard_export import router as dashboard_export_router
 from app.api.reports import router as reports_router
 from app.api.tally import router as tally_router
 from app.api.daybook import router as daybook_router
+from app.audit import audit_request_middleware, audit_router, initialize_audit_store
 from app.core.logging_config import configure_logging
 from app.security.config import get_auth_settings
-from app.security.audit_store import initialize_audit_store
 from app.security.daybook_store import initialize_daybook_store
 from app.security.export_guard import export_guard
-from app.security.export_audit import export_audit_middleware
 from app.security.refresh_store import initialize_refresh_store
 from app.security.organization_store import (
     initialize_organization_store,
@@ -82,11 +81,11 @@ app = FastAPI(
 )
 
 app.middleware("http")(
-    csrf_protection_middleware
+    audit_request_middleware
 )
 
 app.middleware("http")(
-    export_audit_middleware
+    csrf_protection_middleware
 )
 
 app.add_middleware(
@@ -97,6 +96,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Auth-Action"],
 )
 
 
@@ -110,6 +110,12 @@ app.include_router(
     admin_router,
     prefix="/api/v1/admin",
     tags=["Admin"],
+)
+
+app.include_router(
+    audit_router,
+    prefix="/api/v1/admin",
+    tags=["Audit"],
 )
 
 app.include_router(

@@ -15,9 +15,11 @@ import {
 import {
     apiGet,
     apiPost,
+    clearCsrfCookie,
     setSelectedCompany,
-} from '../api/client'
-import { clearBrowserCache } from '../utils/browserCache'
+} from '../../api/client'
+import { clearBrowserCache } from '../../utils/browserCache'
+import { clearChatHistory } from '../../utils/chatHistory'
 import './Login.css'
 
 function extractRealCompanies(user) {
@@ -84,11 +86,13 @@ function Login({ onLogin }) {
                 JSON.stringify(currentUser),
             )
 
-            // A previous session's cached reports belong to another
-            // company, so they must not survive the sign-in.
-            clearBrowserCache()
-
             const realCompanies = extractRealCompanies(currentUser)
+
+            if (currentUser?.must_change_password) {
+                setSelectedCompany(realCompanies[0] || null)
+                onLogin?.(currentUser)
+                return
+            }
 
             if (realCompanies.length === 1) {
                 setSelectedCompany(realCompanies[0])
@@ -140,6 +144,9 @@ function Login({ onLogin }) {
         } catch {
             // Best-effort cookie clear before returning to credential form.
         }
+        clearCsrfCookie()
+        clearBrowserCache()
+        clearChatHistory()
         sessionStorage.removeItem('chat_user')
         setSelectedCompany(null)
         setPendingUser(null)

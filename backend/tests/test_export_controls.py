@@ -45,8 +45,6 @@ def as_user(monkeypatch):
             "user_has_permission",
             lambda user_id, code: "superadmin" in roles or code in granted,
         )
-        # Keep the username lookup offline.
-        monkeypatch.setattr(export_guard, "_display_name", lambda user_id: "qa-export-user")
         return user
 
     yield _sign_in
@@ -271,14 +269,16 @@ def test_endpoint_export_has_no_watermark(as_user, no_limit, monkeypatch):
 
 
 # ------------------------------------------------------------------
-# audit
+# audit (now owned by app.audit's request middleware)
 # ------------------------------------------------------------------
 
-def test_export_writes_audit_row(as_user, no_limit, monkeypatch):
+def test_export_is_audited_by_app_audit(as_user, no_limit, monkeypatch):
+    """The app.audit middleware must record a REPORT_EXPORT event for the download."""
     as_user("financial", "sensitive_data", "export")
 
     from app.api import reports
     from app.cache.config import cache_settings
+    import app.audit.context as audit_context
 
     monkeypatch.setattr(cache_settings, "REDIS_CACHE_ENABLED", False)
     monkeypatch.setattr(reports, "_resolve_org_id", lambda user: "qa-org")
@@ -292,11 +292,10 @@ def test_export_writes_audit_row(as_user, no_limit, monkeypatch):
 
     def fake_record(**kwargs):
         captured.update(kwargs)
-        return True
+        return {"id": 1}
 
-    monkeypatch.setattr(
-        "app.security.export_audit.record_event", fake_record
-    )
+    # app.audit.context imports record_audit_event lazily inside the middleware.
+    monkeypatch.setattr("app.audit.service.record_audit_event", fake_record)
 
     response = TestClient(app).get(
         "/api/v1/reports/profit-loss/export/xlsx",
@@ -304,24 +303,22 @@ def test_export_writes_audit_row(as_user, no_limit, monkeypatch):
     )
 
     assert response.status_code == 200
-    assert captured.get("action") == "EXPORT"
-    assert captured.get("result") == "success"
-    assert captured.get("company_name") == "ABC Pvt Ltd"
-    assert captured.get("user_id") == "qa-export-user"
-    assert captured["details"]["format"] == "xlsx"
+    assert captured.get("action") == "REPORT_EXPORT"
+    assert captured.get("result") == "SUCCESS"
+    assert captured.get("company") == "ABC Pvt Ltd"
 
 
-def test_denied_export_writes_denied_audit_row(as_user, no_limit, monkeypatch):
-    # No 'export' permission -> 403, and the audit row must say denied.
+def test_denied_export_is_audited_as_denied(as_user, no_limit, monkeypatch):
+    """A blocked download (no export permission) is still audited, as DENIED."""
     as_user("financial", "sensitive_data")
 
     captured = {}
 
     def fake_record(**kwargs):
         captured.update(kwargs)
-        return True
+        return {"id": 1}
 
-    monkeypatch.setattr("app.security.export_audit.record_event", fake_record)
+    monkeypatch.setattr("app.audit.service.record_audit_event", fake_record)
 
     response = TestClient(app).get(
         "/api/v1/reports/profit-loss/export/xlsx",
@@ -329,4 +326,5 @@ def test_denied_export_writes_denied_audit_row(as_user, no_limit, monkeypatch):
     )
 
     assert response.status_code == 403
-    assert captured.get("result") == "denied"
+    assert captured.get("action") == "REPORT_EXPORT"
+    assert captured.get("result") == "DENIED"
