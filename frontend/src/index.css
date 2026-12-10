@@ -8622,3 +8622,57 @@ textarea {
   color: var(--text-muted);
   font-size: 12.5px;
 }
+
+/* Compact Option-A Report Permissions Drawer */
+.um-drawer-section-head--row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.um-drawer-perm-list--compact {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.um-perm-row--compact {
+  padding: 10px 12px;
+  gap: 12px;
+}
+
+.um-perm-row--compact .um-perm-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+
+.um-perm-row--compact .um-perm-copy p {
+  font-size: 12px;
+  margin-top: 1px;
+}
+
+.um-drawer-sensitive-wrap {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.um-perm-icon--rose {
+  background: rgba(244, 63, 94, 0.12);
+  color: #e11d48;
+}
+
+.um-perm-icon--indigo {
+  background: rgba(79, 70, 229, 0.12);
+  color: #4f46e5;
+}
+
+:root[data-theme="dark"] .um-perm-icon--rose {
+  color: #fda4af;
+}
+
+:root[data-theme="dark"] .um-perm-icon--indigo {
+  color: #a5b4fc;
+}

@@ -52,6 +52,7 @@ import {
   filterAdminUsers,
   formatCompanySummary,
   formatPermissionBadges,
+  getManageablePermissions,
   getUserPermissionNotice,
   getUserRoleTier,
 } from '../utils/permissions'
@@ -496,7 +497,7 @@ function UserManagement({
 
     const summary = formatPermissionBadges(
       user.permissions,
-      permissions,
+      getManageablePermissions(permissions),
       2,
       user
     )

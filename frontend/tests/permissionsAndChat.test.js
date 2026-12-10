@@ -34,13 +34,19 @@ const {
 const { loadChatHistory, saveChatHistory, clearChatHistory } = await import('../src/utils/chatHistory.js')
 
 test('pages map to the permission the backend enforces', () => {
-  assert.equal(requiredPermission('/'), 'financial')
-  assert.equal(requiredPermission('/reports/profit-loss'), 'financial')
-  assert.equal(requiredPermission('/reports/day-book'), 'financial')
-  assert.equal(requiredPermission('/reports/inventory'), 'inventory')
-  assert.equal(requiredPermission('/reports/stock-item-vouchers'), 'inventory')
-  assert.equal(requiredPermission('/reports/godowns/Main'), 'inventory')
-  assert.equal(requiredPermission('/reports/trial-balance/opening-stock'), 'inventory')
+  assert.equal(requiredPermission('/'), 'profit_loss')
+  assert.equal(requiredPermission('/reports/profit-loss'), 'profit_loss')
+  assert.equal(requiredPermission('/reports/balance-sheet'), 'balance_sheet')
+  assert.equal(requiredPermission('/reports/trial-balance'), 'trial_balance')
+  assert.equal(requiredPermission('/reports/day-book'), 'day_book')
+  assert.equal(requiredPermission('/reports/ledger'), 'ledger')
+  assert.equal(requiredPermission('/reports/receivables'), 'receivables')
+  assert.equal(requiredPermission('/reports/payables'), 'payables')
+  assert.equal(requiredPermission('/reports/pending-invoices'), 'pending_invoices')
+  assert.equal(requiredPermission('/reports/inventory'), 'inventory_books')
+  assert.equal(requiredPermission('/reports/stock-item-vouchers'), 'inventory_books')
+  assert.equal(requiredPermission('/reports/godowns/Main'), 'inventory_books')
+  assert.equal(requiredPermission('/reports/trial-balance/opening-stock'), 'inventory_books')
   assert.equal(requiredPermission('/chatbot'), null)
   assert.equal(requiredPermission('/reports/'), null)
 })
@@ -51,6 +57,19 @@ test('inventory-only users cannot open financial pages', () => {
   assert.equal(canOpen(user, '/'), false)
   assert.equal(canOpen(user, '/reports/inventory'), true)
   assert.equal(canOpen(user, '/chatbot'), true)
+})
+
+test('per-report permissions allow selective report access while preserving legacy fallback', () => {
+  const selective = { roles: ['user'], permissions: ['receivables', 'pending_invoices'] }
+  assert.equal(canOpen(selective, '/reports/receivables'), true)
+  assert.equal(canOpen(selective, '/reports/pending-invoices'), true)
+  assert.equal(canOpen(selective, '/reports/profit-loss'), false)
+  assert.equal(canOpen(selective, '/'), true)
+
+  const legacyFinancial = { roles: ['user'], permissions: ['financial'] }
+  assert.equal(canOpen(legacyFinancial, '/reports/profit-loss'), true)
+  assert.equal(canOpen(legacyFinancial, '/reports/day-book'), true)
+  assert.equal(canOpen(legacyFinancial, '/reports/inventory'), false)
 })
 
 test('superadmin can open everything', () => {
@@ -131,61 +150,61 @@ test('sidebar hides Reports section when user lacks financial and inventory perm
   )
 })
 
-test('permission sorting places modules before Sensitive Data Access and flags missing clearance', () => {
+test('permission sorting places reports before Sensitive Data Access and flags missing clearance', () => {
   const unordered = [
     { permission_code: 'sensitive_data', permission_name: 'Sensitive Data Access' },
-    { permission_code: 'tax', permission_name: 'Tax / TDS' },
-    { permission_code: 'financial', permission_name: 'Financial' },
-    { permission_code: 'inventory', permission_name: 'Inventory / Stock' },
-    { permission_code: 'banking', permission_name: 'Banking' },
+    { permission_code: 'inventory_books', permission_name: 'Inventory Books' },
+    { permission_code: 'profit_loss', permission_name: 'Profit & Loss' },
+    { permission_code: 'trial_balance', permission_name: 'Trial Balance' },
+    { permission_code: 'balance_sheet', permission_name: 'Balance Sheet' },
   ]
   const ordered = sortPermissionsForDisplay(unordered)
   assert.deepEqual(
     ordered.map((p) => p.permission_code),
-    ['financial', 'banking', 'tax', 'inventory', 'sensitive_data']
+    ['profit_loss', 'balance_sheet', 'trial_balance', 'inventory_books', 'sensitive_data']
   )
 
-  const mansiPartial = { roles: ['user'], permissions: ['financial', 'inventory'] }
+  const mansiPartial = { roles: ['user'], permissions: ['profit_loss', 'inventory_books'] }
   const warningNotice = getUserPermissionNotice(mansiPartial)
   assert.equal(warningNotice.tone, 'warning')
   assert.match(warningNotice.message, /Sensitive Data Access/)
 
-  const mansiFull = { roles: ['user'], permissions: ['financial', 'inventory', 'sensitive_data'] }
+  const mansiFull = { roles: ['user'], permissions: ['profit_loss', 'inventory_books', 'sensitive_data'] }
   assert.equal(getUserPermissionNotice(mansiFull), null)
 
   const sensitiveOnly = { roles: ['user'], permissions: ['sensitive_data'] }
   const infoNotice = getUserPermissionNotice(sensitiveOnly)
   assert.equal(infoNotice.tone, 'info')
 
-  const adminPartial = { roles: ['admin'], permissions: ['financial'] }
+  const adminPartial = { roles: ['admin'], permissions: ['profit_loss'] }
   assert.equal(getUserPermissionNotice(adminPartial), null)
 })
 
 test('user management helpers format badges, filter users, and diff permission changes', () => {
   const allPerms = [
-    { permission_code: 'financial', permission_name: 'Financial' },
-    { permission_code: 'banking', permission_name: 'Banking' },
-    { permission_code: 'tax', permission_name: 'Tax / TDS' },
-    { permission_code: 'inventory', permission_name: 'Inventory / Stock' },
+    { permission_code: 'profit_loss', permission_name: 'Profit & Loss' },
+    { permission_code: 'balance_sheet', permission_name: 'Balance Sheet' },
+    { permission_code: 'trial_balance', permission_name: 'Trial Balance' },
+    { permission_code: 'inventory_books', permission_name: 'Inventory Books' },
     { permission_code: 'sensitive_data', permission_name: 'Sensitive Data Access' },
   ]
 
   // 2 visible + +2 more
   const summary4 = formatPermissionBadges(
-    ['financial', 'banking', 'tax', 'inventory'],
+    ['profit_loss', 'balance_sheet', 'trial_balance', 'inventory_books'],
     allPerms,
     2
   )
   assert.equal(summary4.allGranted, false)
   assert.deepEqual(
     summary4.visible.map((p) => p.permission_code),
-    ['financial', 'banking']
+    ['profit_loss', 'balance_sheet']
   )
   assert.equal(summary4.extraCount, 2)
 
   // All 5 permissions collapses cleanly to All Permissions
   const summary5 = formatPermissionBadges(
-    ['financial', 'banking', 'tax', 'inventory', 'sensitive_data'],
+    ['profit_loss', 'balance_sheet', 'trial_balance', 'inventory_books', 'sensitive_data'],
     allPerms,
     2
   )

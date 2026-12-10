@@ -575,13 +575,26 @@ def get_required_permission(
     return row[0]
 
 
+REPORT_PERMISSION_LEGACY_FALLBACK: dict[str, str] = {
+    "profit_loss": "financial",
+    "balance_sheet": "financial",
+    "trial_balance": "financial",
+    "day_book": "financial",
+    "ledger": "financial",
+    "receivables": "financial",
+    "payables": "financial",
+    "pending_invoices": "financial",
+    "inventory_books": "inventory",
+}
+
+
 def user_has_permission(
     user_id: str,
     permission_code: str,
 ) -> bool:
     """
     Return True when the user has the requested
-    permission assigned in MySQL.
+    permission assigned in MySQL (or its legacy category fallback).
     """
     if not user_id or not permission_code:
         return False
@@ -589,25 +602,44 @@ def user_has_permission(
     if is_superadmin(user_id):
         return True
 
+    legacy_code = REPORT_PERMISSION_LEGACY_FALLBACK.get(permission_code)
     connection = get_connection()
     cursor = connection.cursor()
 
     try:
-        cursor.execute(
-            """
-            SELECT 1
-            FROM user_permissions up
-            INNER JOIN permissions p
-                ON p.permission_id = up.permission_id
-            WHERE up.user_id = %s
-              AND p.permission_code = %s
-            LIMIT 1
-            """,
-            (
-                user_id,
-                permission_code,
-            ),
-        )
+        if legacy_code:
+            cursor.execute(
+                """
+                SELECT 1
+                FROM user_permissions up
+                INNER JOIN permissions p
+                    ON p.permission_id = up.permission_id
+                WHERE up.user_id = %s
+                  AND p.permission_code IN (%s, %s)
+                LIMIT 1
+                """,
+                (
+                    user_id,
+                    permission_code,
+                    legacy_code,
+                ),
+            )
+        else:
+            cursor.execute(
+                """
+                SELECT 1
+                FROM user_permissions up
+                INNER JOIN permissions p
+                    ON p.permission_id = up.permission_id
+                WHERE up.user_id = %s
+                  AND p.permission_code = %s
+                LIMIT 1
+                """,
+                (
+                    user_id,
+                    permission_code,
+                ),
+            )
 
         return cursor.fetchone() is not None
 
@@ -832,12 +864,21 @@ def get_tool_denial_message(
 DEFAULT_ROLES: tuple[str, ...] = ("admin", "user", "superadmin")
 
 DEFAULT_PERMISSIONS: tuple[tuple[str, str, str, str, str], ...] = (
-    ("financial", "Financial", "Accounting", "Financial Reports", "Access Receivables, Payables, Invoices, Day Book & Party Statements. Unlocks Profit & Loss, Revenue, Expenses, Balance Sheet & Trial Balance in AI Assistant when combined with Sensitive Data Access."),
-    ("inventory", "Inventory / Stock", "Inventory", "Stock Management", "Access Stock Summary, Closing Stock, Stock Items, Movement & Inventory Register reports. Product Profitability in AI Assistant also requires Sensitive Data Access."),
+    ("profit_loss", "Profit & Loss", "Reports", "Profit & Loss", "Income and expenditure for the selected period."),
+    ("balance_sheet", "Balance Sheet", "Reports", "Balance Sheet", "Assets and liabilities as on a given date."),
+    ("trial_balance", "Trial Balance", "Reports", "Trial Balance", "Ledger-wise debit and credit closing balances."),
+    ("day_book", "Day Book", "Reports", "Day Book", "Every voucher of a period, day by day."),
+    ("ledger", "Ledger", "Reports", "Ledger", "Voucher-wise entries for any ledger account."),
+    ("receivables", "Receivables", "Reports", "Receivables", "Bills receivable and ageing by party."),
+    ("payables", "Payables", "Reports", "Payables", "Bills payable and ageing by party."),
+    ("pending_invoices", "Pending Invoices", "Reports", "Pending Invoices", "Invoices awaiting payment or approval."),
+    ("inventory_books", "Inventory Books", "Reports", "Inventory Books", "Stock summary and registers, as in Tally."),
+    ("financial", "Financial", "Accounting", "Financial Reports", "Legacy combined financial reports permission."),
+    ("inventory", "Inventory / Stock", "Inventory", "Stock Management", "Legacy combined inventory reports permission."),
     ("banking", "Banking", "Banking", "Bank and Cash", "Access Bank & Cash Balances, Cash Flow, and Bank/Cash Transactions in AI Assistant. Requires Sensitive Data Access for standard users."),
     ("tax", "Tax / TDS", "Taxation", "TDS and GST", "Access GST Summary, Input/Output GST, Tax Liability, and TDS reports in AI Assistant. Requires Sensitive Data Access for standard users."),
     ("sensitive_data", "Sensitive Data Access", "Chatbot", "Confidential Data", "Confidential AI Assistant clearance for standard users. Required together with Financial, Banking, or Tax/TDS to ask about Profit & Loss, Revenue, Expenses, Balance Sheet, Trial Balance, Bank/Cash, and GST/TDS."),
-    ("export", "Export", "Reports", "Download Reports", "Download reports and chat results as PDF or Excel. Off by default: every download is logged and limited per day. Ask an administrator to enable exports for your account."),
+    ("export", "Export / Download (PDF & Excel)", "Reports", "Download Reports", "Download reports and AI Assistant results as PDF or Excel. Off by default: every download is logged and limited per day."),
 )
 
 DEFAULT_TOOL_PERMISSIONS: dict[str, str] = {
