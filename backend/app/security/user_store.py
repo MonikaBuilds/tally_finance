@@ -1,4 +1,4 @@
-import logging
+﻿import logging
 import os
 import uuid
 from dataclasses import dataclass
@@ -22,7 +22,7 @@ class StoredUser:
     user_id: str
     username: str
     password_hash: str
-    is_active: bool
+    is_active: bool     
     must_change_password: bool = False
 
 
