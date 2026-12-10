@@ -1,6 +1,6 @@
 import { Check, Crown, Lock, Minus, ShieldCheck, User, Users } from 'lucide-react'
 import { getPermissionVisual, getRoleVisual } from './permissionVisuals'
-import { getUserRoleTier } from '../../utils/permissions'
+import { getManageablePermissions, getUserRoleTier } from '../../utils/permissions'
 
 const ROLE_DEFINITIONS = [
   {
@@ -124,7 +124,7 @@ function RolesPermissionsTab({
               </tr>
             </thead>
             <tbody>
-              {permissions.map((perm) => {
+              {getManageablePermissions(permissions).map((perm) => {
                 const visual = getPermissionVisual(perm.permission_code)
                 const Icon = visual.icon
                 const isSensitive = perm.permission_code === 'sensitive_data'

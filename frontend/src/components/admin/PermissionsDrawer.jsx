@@ -11,9 +11,9 @@ import {
 
 import {
   diffPermissionChanges,
+  getManageablePermissions,
   getUserPermissionNotice,
   getUserRoleTier,
-  sortPermissionsForDisplay,
 } from '../../utils/permissions'
 import {
   getAvatarTone,
@@ -42,7 +42,19 @@ function PermissionsDrawer({
   )
   const [confirmDiscard, setConfirmDiscard] = useState(false)
 
-  const orderedPermissions = sortPermissionsForDisplay(allPermissions)
+  const orderedPermissions = getManageablePermissions(allPermissions)
+  const reportPermissions = orderedPermissions.filter(
+    (p) => p.permission_code !== 'sensitive_data' && p.permission_code !== 'export'
+  )
+  const exportPermission = orderedPermissions.find(
+    (p) => p.permission_code === 'export'
+  )
+  const sensitivePermission = orderedPermissions.find(
+    (p) => p.permission_code === 'sensitive_data'
+  )
+  const reportCodes = reportPermissions.map((p) => p.permission_code)
+  const allReportsSelected =
+    reportCodes.length > 0 && reportCodes.every((c) => draftCodes.includes(c))
   const diff = diffPermissionChanges(user?.permissions, draftCodes)
 
   function handleAttemptClose() {
@@ -93,6 +105,21 @@ function PermissionsDrawer({
         ? current.filter((item) => item !== code)
         : [...current, code]
     )
+  }
+
+  function toggleAllReports() {
+    if (saving || reportCodes.length === 0) {
+      return
+    }
+    setConfirmDiscard(false)
+    setDraftCodes((current) => {
+      if (allReportsSelected) {
+        return current.filter((code) => !reportCodes.includes(code))
+      }
+      const next = new Set(current)
+      reportCodes.forEach((code) => next.add(code))
+      return Array.from(next)
+    })
   }
 
   async function handleSubmit() {
@@ -200,9 +227,21 @@ function PermissionsDrawer({
             </div>
           )}
 
-          <div className="um-drawer-section-head">
-            <h3>Module Permissions</h3>
-            <p>Select the Tally modules and AI clearance this user can access.</p>
+          <div className="um-drawer-section-head um-drawer-section-head--row">
+            <div>
+              <h3>Report Permissions</h3>
+              <p>Choose which Reports this user can open in Tally Finance.</p>
+            </div>
+            {reportPermissions.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={toggleAllReports}
+                disabled={saving}
+              >
+                {allReportsSelected ? 'Clear All' : 'Select All'}
+              </button>
+            )}
           </div>
 
           {liveNotice && (
@@ -221,24 +260,109 @@ function PermissionsDrawer({
             </div>
           )}
 
-          <div className="um-drawer-perm-list">
-            {orderedPermissions.map((permission) => {
+          <div className="um-drawer-perm-list um-drawer-perm-list--compact">
+            {reportPermissions.map((permission) => {
               const code = permission.permission_code
-              const isSensitive = code === 'sensitive_data'
-              const includedByAdmin = isAdminTarget && isSensitive
-              const assigned = includedByAdmin || draftCodes.includes(code)
+              const assigned = draftCodes.includes(code)
               const visual = getPermissionVisual(code)
               const Icon = visual.icon
-              const description = includedByAdmin
-                ? 'Included automatically with the Admin role for AI Assistant queries.'
-                : visual.shortDesc || permission.description || ''
+              const description = visual.shortDesc || permission.description || ''
 
               return (
                 <div
                   key={permission.permission_id || code}
+                  className={`um-perm-row um-perm-row--compact${
+                    assigned ? ' um-perm-row--active' : ''
+                  }`}
+                >
+                  <div className={`um-perm-icon um-perm-icon--${visual.tone}`} aria-hidden="true">
+                    <Icon size={16} />
+                  </div>
+
+                  <div className="um-perm-copy">
+                    <div className="um-perm-title-row">
+                      <strong>{visual.label || permission.permission_name}</strong>
+                    </div>
+                    <p>{description}</p>
+                  </div>
+
+                  <div className="um-perm-toggle-wrap">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={assigned}
+                      aria-label={`${visual.label || permission.permission_name} permission`}
+                      className={`um-switch ${assigned ? 'um-switch--on' : ''}`}
+                      disabled={saving}
+                      onClick={() => togglePermission(code)}
+                    >
+                      <span className="um-switch-thumb" />
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+
+          {exportPermission && (() => {
+            const code = exportPermission.permission_code
+            const assigned = draftCodes.includes(code)
+            const visual = getPermissionVisual(code)
+            const Icon = visual.icon
+            const description = visual.shortDesc || exportPermission.description || ''
+
+            return (
+              <div className="um-drawer-sensitive-wrap">
+                <div
+                  className={`um-perm-row um-perm-row--compact${
+                    assigned ? ' um-perm-row--active' : ''
+                  }`}
+                >
+                  <div className={`um-perm-icon um-perm-icon--${visual.tone}`} aria-hidden="true">
+                    <Icon size={16} />
+                  </div>
+
+                  <div className="um-perm-copy">
+                    <div className="um-perm-title-row">
+                      <strong>{visual.label || exportPermission.permission_name}</strong>
+                    </div>
+                    <p>{description}</p>
+                  </div>
+
+                  <div className="um-perm-toggle-wrap">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={assigned}
+                      aria-label={`${visual.label || exportPermission.permission_name} permission`}
+                      className={`um-switch ${assigned ? 'um-switch--on' : ''}`}
+                      disabled={saving}
+                      onClick={() => togglePermission(code)}
+                    >
+                      <span className="um-switch-thumb" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )
+          })()}
+
+          {sensitivePermission && (() => {
+            const code = sensitivePermission.permission_code
+            const includedByAdmin = isAdminTarget
+            const assigned = includedByAdmin || draftCodes.includes(code)
+            const visual = getPermissionVisual(code)
+            const Icon = visual.icon
+            const description = includedByAdmin
+              ? 'Included automatically with the Admin role for AI Assistant queries.'
+              : visual.shortDesc || sensitivePermission.description || ''
+
+            return (
+              <div className="um-drawer-sensitive-wrap">
+                <div
                   className={[
                     'um-perm-row',
-                    isSensitive ? 'um-perm-row--sensitive' : '',
+                    'um-perm-row--sensitive',
                     assigned ? 'um-perm-row--active' : '',
                   ]
                     .filter(Boolean)
@@ -250,12 +374,10 @@ function PermissionsDrawer({
 
                   <div className="um-perm-copy">
                     <div className="um-perm-title-row">
-                      <strong>{permission.permission_name}</strong>
-                      {isSensitive && (
-                        <span className="um-confidential-tag">
-                          AI Confidential Lock
-                        </span>
-                      )}
+                      <strong>{sensitivePermission.permission_name}</strong>
+                      <span className="um-confidential-tag">
+                        AI Confidential Lock
+                      </span>
                     </div>
                     <p>{description}</p>
                   </div>
@@ -265,7 +387,7 @@ function PermissionsDrawer({
                       type="button"
                       role="switch"
                       aria-checked={assigned}
-                      aria-label={`${permission.permission_name} permission`}
+                      aria-label={`${sensitivePermission.permission_name} permission`}
                       className={`um-switch ${assigned ? 'um-switch--on' : ''}`}
                       disabled={saving || includedByAdmin}
                       onClick={() => togglePermission(code)}
@@ -287,9 +409,9 @@ function PermissionsDrawer({
                     </span>
                   </div>
                 </div>
-              )
-            })}
-          </div>
+              </div>
+            )
+          })()}
         </div>
 
         <div className="um-drawer-footer">

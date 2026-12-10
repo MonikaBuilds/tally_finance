@@ -13,19 +13,62 @@ const OPEN_PATHS = new Set([
 
 const INVENTORY_PATH = /(inventory|stock|godown|location|registers)/i
 
+export const REPORT_PERMISSION_CODES = [
+  'profit_loss',
+  'balance_sheet',
+  'trial_balance',
+  'day_book',
+  'ledger',
+  'receivables',
+  'payables',
+  'pending_invoices',
+  'inventory_books',
+]
+
+export const REPORT_LEGACY_FALLBACK = {
+  profit_loss: 'financial',
+  balance_sheet: 'financial',
+  trial_balance: 'financial',
+  day_book: 'financial',
+  ledger: 'financial',
+  receivables: 'financial',
+  payables: 'financial',
+  pending_invoices: 'financial',
+  inventory_books: 'inventory',
+}
+
+const PATH_TO_REPORT_PERMISSION = [
+  ['/profit-loss', 'profit_loss'],
+  ['/group-summary', 'profit_loss'],
+  ['/balance-sheet', 'balance_sheet'],
+  ['/trial-balance', 'trial_balance'],
+  ['/day-book', 'day_book'],
+  ['/ledger', 'ledger'],
+  ['/voucher', 'ledger'],
+  ['/receivables', 'receivables'],
+  ['/payables', 'payables'],
+  ['/pending-invoices', 'pending_invoices'],
+  ['/bill-allocations', 'pending_invoices'],
+]
+
 export function requiredPermission(pathname) {
   const path = (pathname || '/').replace(/\/+$/, '') || '/'
 
-  if (OPEN_PATHS.has(path)) {
+  if (OPEN_PATHS.has(path) || path.startsWith('/settings/')) {
     return null
   }
 
   if (INVENTORY_PATH.test(path)) {
-    return 'inventory'
+    return 'inventory_books'
   }
 
-  // Dashboard, financial statements, ledgers, day book, outstanding.
-  return 'financial'
+  for (const [prefix, permCode] of PATH_TO_REPORT_PERMISSION) {
+    if (path.includes(prefix)) {
+      return permCode
+    }
+  }
+
+  return 'profit_loss'
 }
 
 export function readCurrentUser() {
@@ -49,10 +92,22 @@ export function hasPermission(user, permission) {
 
   const permissions = Array.isArray(user?.permissions) ? user.permissions : []
 
-  return permissions.includes(permission)
+  if (permissions.includes(permission)) {
+    return true
+  }
+
+  const legacyFallback = REPORT_LEGACY_FALLBACK[permission]
+  return Boolean(legacyFallback && permissions.includes(legacyFallback))
 }
 
 export function canOpen(user, pathname) {
+  const clean = (pathname || '/').replace(/\/+$/, '') || '/'
+  if (clean === '/') {
+    const roles = Array.isArray(user?.roles) ? user.roles : []
+    if (roles.includes('superadmin')) return true
+    const perms = Array.isArray(user?.permissions) ? user.permissions : []
+    return REPORT_PERMISSION_CODES.some((code) => perms.includes(code)) || perms.includes('financial')
+  }
   return hasPermission(user, requiredPermission(pathname))
 }
 
@@ -78,45 +133,67 @@ export function getVisibleNavSections(sections, user) {
 }
 
 export const PERMISSION_DISPLAY_ORDER = [
-  'financial',
-  'banking',
-  'tax',
-  'inventory',
-  'sensitive_data',
+  ...REPORT_PERMISSION_CODES,
   'export',
+  'sensitive_data',
 ]
 
 export const PERMISSION_METADATA = {
-  financial: {
-    scopeLabel: 'Accounting Module',
-    fallbackDescription:
-      'Receivables, Payables, Invoices, Day Book & Party Statements. Unlocks Profit & Loss, Revenue, Expenses, Balance Sheet & Trial Balance in AI Assistant when combined with Sensitive Data Access.',
+  profit_loss: {
+    scopeLabel: 'Report',
+    fallbackDescription: 'Income and expenditure for the selected period.',
   },
-  banking: {
-    scopeLabel: 'Banking Module',
-    fallbackDescription:
-      'Bank & Cash Balances, Cash Flow, and Bank/Cash Transactions in AI Assistant. Requires Sensitive Data Access for standard users.',
+  balance_sheet: {
+    scopeLabel: 'Report',
+    fallbackDescription: 'Assets and liabilities as on a given date.',
   },
-  tax: {
-    scopeLabel: 'Tax Module',
-    fallbackDescription:
-      'GST Summary, Input/Output GST, Tax Liability, and TDS reports in AI Assistant. Requires Sensitive Data Access for standard users.',
+  trial_balance: {
+    scopeLabel: 'Report',
+    fallbackDescription: 'Ledger-wise debit and credit closing balances.',
   },
-  inventory: {
-    scopeLabel: 'Stock Module',
-    fallbackDescription:
-      'Stock Summary, Closing Stock, Stock Items, Movement & Inventory Register reports. Product Profitability in AI Assistant also requires Sensitive Data Access.',
+  day_book: {
+    scopeLabel: 'Report',
+    fallbackDescription: 'Every voucher of a period, day by day.',
   },
-  sensitive_data: {
-    scopeLabel: 'AI Confidential Lock',
-    fallbackDescription:
-      'Confidential AI Assistant clearance for standard users. Required together with Financial, Banking, or Tax/TDS to ask about Profit & Loss, Revenue, Expenses, Balance Sheet, Trial Balance, Bank/Cash, and GST/TDS.',
+  ledger: {
+    scopeLabel: 'Report',
+    fallbackDescription: 'Voucher-wise entries for any ledger account.',
+  },
+  receivables: {
+    scopeLabel: 'Report',
+    fallbackDescription: 'Bills receivable and ageing by party.',
+  },
+  payables: {
+    scopeLabel: 'Report',
+    fallbackDescription: 'Bills payable and ageing by party.',
+  },
+  pending_invoices: {
+    scopeLabel: 'Report',
+    fallbackDescription: 'Invoices awaiting payment or approval.',
+  },
+  inventory_books: {
+    scopeLabel: 'Report',
+    fallbackDescription: 'Stock summary and registers, as in Tally.',
   },
   export: {
     scopeLabel: 'Download Module',
     fallbackDescription:
-      'Download reports and AI Assistant results as PDF or Excel. Off by default: every download is logged and limited per day.',
+      'Download reports and AI Assistant results as PDF or Excel. Every download is logged.',
   },
+  sensitive_data: {
+    scopeLabel: 'AI Confidential Lock',
+    fallbackDescription:
+      'Confidential AI Assistant clearance for standard users. Required to view confidential financial statements and AI insights.',
+  },
+}
+
+export function getManageablePermissions(allPermissions) {
+  const allowedSet = new Set(PERMISSION_DISPLAY_ORDER)
+  return sortPermissionsForDisplay(
+    (Array.isArray(allPermissions) ? allPermissions : []).filter((p) =>
+      allowedSet.has(p?.permission_code)
+    )
+  )
 }
 
 export function sortPermissionsForDisplay(permissions) {
@@ -141,11 +218,18 @@ export function getUserPermissionNotice(user) {
 
   const perms = Array.isArray(user?.permissions) ? user.permissions : []
   const hasSensitive = perms.includes('sensitive_data')
+  const financialReportCodes = REPORT_PERMISSION_CODES.filter(
+    (c) => c !== 'inventory_books'
+  )
   const hasSensitiveModule =
     perms.includes('financial') ||
     perms.includes('banking') ||
-    perms.includes('tax')
-  const hasAnyModule = hasSensitiveModule || perms.includes('inventory')
+    perms.includes('tax') ||
+    financialReportCodes.some((c) => perms.includes(c))
+  const hasAnyModule =
+    hasSensitiveModule ||
+    perms.includes('inventory') ||
+    perms.includes('inventory_books')
 
   if (hasSensitiveModule && !hasSensitive) {
     return {

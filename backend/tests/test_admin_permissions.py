@@ -64,7 +64,7 @@ def test_admin_can_list_permissions(monkeypatch):
 
     data = response.json()
 
-    assert len(data) == 6
+    assert len(data) == 15
 
     permission_codes = {
         permission["permission_code"]
@@ -72,6 +72,15 @@ def test_admin_can_list_permissions(monkeypatch):
     }
 
     assert permission_codes == {
+        "profit_loss",
+        "balance_sheet",
+        "trial_balance",
+        "day_book",
+        "ledger",
+        "receivables",
+        "payables",
+        "pending_invoices",
+        "inventory_books",
         "financial",
         "inventory",
         "banking",

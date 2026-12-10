@@ -6,9 +6,12 @@ Reports API package modularized into domain routers:
 - inventory: Stock Summary, Godowns, Groups, Categories, Movement, Registers
 """
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from starlette.concurrency import run_in_threadpool
 
-from app.security.permissions import require_permission
+from app.security.auth import UserContext, get_current_user
+from app.security.config import get_auth_settings
+from app.security.permissions import require_permission, user_has_permission
 from app.security.export_guard import export_guard
 
 # Re-export all common helpers, constants, and column definitions
@@ -89,13 +92,67 @@ from app.api.reports.inventory import router as inventory_router
 # inventory-only user on a financial report) is refused with the category
 # message first; only users who pass the category check reach the export
 # permission / daily-limit gate.
+_REPORT_PATH_PERMISSIONS: tuple[tuple[str, str], ...] = (
+    ("/profit-loss", "profit_loss"),
+    ("/group-summary", "profit_loss"),
+    ("/balance-sheet", "balance_sheet"),
+    ("/trial-balance", "trial_balance"),
+    ("/day-book", "day_book"),
+    ("/ledgers", "ledger"),
+    ("/ledger", "ledger"),
+    ("/voucher", "ledger"),
+    ("/receivables", "receivables"),
+    ("/payables", "payables"),
+    ("/pending-invoices", "pending_invoices"),
+    ("/bill-allocations", "pending_invoices"),
+)
+
+
+def _resolve_report_permission_for_path(path: str, default_code: str) -> str:
+    clean = (path or "").lower()
+    for prefix, perm_code in _REPORT_PATH_PERMISSIONS:
+        if prefix in clean:
+            return perm_code
+    return default_code
+
+
+def _require_report_permission(default_code: str):
+    async def _dependency(
+        request: Request,
+        current_user: UserContext = Depends(get_current_user),
+    ) -> UserContext:
+        if not get_auth_settings().auth_enabled:
+            return current_user
+
+        perm_code = _resolve_report_permission_for_path(
+            request.url.path, default_code
+        )
+        allowed = await run_in_threadpool(
+            user_has_permission,
+            current_user.user_id,
+            perm_code,
+        )
+        if not allowed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=(
+                    f"You do not have the '{perm_code}' "
+                    "permission required for this information."
+                ),
+            )
+        return current_user
+
+    _dependency.__name__ = f"require_{default_code}_report_permission"
+    return _dependency
+
+
 _financial = [
-    Depends(require_permission("financial")),
+    Depends(_require_report_permission("profit_loss")),
     Depends(require_permission("sensitive_data")),
     Depends(export_guard),
 ]
 _inventory = [
-    Depends(require_permission("inventory")),
+    Depends(_require_report_permission("inventory_books")),
     Depends(export_guard),
 ]
 
