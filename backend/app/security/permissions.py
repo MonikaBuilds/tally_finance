@@ -587,6 +587,24 @@ REPORT_PERMISSION_LEGACY_FALLBACK: dict[str, str] = {
     "inventory_books": "inventory",
 }
 
+CATEGORY_REPORT_EXPANSION: dict[str, tuple[str, ...]] = {
+    "financial": (
+        "financial",
+        "profit_loss",
+        "balance_sheet",
+        "trial_balance",
+        "day_book",
+        "ledger",
+        "receivables",
+        "payables",
+        "pending_invoices",
+    ),
+    "inventory": (
+        "inventory",
+        "inventory_books",
+    ),
+}
+
 
 def user_has_permission(
     user_id: str,
@@ -594,7 +612,7 @@ def user_has_permission(
 ) -> bool:
     """
     Return True when the user has the requested
-    permission assigned in MySQL (or its legacy category fallback).
+    permission assigned in MySQL (or its legacy/report-level equivalent).
     """
     if not user_id or not permission_code:
         return False
@@ -602,44 +620,36 @@ def user_has_permission(
     if is_superadmin(user_id):
         return True
 
+    expanded = CATEGORY_REPORT_EXPANSION.get(permission_code)
     legacy_code = REPORT_PERMISSION_LEGACY_FALLBACK.get(permission_code)
+    codes_to_check: tuple[str, ...]
+    if expanded:
+        codes_to_check = expanded
+    elif legacy_code:
+        codes_to_check = (permission_code, legacy_code)
+    else:
+        codes_to_check = (permission_code,)
+
     connection = get_connection()
     cursor = connection.cursor()
 
     try:
-        if legacy_code:
-            cursor.execute(
-                """
-                SELECT 1
-                FROM user_permissions up
-                INNER JOIN permissions p
-                    ON p.permission_id = up.permission_id
-                WHERE up.user_id = %s
-                  AND p.permission_code IN (%s, %s)
-                LIMIT 1
-                """,
-                (
-                    user_id,
-                    permission_code,
-                    legacy_code,
-                ),
-            )
-        else:
-            cursor.execute(
-                """
-                SELECT 1
-                FROM user_permissions up
-                INNER JOIN permissions p
-                    ON p.permission_id = up.permission_id
-                WHERE up.user_id = %s
-                  AND p.permission_code = %s
-                LIMIT 1
-                """,
-                (
-                    user_id,
-                    permission_code,
-                ),
-            )
+        placeholders = ", ".join(["%s"] * len(codes_to_check))
+        cursor.execute(
+            f"""
+            SELECT 1
+            FROM user_permissions up
+            INNER JOIN permissions p
+                ON p.permission_id = up.permission_id
+            WHERE up.user_id = %s
+              AND p.permission_code IN ({placeholders})
+            LIMIT 1
+            """,
+            (
+                user_id,
+                *codes_to_check,
+            ),
+        )
 
         return cursor.fetchone() is not None
 

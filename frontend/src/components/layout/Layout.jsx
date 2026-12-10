@@ -106,6 +106,9 @@ function Layout({ onLogout }) {
     const prev = company
     setSelectedCompany(next)
     setCompany(next)
+    window.dispatchEvent(
+      new CustomEvent('tfi:company-changed', { detail: { company: next } })
+    )
     if (next && next !== prev) {
       apiPost('/auth/active-company', {
         company: next,

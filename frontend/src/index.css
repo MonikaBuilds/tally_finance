@@ -8666,3 +8666,10 @@ textarea {
 :root[data-theme="dark"] .um-perm-icon--indigo {
   color: #a5b4fc;
 }
+
+.chat-inline-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}

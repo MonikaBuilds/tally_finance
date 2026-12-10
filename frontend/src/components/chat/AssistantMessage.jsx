@@ -5,7 +5,14 @@ import { hasPermission, readCurrentUser } from '../../utils/permissions'
 import AnswerContent from './AnswerContent'
 import useCopy from './useCopy'
 
-function AssistantMessage({ message, pendingDownload, downloadErrors, onDownload }) {
+function AssistantMessage({
+  message,
+  pendingDownload,
+  downloadErrors,
+  onDownload,
+  onSuggestionClick,
+  suggestionsDisabled = false,
+}) {
   const parsed = useMemo(() => parseChatAnswer(message.content), [message.content])
   const [copied, copy] = useCopy()
 
@@ -31,6 +38,24 @@ function AssistantMessage({ message, pendingDownload, downloadErrors, onDownload
           ? <p className="answer-paragraph">{message.content}</p>
           : <AnswerContent blocks={parsed.blocks} />}
       </div>
+
+      {Array.isArray(message.suggestions) &&
+        message.suggestions.length > 0 &&
+        onSuggestionClick && (
+          <div className="chat-inline-suggestions" role="group" aria-label="Suggested follow-ups">
+            {message.suggestions.map((suggestion) => (
+              <button
+                key={suggestion}
+                type="button"
+                className="chat-suggestion"
+                onClick={() => onSuggestionClick(suggestion)}
+                disabled={suggestionsDisabled}
+              >
+                {suggestion}
+              </button>
+            ))}
+          </div>
+        )}
 
       {showFooter && (
         <div className="chat-answer-footer">

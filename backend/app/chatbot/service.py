@@ -10,6 +10,10 @@ from app.chatbot.context import follow_up_selection, FOLLOW_UP
 from app.chatbot.exports import save_export, load_export
 from app.chatbot.executor import execute_tool
 from app.chatbot.formatter import format_tool_response
+from app.chatbot.intent_guard import (
+    classify_pre_llm_query,
+    classify_unmatched_query,
+)
 from app.chatbot.intent_router import detect_local_intent
 from app.chatbot.gemini_client import select_tool
 from app.chatbot.date_resolver import (
@@ -271,6 +275,20 @@ async def process_chat_message(
         if local_intent == "unsupported":
             return {"success": False, "source": None, "intent": "unsupported", "answer": UNSUPPORTED_MESSAGE,
                     "data": None, "session_id": session_id}
+        # Check pre-LLM guard for greetings, vague prompts, or clear off-topic questions
+        if local_intent is None:
+            guarded = classify_pre_llm_query(cleaned_message)
+            if guarded is not None:
+                log_chat_event(
+                    request_id=request_id,
+                    event=guarded["intent"],
+                    intent=guarded["intent"],
+                )
+                return {
+                    **guarded,
+                    "session_id": session_id,
+                }
+
         session = await get_session_state(user_id, company_name, session_id) if user_id or session_id else None
 
         follow_match = FOLLOW_UP.match(cleaned_message)
@@ -588,18 +606,16 @@ async def process_chat_message(
     )
 
     if not tool_name:
+        unmatched = classify_unmatched_query(cleaned_message)
         log_chat_event(
             request_id=request_id,
-            event="unsupported_request",
-            intent="unsupported",
+            event=unmatched["intent"],
+            intent=unmatched["intent"],
         )
 
         return {
-            "success": False,
-            "source": None,
-            "intent": "unsupported",
-            "answer": UNSUPPORTED_MESSAGE,
-            "data": None,
+            **unmatched,
+            "session_id": session_id,
         }
 
     # Add from_date and to_date when the selected
