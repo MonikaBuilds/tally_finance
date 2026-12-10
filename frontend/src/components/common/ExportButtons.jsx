@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FileDown, FileSpreadsheet, Loader2, ShieldAlert } from 'lucide-react'
+import { FileDown, FileSpreadsheet, Loader2 } from 'lucide-react'
 import { downloadFile } from '../../api/client'
 import { hasPermission, readCurrentUser } from '../../utils/permissions'
 
@@ -9,7 +9,6 @@ function ExportButtons({
   filenameBase = 'report',
   disabled = false,
   confirmMessage,
-  showLoggedNotice = true,
 }) {
   const [pending, setPending] = useState(null) // 'pdf' | 'xlsx' | null
   const [error, setError] = useState(null)
@@ -66,12 +65,6 @@ function ExportButtons({
         {pending === 'xlsx' ? <Loader2 size={16} className="spin" /> : <FileSpreadsheet size={16} />}
         {pending === 'xlsx' ? 'Preparing…' : 'Excel'}
       </button>
-      {showLoggedNotice && (
-        <span className="export-logged-notice" title="Every download is recorded in the audit log">
-          <ShieldAlert size={13} />
-          Exports are logged
-        </span>
-      )}
       {error && <span className="export-error">{error}</span>}
     </div>
   )

@@ -998,16 +998,6 @@ textarea {
   font-size: 13px;
 }
 
-/* S8: reminder that every PDF/Excel download is watermarked and logged. */
-.export-logged-notice {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--text-muted);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
 /* Segmented control (e.g. Detailed / Monthly Summary) */
 .segmented {
   display: inline-flex;
