@@ -89,6 +89,7 @@ function getActionIcon(action, result) {
   if (act === 'PERMISSION_ASSIGN') return ShieldCheck
   if (act === 'PASSWORD_CHANGE' || act === 'PASSWORD_RESET') return KeyRound
   if (act === 'CHATBOT_QUERY') return Sparkles
+  if (act === 'COMPANY_SWITCH') return Building2
   return FileText
 }
 

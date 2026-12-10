@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 logger = logging.getLogger(__name__)
 from fastapi import (
     APIRouter,
+    Body,
     Depends,
     HTTPException,
     Request,
@@ -260,6 +261,7 @@ def login(
     roles = access.get("roles", [])
     permissions = access.get("permissions", [])
 
+    primary_company = next((c for c in companies if c and c != "*"), None)
     logger.info("User '%s' authenticated successfully.", user.username)
     record_audit_event(
         action="LOGIN_SUCCESS",
@@ -267,7 +269,7 @@ def login(
         user_id=user.user_id,
         username=user.username,
         organization_id=org_id,
-        company=companies[0] if len(companies) == 1 else None,
+        company=primary_company,
         resource="/api/v1/auth/login",
         details={"companies": list(companies), "roles": roles},
     )
@@ -431,6 +433,63 @@ def refresh_access_token(
         path=settings.cookie_path,
     )
 
+class LogoutRequest(BaseModel):
+    company: str | None = Field(default=None, max_length=255)
+
+
+class ActiveCompanyRequest(BaseModel):
+    company: str = Field(min_length=1, max_length=255)
+    previous_company: str | None = Field(default=None, max_length=255)
+
+
+@router.post(
+    "/active-company",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def record_active_company_switch(
+    payload: ActiveCompanyRequest,
+    current_user: UserContext = Depends(get_current_user),
+) -> None:
+    """Record an authorized active-company switch in the audit trail."""
+    target_company = payload.company.strip()
+    if not target_company:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Company name is required.",
+        )
+
+    allowed = tuple(current_user.allowed_companies or ())
+    has_wildcard = "*" in allowed
+    allowed_keys = {c.casefold() for c in allowed if c and c != "*"}
+    if not has_wildcard and target_company.casefold() not in allowed_keys:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not authorized to access this company.",
+        )
+
+    user = get_user_by_id(current_user.user_id)
+    org_id = (
+        current_user.organization_id
+        or get_user_organization_id(current_user.user_id)
+        or "default"
+    )
+    prev_company = (payload.previous_company or "").strip() or None
+
+    record_audit_event(
+        action="COMPANY_SWITCH",
+        result="SUCCESS",
+        user_id=current_user.user_id,
+        username=user.username if user else None,
+        organization_id=str(org_id),
+        company=target_company,
+        resource="/api/v1/auth/active-company",
+        details={
+            "company": target_company,
+            **({"previous_company": prev_company} if prev_company else {}),
+        },
+    )
+
+
 @router.post(
     "/logout",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -438,6 +497,7 @@ def refresh_access_token(
 def logout(
     request: Request,
     response: Response,
+    payload: LogoutRequest | None = Body(default=None),
 ) -> None:
     """
     Log out the current browser session.
@@ -455,6 +515,9 @@ def logout(
     audit_user_id = None
     audit_username = None
     audit_org = "default"
+    audit_company = None
+    requested_company = (payload.company or "").strip() if payload else ""
+
     if refresh_token:
         session = get_refresh_session(refresh_token)
         if session is not None:
@@ -463,6 +526,18 @@ def logout(
             if u is not None:
                 audit_username = u.username
                 audit_org = get_user_organization_id(u.user_id) or "default"
+                user_companies = get_user_companies(u.user_id)
+                has_wildcard = "*" in user_companies
+                allowed_keys = {c.casefold() for c in user_companies if c and c != "*"}
+                if requested_company and (
+                    has_wildcard or requested_company.casefold() in allowed_keys
+                ):
+                    audit_company = requested_company
+                else:
+                    audit_company = next(
+                        (c for c in user_companies if c and c != "*"),
+                        None,
+                    )
         revoke_refresh_session(
             refresh_token
         )
@@ -473,6 +548,7 @@ def logout(
         user_id=audit_user_id,
         username=audit_username,
         organization_id=audit_org,
+        company=audit_company,
         resource="/api/v1/auth/logout",
     )
 
