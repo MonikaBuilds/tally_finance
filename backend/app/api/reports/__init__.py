@@ -9,6 +9,7 @@ Reports API package modularized into domain routers:
 from fastapi import APIRouter, Depends
 
 from app.security.permissions import require_permission
+from app.security.export_guard import export_guard
 
 # Re-export all common helpers, constants, and column definitions
 from app.api.reports.common import (
@@ -84,11 +85,19 @@ from app.api.reports.inventory import router as inventory_router
 # Unified reports router for main application inclusion
 # Every report also needs the matching permission category, not only
 # access to the company (RBAC was previously enforced only in the chatbot).
+# The export guard is listed LAST so a user lacking the category (e.g. an
+# inventory-only user on a financial report) is refused with the category
+# message first; only users who pass the category check reach the export
+# permission / daily-limit gate.
 _financial = [
     Depends(require_permission("financial")),
     Depends(require_permission("sensitive_data")),
+    Depends(export_guard),
 ]
-_inventory = [Depends(require_permission("inventory"))]
+_inventory = [
+    Depends(require_permission("inventory")),
+    Depends(export_guard),
+]
 
 router = APIRouter()
 router.include_router(financial_router, dependencies=_financial)

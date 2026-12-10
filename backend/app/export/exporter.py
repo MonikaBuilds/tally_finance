@@ -688,6 +688,7 @@ def _make_canvas_class(company: str, title: str, period: str | None, unicode_ok:
         def _decorate(self, total):
             width, height = self._pagesize
             margin = 12 * mm
+
             self.saveState()
             self.setFillColor(colors.HexColor("#" + NAVY))
             self.rect(0, height - 5 * mm, width, 5 * mm, stroke=0, fill=1)

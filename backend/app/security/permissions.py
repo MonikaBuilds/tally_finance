@@ -837,6 +837,7 @@ DEFAULT_PERMISSIONS: tuple[tuple[str, str, str, str, str], ...] = (
     ("banking", "Banking", "Banking", "Bank and Cash", "Access Bank & Cash Balances, Cash Flow, and Bank/Cash Transactions in AI Assistant. Requires Sensitive Data Access for standard users."),
     ("tax", "Tax / TDS", "Taxation", "TDS and GST", "Access GST Summary, Input/Output GST, Tax Liability, and TDS reports in AI Assistant. Requires Sensitive Data Access for standard users."),
     ("sensitive_data", "Sensitive Data Access", "Chatbot", "Confidential Data", "Confidential AI Assistant clearance for standard users. Required together with Financial, Banking, or Tax/TDS to ask about Profit & Loss, Revenue, Expenses, Balance Sheet, Trial Balance, Bank/Cash, and GST/TDS."),
+    ("export", "Export", "Reports", "Download Reports", "Download reports and chat results as PDF or Excel. Off by default: every download is logged and limited per day. Ask an administrator to enable exports for your account."),
 )
 
 DEFAULT_TOOL_PERMISSIONS: dict[str, str] = {

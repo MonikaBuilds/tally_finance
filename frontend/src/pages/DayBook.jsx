@@ -1,12 +1,25 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { AlertCircle, Inbox } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Inbox, MessageSquare } from 'lucide-react'
 import { useFetch } from '../hooks/useFetch'
 import PageHeader from '../components/layout/PageHeader'
 import Loader from '../components/common/Loader'
 import ErrorMessage from '../components/common/ErrorMessage'
 import Card from '../components/common/Card'
 import ExportButtons from '../components/common/ExportButtons'
+import DayBookReviewDrawer from '../components/daybook/DayBookReviewDrawer'
+import SavedFiltersMenu from '../components/daybook/SavedFiltersMenu'
+import { getSelectedCompany } from '../api/client'
+import {
+  addDayBookComment,
+  deleteDayBookComment,
+  deleteSavedFilter,
+  fetchDayBookNotes,
+  fetchSavedFilters,
+  saveDayBookFilter,
+  saveDayBookReview,
+  voucherKey,
+} from './daybook/dayBookNotes'
 import { formatDate } from '../utils/format'
 import { buildQuery } from './trialBalance/tbRouting'
 import { useCompanyFinancialYear } from './trialBalance/useCompanyFinancialYear'
@@ -85,6 +98,7 @@ function DetailLines({ row }) {
             ? line.inward === false ? line.quantity : ''
             : formatAmount(line.credit)}
         </td>
+        <td />
       </tr>
     )
   })
@@ -150,6 +164,22 @@ function DayBook() {
   // The company's own financial year, from Tally.
   const financialYear = useCompanyFinancialYear()
 
+  // The company the notes/filters belong to (same source the API client
+  // attaches to every report request).
+  const companyName = getSelectedCompany()
+
+  // ---- Review notes (TFI-only: Reviewed tick + comment thread) ----
+  const [notes, setNotes] = useState({ reviews: {}, comments: {} })
+  const [notesError, setNotesError] = useState(null)
+  const [activeRow, setActiveRow] = useState(null)
+  const [savingReview, setSavingReview] = useState(false)
+  const [savingComment, setSavingComment] = useState(false)
+
+  // ---- Saved filters ----
+  const [savedFilters, setSavedFilters] = useState([])
+  const [savedFiltersError, setSavedFiltersError] = useState(null)
+  const [savingFilter, setSavingFilter] = useState(false)
+
   // Dates typed into the fields but not applied yet.
   const [draft, setDraft] = useState({ from: null, to: null })
   const [dateError, setDateError] = useState(null)
@@ -189,6 +219,222 @@ function DayBook() {
     const timer = window.setTimeout(() => updateParams({ search: searchText.trim() }), 350)
     return () => window.clearTimeout(timer)
   }, [searchText, urlSearch, updateParams])
+
+  // Load the review ticks / comments for the shown period. Keyed on the
+  // company and the period actually shown (the opening day when the URL
+  // has no dates yet), so switching day or company reloads the notes.
+  useEffect(() => {
+    if (!companyName || !shownFrom) return undefined
+
+    const controller = new AbortController()
+
+    fetchDayBookNotes({
+      companyName,
+      fromDate: shownFrom,
+      toDate: shownTo,
+      signal: controller.signal,
+    })
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setNotes(data)
+          setNotesError(null)
+        }
+      })
+      .catch((err) => {
+        if (err?.name !== 'AbortError' && !controller.signal.aborted) {
+          setNotesError(err.message)
+        }
+      })
+
+    return () => controller.abort()
+  }, [companyName, shownFrom, shownTo])
+
+  // Load the caller's saved filters for this company once.
+  useEffect(() => {
+    if (!companyName) return undefined
+
+    const controller = new AbortController()
+
+    fetchSavedFilters({ companyName, signal: controller.signal })
+      .then((filters) => {
+        if (!controller.signal.aborted) {
+          setSavedFilters(filters)
+          setSavedFiltersError(null)
+        }
+      })
+      .catch((err) => {
+        if (err?.name !== 'AbortError' && !controller.signal.aborted) {
+          setSavedFiltersError(err.message)
+        }
+      })
+
+    return () => controller.abort()
+  }, [companyName])
+
+  // Apply a review tick or comment result to the in-memory notes so the
+  // row updates without another round trip.
+  function mergeReview(targetRow, review) {
+    const key = voucherKey(targetRow)
+
+    setNotes((previous) => {
+      const reviews = { ...previous.reviews }
+
+      if (!review || review.status === 'open') {
+        delete reviews[key]
+      } else {
+        reviews[key] = review
+      }
+
+      return { ...previous, reviews }
+    })
+  }
+
+  async function handleToggleReview(status) {
+    if (!activeRow || !companyName) return
+
+    setSavingReview(true)
+    setNotesError(null)
+
+    try {
+      const result = await saveDayBookReview({
+        companyName,
+        row: activeRow,
+        status,
+      })
+      mergeReview(activeRow, result?.review)
+    } catch (err) {
+      setNotesError(err.message)
+    } finally {
+      setSavingReview(false)
+    }
+  }
+
+  async function handleAddComment(text) {
+    if (!activeRow || !companyName) return false
+
+    setSavingComment(true)
+    setNotesError(null)
+
+    try {
+      const result = await addDayBookComment({
+        companyName,
+        row: activeRow,
+        comment: text,
+      })
+
+      const saved = result?.comment
+
+      if (saved) {
+        const key = voucherKey(activeRow)
+        setNotes((previous) => ({
+          ...previous,
+          comments: {
+            ...previous.comments,
+            [key]: [...(previous.comments[key] || []), { ...saved, can_delete: true }],
+          },
+        }))
+      }
+
+      return true
+    } catch (err) {
+      setNotesError(err.message)
+      return false
+    } finally {
+      setSavingComment(false)
+    }
+  }
+
+  async function handleDeleteComment(commentId) {
+    if (!activeRow) return
+
+    setSavingComment(true)
+    setNotesError(null)
+
+    try {
+      await deleteDayBookComment(commentId)
+
+      const key = voucherKey(activeRow)
+      setNotes((previous) => ({
+        ...previous,
+        comments: {
+          ...previous.comments,
+          [key]: (previous.comments[key] || []).filter(
+            (item) => item.comment_id !== commentId
+          ),
+        },
+      }))
+    } catch (err) {
+      setNotesError(err.message)
+    } finally {
+      setSavingComment(false)
+    }
+  }
+
+  async function handleSaveFilter(name) {
+    if (!companyName) return false
+
+    setSavingFilter(true)
+    setSavedFiltersError(null)
+
+    try {
+      const params = {
+        from_date: urlFrom,
+        to_date: urlTo,
+        voucher_type: voucherType,
+        view,
+        basis,
+        search: urlSearch,
+        detailed: detailed ? '1' : '',
+      }
+
+      const result = await saveDayBookFilter({ name, companyName, params })
+
+      if (result?.filter) {
+        setSavedFilters((previous) => [result.filter, ...previous])
+      }
+
+      return true
+    } catch (err) {
+      setSavedFiltersError(err.message)
+      return false
+    } finally {
+      setSavingFilter(false)
+    }
+  }
+
+  async function handleDeleteFilter(filterId) {
+    setSavingFilter(true)
+    setSavedFiltersError(null)
+
+    try {
+      await deleteSavedFilter(filterId)
+      setSavedFilters((previous) =>
+        previous.filter((filter) => filter.filter_id !== filterId)
+      )
+    } catch (err) {
+      setSavedFiltersError(err.message)
+    } finally {
+      setSavingFilter(false)
+    }
+  }
+
+  // Apply a saved filter by rewriting the URL parameters - the URL stays
+  // the single source of truth for the whole page.
+  function handleApplyFilter(params) {
+    setDateError(null)
+    setDraft({ from: null, to: null })
+    setSearchText(params.search || '')
+
+    updateParams({
+      from_date: params.from_date || '',
+      to_date: params.to_date || '',
+      voucher_type: params.voucher_type || '',
+      view: params.view && params.view !== 'regular' ? params.view : '',
+      basis: params.basis && params.basis !== 'all' ? params.basis : '',
+      search: params.search || '',
+      detailed: params.detailed === '1' || params.detailed === true,
+    })
+  }
 
   function showPeriod(from, to) {
     setDateError(null)
@@ -278,6 +524,16 @@ function DayBook() {
               Whole financial year
             </button>
           )}
+
+          <SavedFiltersMenu
+            savedFilters={savedFilters}
+            canSave={Boolean(companyName) && Boolean(urlFrom || voucherType || urlSearch || detailed || view !== 'regular' || basis !== 'all')}
+            saving={savingFilter}
+            error={savedFiltersError}
+            onApply={handleApplyFilter}
+            onSave={handleSaveFilter}
+            onDelete={handleDeleteFilter}
+          />
         </div>
       </form>
 
@@ -425,12 +681,20 @@ function DayBook() {
                     Credit Amount
                     <span className="daybook-qty">Outwards Qty</span>
                   </th>
+                  <th className="daybook-review-col" title="Review and comments">
+                    Review
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((row, index) => {
                   const target = voucherPath(row)
                   const open = target ? () => navigate(target) : undefined
+
+                  const key = voucherKey(row)
+                  const review = notes.reviews[key]
+                  const isReviewed = review?.status === 'reviewed'
+                  const commentCount = (notes.comments[key] || []).length
 
                   return (
                     <Fragment key={`${row.guid}-${index}`}>
@@ -470,6 +734,43 @@ function DayBook() {
                           {formatAmount(row.credit)}
                           {row.outwards_qty && <em className="daybook-qty">{row.outwards_qty}</em>}
                         </td>
+                        <td className="daybook-review-col">
+                          <button
+                            type="button"
+                            className={
+                              isReviewed
+                                ? 'daybook-review-btn daybook-review-btn--done'
+                                : 'daybook-review-btn'
+                            }
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              setActiveRow(row)
+                            }}
+                            onKeyDown={(event) => event.stopPropagation()}
+                            disabled={!companyName}
+                            title={
+                              !companyName
+                                ? 'Select a company to add notes'
+                                : isReviewed
+                                  ? 'Reviewed — open notes'
+                                  : 'Add a comment or mark reviewed'
+                            }
+                            aria-label={
+                              isReviewed
+                                ? `Reviewed${commentCount ? `, ${commentCount} comment${commentCount === 1 ? '' : 's'}` : ''} — open notes`
+                                : 'Add a comment or mark reviewed'
+                            }
+                          >
+                            {isReviewed ? (
+                              <CheckCircle2 size={17} />
+                            ) : (
+                              <MessageSquare size={16} />
+                            )}
+                            {commentCount > 0 && (
+                              <span className="daybook-review-count">{commentCount}</span>
+                            )}
+                          </button>
+                        </td>
                       </tr>
                       {detailed && <DetailLines row={row} />}
                     </Fragment>
@@ -489,6 +790,30 @@ function DayBook() {
           <span>Credit: {amountFormat.format(Number(response.total_credit) || 0)}</span>
         </div>
       </Card>
+
+      {notesError && !activeRow && (
+        <p className="selection-error">
+          <AlertCircle size={16} />
+          {notesError}
+        </p>
+      )}
+
+      <DayBookReviewDrawer
+        key={activeRow ? voucherKey(activeRow) : 'none'}
+        row={activeRow}
+        review={activeRow ? notes.reviews[voucherKey(activeRow)] : null}
+        comments={activeRow ? notes.comments[voucherKey(activeRow)] || [] : []}
+        savingReview={savingReview}
+        savingComment={savingComment}
+        error={activeRow ? notesError : null}
+        onClose={() => {
+          setActiveRow(null)
+          setNotesError(null)
+        }}
+        onToggleReview={handleToggleReview}
+        onAddComment={handleAddComment}
+        onDeleteComment={handleDeleteComment}
+      />
     </>
   )
 }

@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { Check, Copy, Database, FileSpreadsheet, Loader2, WifiOff } from 'lucide-react'
 import { parseChatAnswer } from '../../utils/chatAnswerParser'
+import { hasPermission, readCurrentUser } from '../../utils/permissions'
 import AnswerContent from './AnswerContent'
 import useCopy from './useCopy'
 
@@ -8,8 +9,10 @@ function AssistantMessage({ message, pendingDownload, downloadErrors, onDownload
   const parsed = useMemo(() => parseChatAnswer(message.content), [message.content])
   const [copied, copy] = useCopy()
 
+  // S8: Excel downloads need the separate 'export' permission.
+  const canExport = hasPermission(readCurrentUser(), 'export')
+  const downloads = canExport ? message.downloads || [] : []
   const hasTable = parsed.blocks.some((block) => block.type === 'table')
-  const downloads = message.downloads || []
   const showFooter =
     !message.blocked &&
     (parsed.fromTally || message.isStale || downloads.length > 0 || parsed.blocks.length > 1)

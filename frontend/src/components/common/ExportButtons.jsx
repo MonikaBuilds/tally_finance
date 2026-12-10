@@ -1,10 +1,22 @@
 import { useState } from 'react'
-import { FileDown, FileSpreadsheet, Loader2 } from 'lucide-react'
+import { FileDown, FileSpreadsheet, Loader2, ShieldAlert } from 'lucide-react'
 import { downloadFile } from '../../api/client'
+import { hasPermission, readCurrentUser } from '../../utils/permissions'
 
-function ExportButtons({ basePath, params = {}, filenameBase = 'report', disabled = false, confirmMessage }) {
+function ExportButtons({
+  basePath,
+  params = {},
+  filenameBase = 'report',
+  disabled = false,
+  confirmMessage,
+  showLoggedNotice = true,
+}) {
   const [pending, setPending] = useState(null) // 'pdf' | 'xlsx' | null
   const [error, setError] = useState(null)
+
+  // S8: downloads need the separate 'export' permission. When it is not
+  // assigned the buttons are hidden entirely, so a user cannot even try.
+  const canExport = hasPermission(readCurrentUser(), 'export')
 
   async function handleDownload(format) {
     // An export always contains the real figures, masked on screen or not,
@@ -26,6 +38,10 @@ function ExportButtons({ basePath, params = {}, filenameBase = 'report', disable
     } finally {
       setPending(null)
     }
+  }
+
+  if (!canExport) {
+    return null
   }
 
   const isDisabled = disabled || pending !== null
@@ -50,6 +66,12 @@ function ExportButtons({ basePath, params = {}, filenameBase = 'report', disable
         {pending === 'xlsx' ? <Loader2 size={16} className="spin" /> : <FileSpreadsheet size={16} />}
         {pending === 'xlsx' ? 'Preparing…' : 'Excel'}
       </button>
+      {showLoggedNotice && (
+        <span className="export-logged-notice" title="Every download is recorded in the audit log">
+          <ShieldAlert size={13} />
+          Exports are logged
+        </span>
+      )}
       {error && <span className="export-error">{error}</span>}
     </div>
   )
