@@ -30,6 +30,7 @@ function DashboardToolbar({
   fetchedAt,
   hideDetails,
   onHideDetailsChange,
+  actions,
 }) {
   const [draft, setDraft] = useState({ from: filter.fromDate, to: filter.toDate })
   const [error, setError] = useState(null)
@@ -58,10 +59,6 @@ function DashboardToolbar({
 
   return (
     <header className="db-toolbar">
-      <div className="db-toolbar-top">
-        <HideDetailsSwitch hidden={hideDetails} onChange={onHideDetailsChange} />
-      </div>
-
       <div className="db-toolbar-heading">
         <div className="db-title-row">
           <h1>Dashboard</h1>
@@ -130,6 +127,10 @@ function DashboardToolbar({
           <RefreshCw size={14} className={loading ? 'db-spin' : undefined} aria-hidden="true" />
           Refresh
         </button>
+
+        <HideDetailsSwitch hidden={hideDetails} onChange={onHideDetailsChange} />
+
+        {actions && <div className="db-toolbar-actions">{actions}</div>}
       </div>
 
       {error && (

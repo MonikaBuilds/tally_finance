@@ -9,6 +9,7 @@ import {
   Landmark,
   Percent,
   RefreshCw,
+  Scale,
   ShoppingCart,
   TrendingDown,
   TrendingUp,
@@ -29,6 +30,7 @@ import Panel from '../components/dashboard/Panel'
 import IncomeExpenseChart from '../components/dashboard/IncomeExpenseChart'
 import BreakdownList from '../components/dashboard/BreakdownList'
 import OutstandingTable from '../components/dashboard/OutstandingTable'
+import ReceivablePayableDonut from '../components/dashboard/ReceivablePayableDonut'
 import CashBankList from '../components/dashboard/CashBankList'
 import AgeingBar from '../components/dashboard/AgeingBar'
 import PeriodNotice from '../components/dashboard/PeriodNotice'
@@ -36,6 +38,7 @@ import useAutoHide from '../hooks/useAutoHide'
 import ExportButtons from '../components/common/ExportButtons'
 import { formatAmount, formatBalance, formatDay, describeUnverifiedMonths, isNumber } from '../components/dashboard/format'
 import '../components/dashboard/dashboard.css'
+import '../components/dashboard/dashboard-theme.css'
 
 // A full financial year means one Tally P&L request per month, and
 // Tally answers one request at a time.
@@ -159,8 +162,10 @@ function Dashboard() {
   // answers from the last minute.
   const [refreshedAt, setRefreshedAt] = useState(0)
 
+  // A new timestamp on every click makes the URL unique for the browser
+  // cache, while refresh=1 is the flag the backend understands.
   const period = `from_date=${filter.fromDate}&to_date=${filter.toDate}` +
-    (refreshedAt ? `&refresh=${refreshedAt}` : '')
+    (refreshedAt ? `&refresh=1&_=${refreshedAt}` : '')
 
   // Headline figures come back in a few round trips; the monthly chart
   // needs one Tally request per month, so it loads on its own.
@@ -276,6 +281,31 @@ function Dashboard() {
 
   const accounts = data.cash_bank_accounts
   const series = monthly?.data?.income_vs_expense || []
+
+  // Decorative trend input for the KPI cards. Every sparkline is optional:
+  // Sparkline renders nothing unless it receives at least two numbers.
+  const seriesSpark = (key) => (
+    series.length ? series.map((point) => point[key]) : undefined
+  )
+  const netSpark = series.length
+    ? series.map((point) => (
+      (isNumber(point.income) ? Number(point.income) : 0)
+      - (isNumber(point.expense) ? Number(point.expense) : 0)
+    ))
+    : undefined
+  const ageingSpark = (key) => (
+    Array.isArray(data[key]) ? data[key].map((bucket) => Number(bucket.amount)) : undefined
+  )
+  const accountSpark = (pattern) => (
+    Array.isArray(accounts)
+      ? accounts
+        .filter((account) => pattern.test(account.category || ''))
+        .map((account) => Number(account.balance))
+      : undefined
+  )
+  const cashSpark = accountSpark(/cash/i)
+  const bankSpark = accountSpark(/bank/i)
+
   const monthlyRestricted = monthly?.data?.restricted || {}
   const hasSeries = series.some((point) => isNumber(point.income) || isNumber(point.expense))
   const unverifiedMonths = series.filter((point) => point.status === 'unverified').length
@@ -311,21 +341,20 @@ function Dashboard() {
         fetchedAt={data.fetched_at}
         hideDetails={privacy.hidden}
         onHideDetailsChange={privacy.setHidden}
+        actions={(
+          <ExportButtons
+            basePath="/dashboard/export"
+            filenameBase="dashboard"
+            params={{ from_date: filter.fromDate, to_date: filter.toDate }}
+            disabled={loading}
+            confirmMessage={
+              privacy.hidden
+                ? 'This export contains all figures. Continue?'
+                : undefined
+            }
+          />
+        )}
       />
-
-      <div className="export-bar">
-        <ExportButtons
-          basePath="/dashboard/export"
-          filenameBase="dashboard"
-          params={{ from_date: filter.fromDate, to_date: filter.toDate }}
-          disabled={loading}
-          confirmMessage={
-            privacy.hidden
-              ? 'This export contains all figures. Continue?'
-              : undefined
-          }
-        />
-      </div>
 
       {hasRestricted && (
         <div className="db-restricted-note" role="status">
@@ -373,37 +402,32 @@ function Dashboard() {
       )}
 
       <div className={`db-content${stale ? ' is-stale' : ''}`} aria-busy={loading}>
-        <section aria-labelledby="db-pl-heading">
-          <h2 id="db-pl-heading" className="db-section-title">
-            Profit &amp; loss <span>{plPeriodHint}</span>
+        <section aria-labelledby="db-overview-heading">
+          <h2 id="db-overview-heading" className="db-section-title">
+            Overview <span>{plPeriodHint} · Position {asOnHint}</span>
           </h2>
-          <div className="db-kpi-grid">
+          <div className="db-kpi-grid db-kpi-grid--strip">
             {kpi({
               label: 'Sales & income', icon: IndianRupee, tone: 'sales', sourceKey: 'total_sales',
               value: data.total_sales, display: formatAmount(data.total_sales),
               hint: 'Sales Accounts', to: reportPath('/reports/profit-loss'),
               delta: delta('total_sales', true),
+              spark: seriesSpark('income'),
             })}
             {kpi({
               label: 'Purchases', icon: ShoppingCart, tone: 'purchases', sourceKey: 'total_purchases',
               value: data.total_purchases, display: formatAmount(data.total_purchases),
               hint: 'Purchase Accounts', to: reportPath('/reports/profit-loss'),
               delta: delta('total_purchases', null),
+              spark: seriesSpark('expense'),
             })}
             {kpi({
               label: net.label, icon: net.icon, tone: net.tone, sourceKey: net.key,
               value: net.value, display: formatAmount(net.value),
               hint: 'As computed by Tally', to: reportPath('/reports/profit-loss'),
               delta: previous && netChange(data, previous, previousLabel),
+              spark: netSpark,
             })}
-          </div>
-        </section>
-
-        <section aria-labelledby="db-position-heading">
-          <h2 id="db-position-heading" className="db-section-title">
-            Position <span>{asOnHint}</span>
-          </h2>
-          <div className="db-kpi-grid db-kpi-grid--position">
             {kpi({
               label: 'Receivables', icon: HandCoins, tone: 'receivables', sourceKey: 'receivables',
               value: data.receivables, display: formatAmount(data.receivables),
@@ -411,6 +435,7 @@ function Dashboard() {
                 ? `As on ${formatDay(data.report_contexts.receivables.to_date)}`
                 : 'Pending bills receivable',
               to: '/reports/receivables',
+              spark: ageingSpark('receivables_ageing'),
             })}
             {kpi({
               label: 'Payables', icon: ClipboardList, tone: 'payables', sourceKey: 'payables',
@@ -419,16 +444,19 @@ function Dashboard() {
                 ? `As on ${formatDay(data.report_contexts.payables.to_date)}`
                 : 'Pending bills payable',
               to: '/reports/payables',
+              spark: ageingSpark('payables_ageing'),
             })}
             {kpi({
               label: 'Cash in hand', icon: Wallet, tone: 'cash', sourceKey: 'cash_in_hand',
               value: data.cash_in_hand, display: formatBalance(data.cash_in_hand),
               hint: 'Cash-in-Hand group', to: reportPath('/reports/balance-sheet'),
+              spark: cashSpark,
             })}
             {kpi({
               label: 'Bank balance', icon: Landmark, tone: 'bank', sourceKey: 'bank_balance',
               value: data.bank_balance, display: formatBalance(data.bank_balance),
               hint: 'Bank Accounts group', to: reportPath('/reports/balance-sheet'),
+              spark: bankSpark,
             })}
             {kpi({
               label: 'GST payable', icon: Percent, tone: 'gst', sourceKey: 'gst_payable',
@@ -470,6 +498,28 @@ function Dashboard() {
               points={series}
               hidden={privacy.hidden}
               revealed={privacy.isRevealed('sales_chart')}
+            />
+          </Panel>
+
+          <Panel
+            title="Receivable vs payable"
+            icon={Scale}
+            restricted={Boolean(restricted.receivables || restricted.payables)}
+            subtitle={asOnHint}
+            loading={loading}
+            empty={
+              isNumber(data.receivables) || isNumber(data.payables)
+                ? null
+                : loading ? 'loading'
+                  : offline ? 'Tally could not be reached.'
+                    : 'No receivables or payables in Tally.'
+            }
+          >
+            <ReceivablePayableDonut
+              receivables={data.receivables}
+              payables={data.payables}
+              hidden={privacy.hidden}
+              revealed={privacy.isRevealed('receivables') || privacy.isRevealed('payables')}
             />
           </Panel>
 

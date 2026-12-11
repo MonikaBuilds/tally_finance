@@ -111,10 +111,20 @@ def parse_refresh_flag(value: object) -> bool:
         return False
     if isinstance(value, bool):
         return value
-    if isinstance(value, int):
+    if isinstance(value, (int, float)):
         return value != 0
     if isinstance(value, str):
-        return value.strip().lower() in {"1", "true", "yes", "on"}
+        text = value.strip().lower()
+        if text in {"1", "true", "yes", "on"}:
+            return True
+        if text in {"", "0", "false", "no", "off"}:
+            return False
+        # The dashboard UI sends Date.now() as the refresh token to make
+        # each click a new URL. Treat any non-zero numeric token as true.
+        try:
+            return float(text) != 0
+        except ValueError:
+            return False
     return False
 
 

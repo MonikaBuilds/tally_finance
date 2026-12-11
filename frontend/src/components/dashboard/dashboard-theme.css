@@ -1,0 +1,822 @@
+/* ==========================================================
+   Dashboard polish - cyan/blue, light + dark
+   ----------------------------------------------------------
+   Imported after dashboard.css. Token-driven so the redesign
+   shows in both themes. No behaviour or data changes.
+   ========================================================== */
+
+.db {
+  --series-sales: #075985;
+  --series-purchases: #2563eb;
+}
+
+.db-content { gap: 16px; }
+
+/* Soft colour wash behind the dashboard. */
+.db::before {
+  content: '';
+  position: absolute;
+  top: -20px;
+  left: 0;
+  right: 0;
+  height: 240px;
+  background:
+    radial-gradient(420px 200px at 12% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
+    radial-gradient(360px 180px at 88% 0%, color-mix(in srgb, #2563eb 12%, transparent), transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.db > * { position: relative; z-index: 1; }
+
+/* ---------- Toolbar / hero (compact single band) ---------- */
+.db-toolbar {
+  padding: 12px 16px;
+  gap: 10px 16px;
+  border-radius: 16px;
+  border-color: var(--border);
+  background: linear-gradient(
+    135deg,
+    var(--surface) 0%,
+    color-mix(in srgb, var(--accent) 7%, var(--surface)) 55%,
+    color-mix(in srgb, #2563eb 7%, var(--surface)) 100%
+  );
+  box-shadow: var(--shadow-md);
+}
+
+.db-toolbar-heading { flex: 1 1 auto; min-width: 0; }
+
+.db-title-row h1 {
+  font-size: 21px;
+  background: linear-gradient(120deg, var(--text-h) 0%, var(--accent-text) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+.db-subtitle {
+  margin-top: 1px;
+  font-size: 12px;
+}
+
+.db-toolbar-controls { gap: 6px; }
+
+.db-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.db-toolbar-actions .export-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.db-toolbar-actions .btn {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  gap: 5px;
+}
+
+.db-toolbar-actions .btn svg { width: 14px; height: 14px; }
+
+.db-presets {
+  padding: 2px;
+  border-radius: 9px;
+}
+
+.db-preset {
+  padding: 4px 9px;
+  font-size: 12.5px;
+  border-radius: 7px;
+}
+
+.db-range {
+  height: 32px;
+  border-radius: 9px;
+  gap: 5px;
+  padding: 0 3px 0 8px;
+}
+
+.db-range input { font-size: 12.5px; }
+
+.db-refresh,
+.db-range-apply {
+  height: 32px;
+  border-radius: 9px;
+  padding: 0 11px;
+  font-size: 12.5px;
+}
+
+.db-refresh {
+  background: var(--accent-gradient);
+  border-color: transparent;
+  color: var(--on-accent);
+}
+
+/* Base dashboard.css turns the button light on hover while our text is
+   white, so re-apply the gradient at the same specificity. */
+.db-refresh:hover:not(:disabled) {
+  background: var(--accent-gradient);
+  border-color: transparent;
+  color: var(--on-accent);
+  filter: brightness(1.06);
+}
+
+.db-refresh:disabled {
+  opacity: 1;
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--text-subtle);
+}
+
+.db-hide-switch {
+  padding: 5px 10px 5px 7px;
+  font-size: 12px;
+  border-radius: 999px;
+}
+
+.db-hide-switch-track { width: 26px; height: 16px; }
+.db-hide-switch-thumb { width: 12px; height: 12px; }
+
+.db-hide-switch.is-on .db-hide-switch-thumb { transform: translateX(10px); }
+
+.db-status {
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #ffffff 35%, transparent);
+}
+
+.db-preset[aria-pressed='true'] {
+  background: var(--accent-gradient);
+  border-color: transparent;
+  color: var(--on-accent);
+  box-shadow: 0 8px 16px -10px rgba(14, 165, 233, 0.9);
+}
+
+/* ---------- Section headings ---------- */
+.db-section-title {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 0 0 8px;
+}
+
+.db-section-title span { font-size: 12px; }
+
+/* ==========================================================
+   KPI strip - all cards on one line
+   ========================================================== */
+.db-kpi-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.db-kpi-grid.db-kpi-grid--strip {
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 10px;
+  justify-content: stretch;
+}
+
+/* Beat the legacy per-grid sizing rules in dashboard.css. */
+.db-kpi-grid.db-kpi-grid--strip .db-kpi {
+  min-height: 0;
+  padding: 12px 13px 11px;
+  gap: 4px;
+  border-radius: 15px;
+}
+
+.db-kpi-grid.db-kpi-grid--strip .db-kpi-head { gap: 6px; }
+
+.db-kpi-grid.db-kpi-grid--strip .db-kpi-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+}
+
+.db-kpi-grid.db-kpi-grid--strip .db-kpi-icon svg { width: 15px; height: 15px; }
+
+.db-kpi-grid.db-kpi-grid--strip .db-kpi-value {
+  margin-top: 1px;
+  font-size: clamp(14px, 1.15vw, 18px);
+}
+
+.db-kpi-grid.db-kpi-grid--strip .db-kpi-label { font-size: 11px; }
+.db-kpi-grid.db-kpi-grid--strip .db-kpi-foot { min-height: 22px; margin-top: 1px; }
+.db-kpi-grid.db-kpi-grid--strip .db-spark { width: 56px; height: 22px; }
+
+/* ---------- KPI card (compact strip) ---------- */
+.db-kpi {
+  --k-badge: #64748b;
+  --k-value: var(--text-h);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 13px 11px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--k-badge) 22%, var(--border));
+  border-radius: 15px;
+  background:
+    radial-gradient(130% 120% at 100% 0%, color-mix(in srgb, var(--k-badge) 15%, transparent) 0%, transparent 58%),
+    linear-gradient(160deg, var(--surface) 0%, color-mix(in srgb, var(--k-badge) 8%, var(--surface)) 100%);
+  box-shadow: 0 8px 20px -18px color-mix(in srgb, var(--k-badge) 60%, transparent), var(--shadow-sm);
+  color: inherit;
+  text-decoration: none;
+  transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease), border-color 0.18s var(--ease);
+  animation: tf-rise 0.38s var(--ease) backwards;
+}
+
+.db-kpi::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--k-badge), color-mix(in srgb, var(--k-badge) 25%, transparent));
+}
+
+.db-kpi--sales { --k-badge: #075985; --k-value: #075985; }
+.db-kpi--purchases { --k-badge: #16a34a; --k-value: #15803d; }
+.db-kpi--positive { --k-badge: #12b76a; --k-value: #0e9f6e; }
+.db-kpi--negative { --k-badge: #f04438; --k-value: #e5484d; }
+.db-kpi--receivables { --k-badge: #12b76a; --k-value: #0e9f6e; }
+.db-kpi--payables { --k-badge: #6366f1; --k-value: #4f46e5; }
+.db-kpi--cash { --k-badge: #0ea5b7; --k-value: #0e7490; }
+.db-kpi--bank { --k-badge: #2563eb; --k-value: #1d4ed8; }
+.db-kpi--gst { --k-badge: #f59e0b; --k-value: #b45309; }
+.db-kpi--tds { --k-badge: #64748b; --k-value: #475569; }
+
+.db-kpi--link:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--k-badge) 45%, var(--border));
+  box-shadow: 0 18px 32px -20px color-mix(in srgb, var(--k-badge) 62%, transparent), var(--shadow-md);
+}
+
+.db-kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.db-kpi-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  flex-shrink: 0;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--k-badge) 72%, #ffffff), var(--k-badge));
+  color: #ffffff;
+  box-shadow: 0 6px 14px -8px color-mix(in srgb, var(--k-badge) 75%, transparent);
+}
+
+.db-kpi-icon svg { width: 15px; height: 15px; }
+
+.db-kpi-chevron {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--k-badge) 12%, transparent);
+  color: var(--k-badge);
+  transition: transform 0.18s var(--ease), background 0.18s var(--ease);
+}
+
+.db-kpi--link:hover .db-kpi-chevron {
+  transform: translateX(2px);
+  background: color-mix(in srgb, var(--k-badge) 24%, transparent);
+}
+
+.db-kpi-value {
+  margin-top: 1px;
+  font-size: clamp(14px, 1.15vw, 18px);
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--k-value);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.db-kpi-value--missing { font-size: 12px; }
+
+.db-kpi-label {
+  flex: 0 0 auto;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.db-kpi-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 1px;
+  min-height: 22px;
+}
+
+.db-kpi-trend {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.db-delta {
+  align-self: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-muted) 12%, transparent);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.db-delta--up {
+  background: color-mix(in srgb, var(--amount-positive) 14%, transparent);
+  color: var(--amount-positive);
+}
+
+.db-delta--down {
+  background: color-mix(in srgb, var(--amount-negative) 14%, transparent);
+  color: var(--amount-negative);
+}
+
+.db-kpi-compare { display: none; }
+
+.db-kpi-spark {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: flex-end;
+  color: var(--k-badge);
+  opacity: 0.85;
+  transition: opacity 0.18s var(--ease);
+}
+
+.db-kpi--link:hover .db-kpi-spark { opacity: 1; }
+
+.db-spark { display: block; width: 56px; height: 22px; }
+
+.db-kpi-hint {
+  font-size: 10px;
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Only warnings/explanations show in the strip; routine hints stay hidden. */
+.db-kpi-grid--strip .db-kpi-hint { display: none; }
+.db-kpi-grid--strip .db-kpi-hint--alert {
+  display: -webkit-box;
+  color: var(--warning);
+}
+
+/* ---------- Panels ---------- */
+.db-grid { gap: 14px; }
+.db-grid--wide { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 1fr); }
+
+.db-panel {
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border-color: var(--border);
+  background: linear-gradient(180deg, var(--surface) 0%, color-mix(in srgb, var(--accent) 3%, var(--surface)) 100%);
+  box-shadow: var(--shadow-md);
+  animation: tf-rise 0.42s var(--ease) backwards;
+  transition: box-shadow 0.2s var(--ease), border-color 0.2s var(--ease), transform 0.2s var(--ease);
+}
+
+.db-panel:hover {
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--border));
+  box-shadow: var(--shadow-lg);
+  transform: translateY(-2px);
+}
+
+.db-panel-head { padding-bottom: 9px; align-items: center; }
+
+.db-panel-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--accent-gradient);
+  color: var(--on-accent);
+  box-shadow: 0 6px 14px -8px rgba(14, 165, 233, 0.8);
+}
+
+.db-panel-head h2 { font-size: 14.5px; letter-spacing: -0.01em; }
+
+.db-panel-link {
+  border-radius: 999px;
+  color: var(--accent-text);
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--border));
+  background: var(--accent-soft);
+  transition: background 0.16s var(--ease), color 0.16s var(--ease);
+}
+
+.db-panel-link:hover {
+  background: var(--accent-gradient);
+  border-color: transparent;
+  color: var(--on-accent);
+}
+
+/* ---------- Chart ---------- */
+.db-chart { gap: 10px; }
+
+/* Legend under the plot, like the reference chart. */
+.db-chart .db-chart-body { order: 1; }
+.db-chart .db-legend {
+  order: 2;
+  justify-content: center;
+  padding-top: 2px;
+}
+
+.db-chart-axis,
+.db-chart-plot { height: 190px; }
+
+.db-chart-plot { margin-bottom: 26px; }
+
+/* Faint column track behind each month, revealed on hover. */
+.db-chart-group::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: min(52px, 64%);
+  transform: translateX(-50%);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  opacity: 0;
+  transition: opacity 0.15s var(--ease);
+  pointer-events: none;
+}
+
+.db-chart-group:hover::before,
+.db-chart-group.is-active::before { opacity: 1; }
+
+.db-chart-bars .db-bar {
+  width: min(36px, 48%);
+  border-radius: 5px 5px 0 0;
+  box-shadow: 0 8px 16px -8px color-mix(in srgb, var(--series-sales) 55%, transparent);
+  transform-origin: bottom;
+  animation: db-bar-grow 0.5s var(--ease) backwards;
+}
+
+.db-chart-bars .db-bar--purchases {
+  box-shadow: 0 8px 16px -8px color-mix(in srgb, var(--series-purchases) 55%, transparent);
+}
+
+.db-chart-bars .db-bar--negative {
+  border-radius: 0 0 5px 5px;
+  transform-origin: top;
+}
+
+@keyframes db-bar-grow {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
+.db-chart-group.is-active .db-bar { filter: brightness(1.08) saturate(1.08); }
+
+.db-bar--sales,
+.db-legend-swatch.db-bar--sales {
+  background: linear-gradient(180deg, #0ea5e9 0%, #075985 100%);
+}
+
+.db-bar--purchases,
+.db-legend-swatch.db-bar--purchases {
+  background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+}
+
+.db-legend-item {
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  transition: border-color 0.15s var(--ease), background 0.15s var(--ease);
+}
+
+.db-legend-item:hover {
+  border-color: color-mix(in srgb, var(--accent) 25%, var(--border));
+  background: var(--accent-soft);
+}
+
+.db-tooltip { border-radius: 12px; }
+
+/* ---------- Ageing donut ---------- */
+.db-ageing {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.db-ageing-layout {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+}
+
+.db-donut-figure {
+  position: relative;
+  width: 140px;
+  height: 140px;
+  justify-self: center;
+}
+
+.db-donut {
+  display: block;
+  width: 140px;
+  height: 140px;
+  overflow: visible;
+}
+
+.db-donut-track { stroke: var(--surface-2); }
+
+.db-donut-seg {
+  transition: stroke-width 0.15s var(--ease), opacity 0.15s var(--ease), filter 0.15s var(--ease);
+  cursor: pointer;
+}
+
+.db-donut-seg.db-age--not_due { stroke: var(--age-1); }
+.db-donut-seg.db-age--1_30 { stroke: var(--age-2); }
+.db-donut-seg.db-age--31_60 { stroke: var(--age-3); }
+.db-donut-seg.db-age--61_90 { stroke: var(--age-4); }
+.db-donut-seg.db-age--over_90 { stroke: var(--age-5); }
+
+.db-donut-seg.is-active {
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 35%, transparent));
+}
+
+.db-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  text-align: center;
+  pointer-events: none;
+  padding: 0 18px;
+}
+
+.db-donut-center strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-h);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.db-donut-center span {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.db-ageing-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.db-ageing-legend li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 1px;
+  min-width: 0;
+  cursor: default;
+}
+
+.db-ageing-legend li .db-ageing-key { grid-column: 1; grid-row: 1; }
+.db-ageing-legend li .db-ageing-label { grid-column: 2; grid-row: 1; }
+.db-ageing-legend li .db-ageing-amount {
+  grid-column: 3;
+  grid-row: 1;
+  text-align: right;
+}
+
+.db-ageing-legend li .db-ageing-share {
+  grid-column: 2 / 4;
+  grid-row: 2;
+  font-size: 10.5px;
+}
+
+.db-ageing-legend li.is-active .db-ageing-label { color: var(--text-h); }
+.db-ageing-legend li.is-active .db-ageing-key { transform: scale(1.15); }
+
+/* ---------- Receivable vs payable ---------- */
+.db-compare {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.db-compare-donut {
+  position: relative;
+  width: 170px;
+  height: 170px;
+}
+
+.db-compare-donut svg {
+  display: block;
+  width: 170px;
+  height: 170px;
+}
+
+.db-compare-track { stroke: var(--surface-2); }
+
+.db-compare-seg {
+  transition: stroke-width 0.15s var(--ease), filter 0.15s var(--ease);
+}
+
+.db-compare-seg--receivable { stroke: #2563eb; }
+.db-compare-seg--payable { stroke: #06b6d4; }
+
+.db-compare-pct {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.db-compare-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.db-compare-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.db-compare-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.db-compare-dot--receivable { background: #2563eb; }
+.db-compare-dot--payable { background: #06b6d4; }
+
+.db-compare-share {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.db-compare-values {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  border-top: 1px solid var(--border);
+}
+
+.db-compare-values > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 8px 0;
+  text-align: center;
+}
+
+.db-compare-values > div + div { border-left: 1px solid var(--border); }
+
+.db-compare-values span {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.db-compare-values strong {
+  font-size: 14px;
+  color: var(--text-h);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Breakdown ---------- */
+.db-breakdown-total strong { font-size: 24px; letter-spacing: -0.02em; }
+
+.db-meter { height: 9px; background: var(--surface-2); }
+
+.db-meter-fill { transition: width 0.4s var(--ease); }
+
+.db-meter-fill--sales {
+  background: linear-gradient(90deg, #0ea5e9, #075985);
+}
+
+.db-meter-fill--purchases {
+  background: linear-gradient(90deg, #4ade80, #16a34a);
+}
+
+/* ---------- Tables ---------- */
+.db-table-scroll { max-height: 230px; border-radius: 12px; }
+
+.db-table th {
+  background: var(--surface-2);
+  color: var(--text-muted);
+  border-color: var(--border);
+}
+
+.db-table tbody tr:hover td { background: var(--surface-hover); }
+.db-table .db-num { font-variant-numeric: tabular-nums; }
+
+/* Restricted placeholder */
+.db-restricted--panel {
+  border: 1px dashed color-mix(in srgb, var(--accent) 30%, var(--border));
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1400px) {
+  .db-grid--wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .db-grid--wide > :first-child { grid-column: 1 / -1; }
+}
+
+@media (max-width: 1100px) {
+  .db-grid--wide { grid-template-columns: minmax(0, 1fr); }
+  .db-grid--wide > :first-child { grid-column: auto; }
+}
+
+/* One line always: scroll the strip rather than wrap it. */
+@media (max-width: 1700px) {
+  .db-kpi-grid.db-kpi-grid--strip {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(158px, 1fr);
+    overflow-x: auto;
+    padding-bottom: 6px;
+    scrollbar-width: thin;
+  }
+}
+
+@media (max-width: 760px) {
+  .db-ageing-layout { grid-template-columns: 1fr; }
+  .db-content { gap: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .db-kpi,
+  .db-panel,
+  .db-chart-bars .db-bar {
+    animation: none;
+  }
+}
+
+/* ---------- Dark fine-tuning ---------- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .db-kpi--sales { --k-value: #7dd3fc; }
+  :root:not([data-theme='light']) .db-kpi--purchases { --k-value: #4ade80; }
+  :root:not([data-theme='light']) .db-kpi--positive { --k-value: #4ade80; }
+  :root:not([data-theme='light']) .db-kpi--negative { --k-value: #f87171; }
+  :root:not([data-theme='light']) .db-kpi--receivables { --k-value: #4ade80; }
+  :root:not([data-theme='light']) .db-kpi--payables { --k-value: #a5b4fc; }
+  :root:not([data-theme='light']) .db-kpi--cash { --k-value: #67e8f9; }
+  :root:not([data-theme='light']) .db-kpi--bank { --k-value: #93c5fd; }
+  :root:not([data-theme='light']) .db-kpi--gst { --k-value: #fbbf24; }
+  :root:not([data-theme='light']) .db-kpi--tds { --k-value: #cbd5e1; }
+}
+
+:root[data-theme='dark'] .db-kpi--sales { --k-value: #7dd3fc; }
+:root[data-theme='dark'] .db-kpi--purchases { --k-value: #4ade80; }
+:root[data-theme='dark'] .db-kpi--positive { --k-value: #4ade80; }
+:root[data-theme='dark'] .db-kpi--negative { --k-value: #f87171; }
+:root[data-theme='dark'] .db-kpi--receivables { --k-value: #4ade80; }
+:root[data-theme='dark'] .db-kpi--payables { --k-value: #a5b4fc; }
+:root[data-theme='dark'] .db-kpi--cash { --k-value: #67e8f9; }
+:root[data-theme='dark'] .db-kpi--bank { --k-value: #93c5fd; }
+:root[data-theme='dark'] .db-kpi--gst { --k-value: #fbbf24; }
+:root[data-theme='dark'] .db-kpi--tds { --k-value: #cbd5e1; }

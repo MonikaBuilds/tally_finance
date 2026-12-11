@@ -4,12 +4,14 @@ import { ChevronRight } from 'lucide-react'
 import { isNumber } from './format'
 import { SensitiveFigure } from './SensitiveValue'
 import RestrictedState from './RestrictedState'
+import Sparkline from './Sparkline'
 
 // One headline figure. `source` is the backend's metric_sources entry:
 // it names the Tally report behind the value and, when Tally could not
 // provide one, why - which is shown instead of an unexplained blank.
 // `delta`, when given, compares with the previous period:
 // { text: '▲ 12% vs FY 2024-25', tone: 'up' | 'down' | 'flat' }.
+// `spark` is an optional series of numbers for the decorative trend line.
 //
 // `privacy` carries { hidden }: the dashboard's single Hide details
 // switch decides whether the figure is shown. `restricted` is the
@@ -27,6 +29,7 @@ function KpiCard({
   loading,
   offline,
   delta,
+  spark,
   privacy,
   restricted = false,
 }) {
@@ -39,6 +42,7 @@ function KpiCard({
 
   const hidden = Boolean(privacy?.hidden)
   const revealed = Boolean(privacy?.revealed)
+  const masked = hidden && !revealed
 
   let body
   if (restricted) {
@@ -79,13 +83,27 @@ function KpiCard({
   // A restricted card is not a link: there is nothing the user may open.
   const linkTo = restricted ? undefined : to
 
+  // "▲ 12% vs FY 2024-25" reads better as a small chip plus a quiet note.
+  const showDelta = available && Boolean(delta) && !masked
+  let deltaMain = ''
+  let deltaNote = ''
+  if (delta) {
+    const parts = String(delta.text).split(' vs ')
+    deltaMain = parts[0]
+    deltaNote = parts.length > 1 ? `vs ${parts.slice(1).join(' vs ')}` : ''
+  }
+
+  const showSpark = Array.isArray(spark)
+    && spark.filter(isNumber).length > 1
+    && !restricted
+    && !masked
+
   const content = (
     <>
       <div className="db-kpi-head">
         <span className="db-kpi-icon" aria-hidden="true">
           <Icon size={18} />
         </span>
-        <span className="db-kpi-label">{label}</span>
         {linkTo && (
           <span className="db-kpi-chevron" aria-hidden="true">
             <ChevronRight size={14} />
@@ -93,10 +111,25 @@ function KpiCard({
         )}
       </div>
       {body}
-      {available && delta && !(hidden && !revealed) && (
-        <span className={`db-delta db-delta--${delta.tone}`}>{delta.text}</span>
+      <span className="db-kpi-label">{label}</span>
+      {(showDelta || showSpark) && (
+        <div className="db-kpi-foot">
+          <span className="db-kpi-trend">
+            {showDelta && (
+              <>
+                <span className={`db-delta db-delta--${delta.tone}`}>{deltaMain}</span>
+                {deltaNote && <span className="db-kpi-compare">{deltaNote}</span>}
+              </>
+            )}
+          </span>
+          {showSpark && (
+            <span className="db-kpi-spark">
+              <Sparkline values={spark} />
+            </span>
+          )}
+        </div>
       )}
-      <span className="db-kpi-hint">{reason || hint}</span>
+      <span className={`db-kpi-hint${reason ? ' db-kpi-hint--alert' : ''}`}>{reason || hint}</span>
     </>
   )
 

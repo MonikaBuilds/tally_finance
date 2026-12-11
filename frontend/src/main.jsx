@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router'
 import App from './App.jsx'
 import { initTheme } from './utils/theme'
 import './index.css'
+import './theme-refresh.css'
 
 initTheme()
 
