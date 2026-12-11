@@ -1,12 +1,16 @@
 import { Link } from 'react-router'
+import RestrictedState from './RestrictedState'
 
 // Card frame shared by every dashboard table and chart. While loading
 // without any earlier data it shows a skeleton; with nothing to show it
-// explains why instead of rendering an empty frame.
-function Panel({ title, subtitle, icon: Icon, to, linkLabel = 'View report', loading, empty, children, className, action }) {
+// explains why instead of rendering an empty frame. `restricted` hides the
+// whole panel body when the user lacks permission for its report.
+function Panel({ title, subtitle, icon: Icon, to, linkLabel = 'View report', loading, empty, children, className, action, restricted = false }) {
   let body = children
 
-  if (empty) {
+  if (restricted) {
+    body = <RestrictedState label="Restricted" hint="This report is not available for your account." className="db-restricted--panel" />
+  } else if (empty) {
     body = loading
       ? (
         <div className="db-panel-skeleton" aria-label="Loading">
@@ -31,7 +35,7 @@ function Panel({ title, subtitle, icon: Icon, to, linkLabel = 'View report', loa
           {subtitle && <p>{subtitle}</p>}
         </div>
         {action}
-        {to && (
+        {to && !restricted && (
           <Link to={to} className="db-panel-link">
             {linkLabel}
           </Link>

@@ -11,6 +11,11 @@ from app.api.dashboard_mapper import (
     purchase_row,
     verified_period,
 )
+from app.api.dashboard_visibility import (
+    granted_for_request,
+    redact_dashboard,
+    redact_monthly,
+)
 from app.security.auth import (
     UserContext,
     get_authorized_company,
@@ -352,10 +357,12 @@ async def get_dashboard_summary(
             perf_counter() - started,
         )
 
+        granted = await granted_for_request(request, current_user)
+
         return {
             'success': True,
             'source': cache_res.source,
-            'data': cache_res.data,
+            'data': redact_dashboard(cache_res.data, granted),
             'cached_at': cache_res.cached_at,
             'is_stale': cache_res.is_stale,
         }
@@ -444,10 +451,12 @@ async def get_dashboard_monthly(
             perf_counter() - started,
         )
 
+        granted = await granted_for_request(request, current_user)
+
         return {
             'success': True,
             'source': cache_res.source,
-            'data': cache_res.data,
+            'data': redact_monthly(cache_res.data, granted),
             'cached_at': cache_res.cached_at,
             'is_stale': cache_res.is_stale,
         }

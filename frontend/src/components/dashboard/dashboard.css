@@ -1577,3 +1577,61 @@
   .db-kpi-grid:not(.db-kpi-grid--position) { grid-template-columns: minmax(0, 1fr); }
   .db-kpi-grid--position { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ==========================================================
+   Partial visibility: blocks the user lacks permission for
+   ========================================================== */
+
+.db-restricted {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.db-restricted svg {
+  flex-shrink: 0;
+}
+
+.db-restricted-label {
+  letter-spacing: 0.01em;
+}
+
+.db-restricted-hint {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* KPI card variant: the placeholder replaces the figure line. */
+.db-kpi .db-restricted {
+  min-height: 32px;
+}
+
+/* Panel body variant. */
+.db-restricted--panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 28px 16px;
+  border-radius: var(--radius);
+  background: var(--surface-2, #f8fafc);
+  text-align: center;
+}
+
+/* Footer notice under the export bar. */
+.db-restricted-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2, #f8fafc);
+  color: var(--text-muted);
+  font-size: 12.5px;
+}

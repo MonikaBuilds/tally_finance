@@ -8,6 +8,7 @@ from app.api.chat import router as chat_router
 from app.api.admin import router as admin_router
 from app.api.dashboard import router as dashboard_router
 from app.api.dashboard_export import router as dashboard_export_router
+from app.api.dashboard_visibility import require_any_dashboard_permission
 from app.api.reports import router as reports_router
 from app.api.tally import router as tally_router
 from app.api.daybook import router as daybook_router
@@ -129,8 +130,7 @@ app.include_router(
     prefix="/api/v1/dashboard",
     tags=["Dashboard"],
     dependencies=[
-        Depends(require_permission("financial")),
-        Depends(require_permission("sensitive_data")),
+        Depends(require_any_dashboard_permission),
     ],
 )
 
@@ -139,8 +139,7 @@ app.include_router(
     prefix="/api/v1/dashboard",
     tags=["Dashboard"],
     dependencies=[
-        Depends(require_permission("financial")),
-        Depends(require_permission("sensitive_data")),
+        Depends(require_any_dashboard_permission),
         Depends(export_guard),
     ],
 )

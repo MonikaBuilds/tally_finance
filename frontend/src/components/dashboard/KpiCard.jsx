@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react'
 
 import { isNumber } from './format'
 import { SensitiveFigure } from './SensitiveValue'
+import RestrictedState from './RestrictedState'
 
 // One headline figure. `source` is the backend's metric_sources entry:
 // it names the Tally report behind the value and, when Tally could not
@@ -11,7 +12,9 @@ import { SensitiveFigure } from './SensitiveValue'
 // { text: '▲ 12% vs FY 2024-25', tone: 'up' | 'down' | 'flat' }.
 //
 // `privacy` carries { hidden }: the dashboard's single Hide details
-// switch decides whether the figure is shown.
+// switch decides whether the figure is shown. `restricted` is the
+// backend's partial-visibility flag: the figure is not permitted for this
+// user and is never sent, so a placeholder is shown instead.
 function KpiCard({
   label,
   icon: Icon,
@@ -25,8 +28,9 @@ function KpiCard({
   offline,
   delta,
   privacy,
+  restricted = false,
 }) {
-  const available = isNumber(value)
+  const available = isNumber(value) && !restricted
 
   // A zero profit/loss has no meaning to colour; it reads as neutral.
   const theme = (tone === 'positive' || tone === 'negative') && Number(value) === 0
@@ -37,7 +41,9 @@ function KpiCard({
   const revealed = Boolean(privacy?.revealed)
 
   let body
-  if (available) {
+  if (restricted) {
+    body = <RestrictedState />
+  } else if (available) {
     body = (
       <SensitiveFigure
         value={display}
@@ -55,9 +61,11 @@ function KpiCard({
     body = <span className="db-kpi-value db-kpi-value--missing">Unavailable</span>
   }
 
-  const reason = !available && !loading
-    ? (offline ? 'Tally could not be reached.' : source?.message)
-    : null
+  const reason = restricted
+    ? 'Restricted for your account'
+    : !available && !loading
+      ? (offline ? 'Tally could not be reached.' : source?.message)
+      : null
 
   const sourceNote = source?.report
     ? `From Tally: ${source.report}${source.label ? ` — ${source.label}` : ''}`
@@ -68,6 +76,9 @@ function KpiCard({
     body = <span className="db-kpi-value" aria-label={`${label} hidden`}>{body}</span>
   }
 
+  // A restricted card is not a link: there is nothing the user may open.
+  const linkTo = restricted ? undefined : to
+
   const content = (
     <>
       <div className="db-kpi-head">
@@ -75,7 +86,7 @@ function KpiCard({
           <Icon size={18} />
         </span>
         <span className="db-kpi-label">{label}</span>
-        {to && (
+        {linkTo && (
           <span className="db-kpi-chevron" aria-hidden="true">
             <ChevronRight size={14} />
           </span>
@@ -89,8 +100,8 @@ function KpiCard({
     </>
   )
 
-  const inner = to ? (
-    <Link to={to} className={`db-kpi db-kpi--link db-kpi--${theme}`} title={sourceNote}>
+  const inner = linkTo ? (
+    <Link to={linkTo} className={`db-kpi db-kpi--link db-kpi--${theme}`} title={sourceNote}>
       {content}
     </Link>
   ) : (

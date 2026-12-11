@@ -130,7 +130,6 @@ def test_inventory_routes_require_inventory_not_financial(as_user):
         "/api/v1/reports/payables",
         "/api/v1/reports/day-book",
         "/api/v1/reports/profit-loss/export/xlsx",
-        "/api/v1/dashboard/summary",
     ],
 )
 def test_inventory_only_user_is_refused_financial_data(as_user, path):
@@ -140,6 +139,18 @@ def test_inventory_only_user_is_refused_financial_data(as_user, path):
 
     assert response.status_code == 403
     assert "financial" in response.json()["detail"]
+
+
+def test_inventory_only_user_is_refused_dashboard(as_user):
+    # Dashboard partial visibility: an inventory-only user holds no
+    # dashboard block, so the page itself is refused (no amounts leak).
+    as_user("inventory")
+
+    response = TestClient(app).get(
+        "/api/v1/dashboard/summary", params={"company_name": "ABC Pvt Ltd"}
+    )
+
+    assert response.status_code == 403
 
 
 def test_financial_only_user_is_refused_inventory_data(as_user):

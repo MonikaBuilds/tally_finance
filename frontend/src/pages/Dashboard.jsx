@@ -200,6 +200,10 @@ function Dashboard() {
     (loading && lastData)
   )
   const sources = data.metric_sources || {}
+  // Partial visibility: blocks the signed-in user may not see arrive as
+  // null + a `restricted` flag (never the value itself).
+  const restricted = data.restricted || {}
+  const hasRestricted = Object.keys(restricted).length > 0
 
   // The last known connection state shows at once on return visits,
   // instead of "Checking Tally…" every time.
@@ -246,6 +250,7 @@ function Dashboard() {
         loading={loading}
         offline={offline}
         source={sources[props.sourceKey]}
+        restricted={Boolean(restricted[props.sourceKey])}
         privacy={{
           hidden: privacy.hidden,
           revealed: privacy.isRevealed(key),
@@ -271,6 +276,7 @@ function Dashboard() {
 
   const accounts = data.cash_bank_accounts
   const series = monthly?.data?.income_vs_expense || []
+  const monthlyRestricted = monthly?.data?.restricted || {}
   const hasSeries = series.some((point) => isNumber(point.income) || isNumber(point.expense))
   const unverifiedMonths = series.filter((point) => point.status === 'unverified').length
   const unverifiedNames = describeUnverifiedMonths(series)
@@ -320,6 +326,12 @@ function Dashboard() {
           }
         />
       </div>
+
+      {hasRestricted && (
+        <div className="db-restricted-note" role="status">
+          <span>Some financial details are restricted for your account.</span>
+        </div>
+      )}
 
       {usingBackendStaleCache && !offline && (
         <div className="db-alert" role="status">
@@ -435,6 +447,7 @@ function Dashboard() {
           <Panel
             title="Sales vs purchases"
             icon={BarChart3}
+            restricted={Boolean(monthlyRestricted.income_vs_expense)}
             subtitle={
               monthly?.data?.from_date && filter.fromDate !== monthly.data.from_date
                 ? `Monthly trend — ${formatDay(monthly.data.from_date)} – ${formatDay(monthly.data.to_date)} (Tally Books)`
@@ -463,6 +476,7 @@ function Dashboard() {
           <Panel
             title="Cash & bank"
             icon={Landmark}
+            restricted={Boolean(restricted.cash_bank_accounts)}
             subtitle={asOnHint}
             to="/reports/balance-sheet"
             loading={loading}
@@ -483,6 +497,7 @@ function Dashboard() {
           <Panel
             title="Receivables"
             icon={HandCoins}
+            restricted={Boolean(restricted.receivables)}
             subtitle={
               data.report_contexts?.receivables?.to_date && !data.report_contexts?.receivables?.matches_selected_as_of
                 ? `As on ${formatDay(data.report_contexts.receivables.to_date)} (Tally Books)`
@@ -510,6 +525,7 @@ function Dashboard() {
           <Panel
             title="Payables"
             icon={ClipboardList}
+            restricted={Boolean(restricted.payables)}
             subtitle={
               data.report_contexts?.payables?.to_date && !data.report_contexts?.payables?.matches_selected_as_of
                 ? `As on ${formatDay(data.report_contexts.payables.to_date)} (Tally Books)`
@@ -539,6 +555,7 @@ function Dashboard() {
           <Panel
             title="Income"
             icon={TrendingUp}
+            restricted={Boolean(restricted.sales_breakdown)}
             subtitle={periodHint}
             to="/reports/profit-loss"
             loading={loading}
@@ -556,6 +573,7 @@ function Dashboard() {
           <Panel
             title="Expenses"
             icon={TrendingDown}
+            restricted={Boolean(restricted.expense_breakdown)}
             subtitle={periodHint}
             to="/reports/profit-loss"
             loading={loading}
