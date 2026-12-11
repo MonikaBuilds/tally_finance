@@ -1,122 +1,95 @@
 import { useState } from 'react'
 
-import { formatAmount } from './format'
+import { formatAmount, formatCompact } from './format'
+import { maskAmount } from './masking'
 import { SensitiveFigure } from './SensitiveValue'
 
-const SIZE = 140
-const STROKE = 18
-const RADIUS = (SIZE - STROKE) / 2
-const CENTER = SIZE / 2
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS
+const SHORT_LABELS = {
+  not_due: 'Not due',
+  '1_30': '1–30d',
+  '31_60': '31–60d',
+  '61_90': '61–90d',
+  over_90: '90+d',
+}
 
-// Pending bills by age, as a donut with a legend. Buckets are ordered, so
-// they share one hue that deepens with age (an ordinal ramp) rather than
-// unrelated colours. Hovering a slice highlights its legend row (and the
-// other way round). Figures still respect the Hide details switch.
+// Compact vertical ageing column chart: each bucket has its own column
+// height, semantic risk colour, top value badge, and hover detail tooltip.
 function AgeingBar({ buckets, label, hidden = false, revealed = false }) {
   const [active, setActive] = useState(null)
 
-  const rows = (buckets || []).filter((bucket) => bucket.amount > 0)
+  const allBuckets = buckets || []
+  const rows = allBuckets.filter((bucket) => bucket.amount > 0)
   const total = rows.reduce((sum, bucket) => sum + bucket.amount, 0)
+  const totalBills = rows.reduce((sum, bucket) => sum + (bucket.count || 0), 0)
+  const maxVal = Math.max(...rows.map((bucket) => bucket.amount), 1)
   const masked = Boolean(hidden) && !revealed
 
   if (!rows.length) return null
 
-  const fractions = rows.map((bucket) => (total > 0 ? bucket.amount / total : 0))
-  const segments = rows.map((bucket, index) => ({
-    bucket,
-    length: fractions[index] * CIRCUMFERENCE,
-    offset: fractions
-      .slice(0, index)
-      .reduce((sum, fraction) => sum + fraction * CIRCUMFERENCE, 0),
-  }))
+  const ariaLabel = masked
+    ? `${label} by age: values hidden`
+    : `${label} by age: ${rows
+      .map((bucket) => `${bucket.label} ${formatAmount(bucket.amount)}`)
+      .join(', ')}`
 
   return (
-    <div className="db-ageing" onPointerLeave={() => setActive(null)}>
-      <div className="db-ageing-layout">
-        <div className="db-donut-figure">
-          <svg
-            className="db-donut"
-            viewBox={`0 0 ${SIZE} ${SIZE}`}
-            role="img"
-            aria-label={
-              masked
-                ? `${label} by age: values hidden`
-                : `${label} by age: ${rows
-                  .map((bucket) => `${bucket.label} ${formatAmount(bucket.amount)}`)
-                  .join(', ')}`
-            }
-          >
-            <circle
-              className="db-donut-track"
-              cx={CENTER}
-              cy={CENTER}
-              r={RADIUS}
-              fill="none"
-              strokeWidth={STROKE}
+    <div className="db-age-colchart" onPointerLeave={() => setActive(null)}>
+      <div className="db-age-colchart-head">
+        <div className="db-age-summary-left">
+          <span className="db-age-summary-label">Total Pending</span>
+          <strong className="db-age-summary-total">
+            <SensitiveFigure
+              value={formatAmount(total)}
+              masked={hidden}
+              revealed={revealed}
             />
-            <g transform={`rotate(-90 ${CENTER} ${CENTER})`}>
-              {segments.map(({ bucket, length, offset }) => (
-                <circle
-                  key={bucket.key}
-                  className={`db-donut-seg db-age--${bucket.key}${active === bucket.key ? ' is-active' : ''}`}
-                  cx={CENTER}
-                  cy={CENTER}
-                  r={RADIUS}
-                  fill="none"
-                  strokeWidth={active === bucket.key ? STROKE + 5 : STROKE}
-                  strokeDasharray={`${Math.max(length - 3, 0)} ${CIRCUMFERENCE}`}
-                  strokeDashoffset={-offset}
-                  onPointerEnter={() => setActive(bucket.key)}
-                  title={masked ? bucket.label : `${bucket.label}: ${formatAmount(bucket.amount)}`}
-                />
-              ))}
-            </g>
-          </svg>
-          <div className="db-donut-center">
-            <strong>
-              <SensitiveFigure
-                value={formatAmount(total)}
-                masked={hidden}
-                revealed={revealed}
-              />
-            </strong>
-            <span>Total pending</span>
-          </div>
+          </strong>
         </div>
+        <span className="db-age-bills-pill">
+          {totalBills} {totalBills === 1 ? 'bill' : 'bills'}
+        </span>
+      </div>
 
-        <ul className="db-ageing-legend">
-          {(buckets || []).map((bucket) => {
-            const share = total > 0 ? Math.round((bucket.amount / total) * 100) : 0
+      <div className="db-age-cols" role="img" aria-label={ariaLabel}>
+        {allBuckets.map((bucket) => {
+          const hasAmount = bucket.amount > 0
+          const heightPct = hasAmount ? Math.max((bucket.amount / maxVal) * 100, 12) : 4
+          const share = total > 0 && hasAmount ? Math.round((bucket.amount / total) * 100) : 0
+          const isActive = active === bucket.key
+          const shortLabel = SHORT_LABELS[bucket.key] || bucket.label
 
-            return (
-              <li
-                key={bucket.key}
-                className={`${bucket.amount > 0 ? '' : 'is-empty'}${active === bucket.key ? ' is-active' : ''}`}
-                onPointerEnter={() => setActive(bucket.key)}
-              >
-                <span className={`db-ageing-key db-age--${bucket.key}`} aria-hidden="true" />
-                <span className="db-ageing-label">{bucket.label}</span>
-                <span className="db-ageing-amount">
-                  {bucket.amount > 0
-                    ? (
-                      <SensitiveFigure
-                        value={formatAmount(bucket.amount)}
-                        masked={hidden}
-                        revealed={revealed}
-                      />
-                    )
-                    : '—'}
-                </span>
-                {bucket.amount > 0 && (
-                  <span className="db-ageing-share">
-                    {share}% · {bucket.count} {bucket.count === 1 ? 'bill' : 'bills'}
+          return (
+            <div
+              key={bucket.key}
+              className={`db-age-col${hasAmount ? '' : ' is-empty'}${isActive ? ' is-active' : ''}`}
+              onPointerEnter={() => setActive(bucket.key)}
+              title={
+                masked
+                  ? bucket.label
+                  : `${bucket.label}: ${hasAmount ? `${formatAmount(bucket.amount)} (${share}%, ${bucket.count} ${bucket.count === 1 ? 'bill' : 'bills'})` : 'Nil'}`
+              }
+            >
+              <div className="db-age-col-plot">
+                {hasAmount && (
+                  <span className="db-age-col-val">
+                    {masked ? maskAmount(formatCompact(bucket.amount), 0) : formatCompact(bucket.amount)}
                   </span>
                 )}
-              </li>
-            )
-          })}
-        </ul>
+                <div
+                  className={`db-age-col-bar ${hasAmount ? `db-age-bg--${bucket.key}` : 'is-zero'}`}
+                  style={{ height: `${heightPct}%` }}
+                />
+              </div>
+
+              <div className="db-age-col-foot">
+                <span className="db-age-col-name">{shortLabel}</span>
+                {hasAmount && !masked && (
+                  <span className="db-age-col-meta">{share}% · {bucket.count}b</span>
+                )}
+              </div>
+            </div>
+          )
+        })}
       </div>
     </div>
   )

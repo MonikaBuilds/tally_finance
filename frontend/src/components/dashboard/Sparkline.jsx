@@ -29,15 +29,16 @@ function Sparkline({ values = [], width = 104, height = 32 }) {
     <svg
       className="db-spark"
       viewBox={`0 0 ${width} ${height}`}
-      width={width}
-      height={height}
+      width="100%"
+      height="100%"
+      preserveAspectRatio="none"
       aria-hidden="true"
       focusable="false"
     >
       <defs>
         <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="currentColor" stopOpacity="0.3" />
-          <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+          <stop offset="0%" stopColor="currentColor" stopOpacity="0.28" />
+          <stop offset="100%" stopColor="currentColor" stopOpacity="0.02" />
         </linearGradient>
       </defs>
       <path d={area} fill={`url(#${gradientId})`} />
@@ -48,8 +49,9 @@ function Sparkline({ values = [], width = 104, height = 32 }) {
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
       />
-      <circle cx={lastX} cy={lastY} r="2.4" fill="currentColor" />
+      <circle cx={lastX} cy={lastY} r="2.2" fill="currentColor" />
     </svg>
   )
 }
