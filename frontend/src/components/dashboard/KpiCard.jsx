@@ -100,36 +100,30 @@ function KpiCard({
 
   const content = (
     <>
-      <div className="db-kpi-head">
-        <span className="db-kpi-icon" aria-hidden="true">
-          <Icon size={18} />
-        </span>
-        {linkTo && (
-          <span className="db-kpi-chevron" aria-hidden="true">
-            <ChevronRight size={14} />
+      <div className="db-kpi-clean-body">
+        <div className="db-kpi-clean-top">
+          <span className="db-kpi-icon" aria-hidden="true">
+            <Icon size={15} strokeWidth={2.2} />
           </span>
-        )}
-      </div>
-      {body}
-      <span className="db-kpi-label">{label}</span>
-      {(showDelta || showSpark) && (
-        <div className="db-kpi-foot">
-          <span className="db-kpi-trend">
-            {showDelta && (
-              <>
-                <span className={`db-delta db-delta--${delta.tone}`}>{deltaMain}</span>
-                {deltaNote && <span className="db-kpi-compare">{deltaNote}</span>}
-              </>
-            )}
-          </span>
-          {showSpark && (
-            <span className="db-kpi-spark">
-              <Sparkline values={spark} />
+          {showDelta ? (
+            <span className={`db-delta db-delta--${delta.tone}`} title={deltaNote || undefined}>
+              {deltaMain}
             </span>
-          )}
+          ) : linkTo ? (
+            <span className="db-kpi-chevron" aria-hidden="true">
+              <ChevronRight size={13} />
+            </span>
+          ) : null}
         </div>
+        {body}
+        <span className="db-kpi-label" title={hint || undefined}>{label}</span>
+        {reason && <span className="db-kpi-hint db-kpi-hint--alert">{reason}</span>}
+      </div>
+      {showSpark && (
+        <span className="db-kpi-spark db-kpi-spark--full">
+          <Sparkline values={spark} width={220} height={30} />
+        </span>
       )}
-      <span className={`db-kpi-hint${reason ? ' db-kpi-hint--alert' : ''}`}>{reason || hint}</span>
     </>
   )
 
