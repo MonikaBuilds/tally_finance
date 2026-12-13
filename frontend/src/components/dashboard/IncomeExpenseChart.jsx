@@ -32,7 +32,6 @@ function niceTicks(min, max, count = 4) {
   return ticks
 }
 
-// Why a month has no bars, shown in its tooltip and screen-reader text.
 const MISSING_REASON = {
   unverified: 'Tally used different dates for this month',
   no_entries: 'No sales or purchase entries',
@@ -72,20 +71,18 @@ function IncomeExpenseChart({ points, hidden = false, revealed = false }) {
 
   const activePoint = active === null ? null : points[active]
 
-  // Centre the tooltip over its month, but keep it inside the plot at
-  // the edges: anchor it to the group's left or right edge there.
-  let tooltipLeft = ((active + 0.5) / points.length) * 100
+  let tooltipLeft = active !== null ? ((active + 0.5) / points.length) * 100 : 50
   let tooltipAlign = ''
   if (tooltipLeft < 20) {
-    tooltipLeft = (active / points.length) * 100
+    tooltipLeft = active !== null ? (active / points.length) * 100 : 0
     tooltipAlign = ' db-tooltip--start'
   } else if (tooltipLeft > 80) {
-    tooltipLeft = ((active + 1) / points.length) * 100
+    tooltipLeft = active !== null ? ((active + 1) / points.length) * 100 : 100
     tooltipAlign = ' db-tooltip--end'
   }
 
   return (
-    <div className="db-chart">
+    <div className="db-chart db-chart--grouped">
       <div className="db-legend" aria-hidden="true">
         {SERIES.map((series) => (
           <span key={series.key} className="db-legend-item">
@@ -151,7 +148,7 @@ function IncomeExpenseChart({ points, hidden = false, revealed = false }) {
                         <span
                           key={series.key}
                           className={`db-bar ${series.className}${Number(value) < 0 ? ' db-bar--negative' : ''}`}
-                          style={{ bottom: `${bottom}%`, height: `${Math.max(top - bottom, 0.6)}%` }}
+                          style={{ bottom: `${bottom}%`, height: `${Math.max(top - bottom, 1.2)}%` }}
                         />
                       )
                     })}

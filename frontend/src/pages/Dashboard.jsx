@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import {
   AlertCircle,
   AlertTriangle,
@@ -7,13 +8,11 @@ import {
   HandCoins,
   IndianRupee,
   Landmark,
-  Percent,
   RefreshCw,
   Scale,
   ShoppingCart,
   TrendingDown,
   TrendingUp,
-  Wallet,
 } from 'lucide-react'
 
 import { useFetch } from '../hooks/useFetch'
@@ -36,7 +35,8 @@ import AgeingBar from '../components/dashboard/AgeingBar'
 import PeriodNotice from '../components/dashboard/PeriodNotice'
 import useAutoHide from '../hooks/useAutoHide'
 import ExportButtons from '../components/common/ExportButtons'
-import { formatAmount, formatBalance, formatDay, describeUnverifiedMonths, isNumber } from '../components/dashboard/format'
+import { SensitiveFigure } from '../components/dashboard/SensitiveValue'
+import { formatAmount, formatDay, describeUnverifiedMonths, isNumber } from '../components/dashboard/format'
 import '../components/dashboard/dashboard.css'
 import '../components/dashboard/dashboard-theme.css'
 
@@ -189,6 +189,8 @@ function Dashboard() {
   // Keep the last figures on screen (dimmed) while a new period loads,
   // instead of blanking the whole page on every change.
   const [lastData, setLastData] = useState(null)
+  const [visualTab, setVisualTab] = useState('ratio')
+  const [detailTab, setDetailTab] = useState('receivables')
   if (response?.data && response.data !== lastData) {
     setLastData(response.data)
   }
@@ -296,15 +298,6 @@ function Dashboard() {
   const ageingSpark = (key) => (
     Array.isArray(data[key]) ? data[key].map((bucket) => Number(bucket.amount)) : undefined
   )
-  const accountSpark = (pattern) => (
-    Array.isArray(accounts)
-      ? accounts
-        .filter((account) => pattern.test(account.category || ''))
-        .map((account) => Number(account.balance))
-      : undefined
-  )
-  const cashSpark = accountSpark(/cash/i)
-  const bankSpark = accountSpark(/bank/i)
 
   const monthlyRestricted = monthly?.data?.restricted || {}
   const hasSeries = series.some((point) => isNumber(point.income) || isNumber(point.expense))
@@ -328,7 +321,7 @@ function Dashboard() {
   }
 
   return (
-    <div className="db">
+    <div className="db db--modern">
       <div className={`db-progress${loading ? ' is-active' : ''}`} aria-hidden="true" />
 
       <DashboardToolbar
@@ -403,10 +396,49 @@ function Dashboard() {
 
       <div className={`db-content${stale ? ' is-stale' : ''}`} aria-busy={loading}>
         <section aria-labelledby="db-overview-heading">
-          <h2 id="db-overview-heading" className="db-section-title">
-            Overview <span>{plPeriodHint} · Position {asOnHint}</span>
-          </h2>
-          <div className="db-kpi-grid db-kpi-grid--strip">
+          <div className="db-overview-bar">
+            <h2 id="db-overview-heading" className="db-section-title">
+              Overview <span>{plPeriodHint} · Position {asOnHint}</span>
+            </h2>
+
+            <div className="db-tax-inline" aria-label="Statutory and tax summary">
+              <Link to={reportPath('/reports/trial-balance')} className="db-tax-item" title="Output GST less input credit">
+                <span
+                  className={`db-tax-dot ${Number(data.gst_payable) > 0 ? 'is-pending' : 'is-zero'}`}
+                  aria-hidden="true"
+                />
+                <span className="db-tax-name">GST</span>
+                <strong className="db-tax-val">
+                  {restricted.gst_payable ? 'Restricted' : (
+                    <SensitiveFigure
+                      value={formatAmount(data.gst_payable)}
+                      masked={privacy.hidden}
+                      revealed={privacy.isRevealed('gst_payable')}
+                    />
+                  )}
+                </strong>
+              </Link>
+
+              <Link to={reportPath('/reports/trial-balance')} className="db-tax-item" title="TDS ledger credit balances">
+                <span
+                  className={`db-tax-dot ${Number(data.tds_payable) > 0 ? 'is-pending' : 'is-zero'}`}
+                  aria-hidden="true"
+                />
+                <span className="db-tax-name">TDS</span>
+                <strong className="db-tax-val">
+                  {restricted.tds_payable ? 'Restricted' : (
+                    <SensitiveFigure
+                      value={formatAmount(data.tds_payable)}
+                      masked={privacy.hidden}
+                      revealed={privacy.isRevealed('tds_payable')}
+                    />
+                  )}
+                </strong>
+              </Link>
+            </div>
+          </div>
+
+          <div className="db-kpi-grid db-kpi-grid--5">
             {kpi({
               label: 'Sales & income', icon: IndianRupee, tone: 'sales', sourceKey: 'total_sales',
               value: data.total_sales, display: formatAmount(data.total_sales),
@@ -420,13 +452,6 @@ function Dashboard() {
               hint: 'Purchase Accounts', to: reportPath('/reports/profit-loss'),
               delta: delta('total_purchases', null),
               spark: seriesSpark('expense'),
-            })}
-            {kpi({
-              label: net.label, icon: net.icon, tone: net.tone, sourceKey: net.key,
-              value: net.value, display: formatAmount(net.value),
-              hint: 'As computed by Tally', to: reportPath('/reports/profit-loss'),
-              delta: previous && netChange(data, previous, previousLabel),
-              spark: netSpark,
             })}
             {kpi({
               label: 'Receivables', icon: HandCoins, tone: 'receivables', sourceKey: 'receivables',
@@ -447,31 +472,16 @@ function Dashboard() {
               spark: ageingSpark('payables_ageing'),
             })}
             {kpi({
-              label: 'Cash in hand', icon: Wallet, tone: 'cash', sourceKey: 'cash_in_hand',
-              value: data.cash_in_hand, display: formatBalance(data.cash_in_hand),
-              hint: 'Cash-in-Hand group', to: reportPath('/reports/balance-sheet'),
-              spark: cashSpark,
-            })}
-            {kpi({
-              label: 'Bank balance', icon: Landmark, tone: 'bank', sourceKey: 'bank_balance',
-              value: data.bank_balance, display: formatBalance(data.bank_balance),
-              hint: 'Bank Accounts group', to: reportPath('/reports/balance-sheet'),
-              spark: bankSpark,
-            })}
-            {kpi({
-              label: 'GST payable', icon: Percent, tone: 'gst', sourceKey: 'gst_payable',
-              value: data.gst_payable, display: formatAmount(data.gst_payable),
-              hint: 'Output GST less input credit', to: reportPath('/reports/trial-balance'),
-            })}
-            {kpi({
-              label: 'TDS payable', icon: Percent, tone: 'tds', sourceKey: 'tds_payable',
-              value: data.tds_payable, display: formatAmount(data.tds_payable),
-              hint: 'TDS ledger credit balances', to: reportPath('/reports/trial-balance'),
+              label: net.label, icon: net.icon, tone: net.tone, sourceKey: net.key,
+              value: net.value, display: formatAmount(net.value),
+              hint: 'As computed by Tally', to: reportPath('/reports/profit-loss'),
+              delta: previous && netChange(data, previous, previousLabel),
+              spark: netSpark,
             })}
           </div>
         </section>
 
-        <div className="db-grid db-grid--wide">
+        <div className="db-grid db-grid--trend">
           <Panel
             title="Sales vs purchases"
             icon={BarChart3}
@@ -502,28 +512,6 @@ function Dashboard() {
           </Panel>
 
           <Panel
-            title="Receivable vs payable"
-            icon={Scale}
-            restricted={Boolean(restricted.receivables || restricted.payables)}
-            subtitle={asOnHint}
-            loading={loading}
-            empty={
-              isNumber(data.receivables) || isNumber(data.payables)
-                ? null
-                : loading ? 'loading'
-                  : offline ? 'Tally could not be reached.'
-                    : 'No receivables or payables in Tally.'
-            }
-          >
-            <ReceivablePayableDonut
-              receivables={data.receivables}
-              payables={data.payables}
-              hidden={privacy.hidden}
-              revealed={privacy.isRevealed('receivables') || privacy.isRevealed('payables')}
-            />
-          </Panel>
-
-          <Panel
             title="Cash & bank"
             icon={Landmark}
             restricted={Boolean(restricted.cash_bank_accounts)}
@@ -543,99 +531,206 @@ function Dashboard() {
           </Panel>
         </div>
 
-        <div className="db-grid">
+        <div className="db-grid db-grid--details">
           <Panel
-            title="Receivables"
-            icon={HandCoins}
-            restricted={Boolean(restricted.receivables)}
-            subtitle={
-              data.report_contexts?.receivables?.to_date && !data.report_contexts?.receivables?.matches_selected_as_of
-                ? `As on ${formatDay(data.report_contexts.receivables.to_date)} (Tally Books)`
-                : 'Ageing and largest pending bills from customers'
+            title={
+              visualTab === 'ratio'
+                ? 'Receivables vs payables'
+                : visualTab === 'receivables'
+                  ? 'Receivables ageing'
+                  : 'Payables ageing'
             }
-            to="/reports/receivables"
+            icon={Scale}
+            restricted={
+              visualTab === 'ratio'
+                ? Boolean(restricted.receivables || restricted.payables)
+                : visualTab === 'receivables'
+                  ? Boolean(restricted.receivables)
+                  : Boolean(restricted.payables)
+            }
+            subtitle={asOnHint}
+            to={visualTab === 'payables' ? '/reports/payables' : '/reports/receivables'}
+            linkLabel="View report"
+            loading={loading}
+            empty={
+              visualTab === 'ratio'
+                ? (isNumber(data.receivables) || isNumber(data.payables)
+                  ? null
+                  : loading ? 'loading'
+                    : offline ? 'Tally could not be reached.'
+                      : 'No receivables or payables in Tally.')
+                : visualTab === 'receivables'
+                  ? receivablesEmpty
+                  : payablesEmpty
+            }
+          >
+            <div className="db-visual-tabs" role="tablist" aria-label="Receivables and payables views">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={visualTab === 'ratio'}
+                className={`db-visual-tab${visualTab === 'ratio' ? ' is-active' : ''}`}
+                onClick={() => setVisualTab('ratio')}
+              >
+                Ratio
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={visualTab === 'receivables'}
+                className={`db-visual-tab${visualTab === 'receivables' ? ' is-active' : ''}`}
+                onClick={() => setVisualTab('receivables')}
+              >
+                Receivables Ageing
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={visualTab === 'payables'}
+                className={`db-visual-tab${visualTab === 'payables' ? ' is-active' : ''}`}
+                onClick={() => setVisualTab('payables')}
+              >
+                Payables Ageing
+              </button>
+            </div>
+
+            {visualTab === 'ratio' && (
+              <ReceivablePayableDonut
+                receivables={data.receivables}
+                payables={data.payables}
+                hidden={privacy.hidden}
+                revealed={privacy.isRevealed('receivables') || privacy.isRevealed('payables')}
+              />
+            )}
+            {visualTab === 'receivables' && (
+              <AgeingBar
+                buckets={data.receivables_ageing}
+                label="Receivables"
+                hidden={privacy.hidden}
+                revealed={privacy.isRevealed('receivables')}
+              />
+            )}
+            {visualTab === 'payables' && (
+              <AgeingBar
+                buckets={data.payables_ageing}
+                label="Payables"
+                hidden={privacy.hidden}
+                revealed={privacy.isRevealed('payables')}
+              />
+            )}
+          </Panel>
+
+          <Panel
+            title={
+              detailTab === 'receivables'
+                ? 'Top receivables'
+                : detailTab === 'payables'
+                  ? 'Top payables'
+                  : 'Income & expenses'
+            }
+            icon={detailTab === 'breakdown' ? TrendingUp : detailTab === 'payables' ? ClipboardList : HandCoins}
+            restricted={
+              detailTab === 'receivables'
+                ? Boolean(restricted.receivables)
+                : detailTab === 'payables'
+                  ? Boolean(restricted.payables)
+                  : Boolean(restricted.sales_breakdown && restricted.expense_breakdown)
+            }
+            subtitle={detailTab === 'breakdown' ? periodHint : asOnHint}
+            to={
+              detailTab === 'receivables'
+                ? '/reports/receivables'
+                : detailTab === 'payables'
+                  ? '/reports/payables'
+                  : '/reports/profit-loss'
+            }
             linkLabel="View all"
             loading={loading}
-            empty={receivablesEmpty}
-          >
-            <AgeingBar
-              buckets={data.receivables_ageing}
-              label="Receivables"
-              hidden={privacy.hidden}
-              revealed={privacy.isRevealed('receivables')}
-            />
-            <OutstandingTable
-              bills={data.top_receivables || []}
-              partyLabel="Customer"
-              hidden={privacy.hidden}
-              revealed={privacy.isRevealed('receivables')}
-            />
-          </Panel>
-
-          <Panel
-            title="Payables"
-            icon={ClipboardList}
-            restricted={Boolean(restricted.payables)}
-            subtitle={
-              data.report_contexts?.payables?.to_date && !data.report_contexts?.payables?.matches_selected_as_of
-                ? `As on ${formatDay(data.report_contexts.payables.to_date)} (Tally Books)`
-                : 'Ageing and largest pending bills to suppliers'
+            empty={
+              detailTab === 'receivables'
+                ? receivablesEmpty
+                : detailTab === 'payables'
+                  ? payablesEmpty
+                  : emptyText(
+                    Boolean(data.sales_breakdown?.length || data.expense_breakdown?.length),
+                    'No income or expense lines in Tally for this period.',
+                  )
             }
-            to="/reports/payables"
-            linkLabel="View all"
-            loading={loading}
-            empty={payablesEmpty}
           >
-            <AgeingBar
-              buckets={data.payables_ageing}
-              label="Payables"
-              hidden={privacy.hidden}
-              revealed={privacy.isRevealed('payables')}
-            />
-            <OutstandingTable
-              bills={data.top_payables || []}
-              partyLabel="Supplier"
-              hidden={privacy.hidden}
-              revealed={privacy.isRevealed('payables')}
-            />
-          </Panel>
-        </div>
+            <div className="db-visual-tabs" role="tablist" aria-label="Details views">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={detailTab === 'receivables'}
+                className={`db-visual-tab${detailTab === 'receivables' ? ' is-active' : ''}`}
+                onClick={() => setDetailTab('receivables')}
+              >
+                Top Receivables
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={detailTab === 'payables'}
+                className={`db-visual-tab${detailTab === 'payables' ? ' is-active' : ''}`}
+                onClick={() => setDetailTab('payables')}
+              >
+                Top Payables
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={detailTab === 'breakdown'}
+                className={`db-visual-tab${detailTab === 'breakdown' ? ' is-active' : ''}`}
+                onClick={() => setDetailTab('breakdown')}
+              >
+                Income &amp; Expenses
+              </button>
+            </div>
 
-        <div className="db-grid">
-          <Panel
-            title="Income"
-            icon={TrendingUp}
-            restricted={Boolean(restricted.sales_breakdown)}
-            subtitle={periodHint}
-            to="/reports/profit-loss"
-            loading={loading}
-            empty={emptyText(Boolean(data.sales_breakdown?.length), 'No income lines in Tally for this period.')}
-          >
-            <BreakdownList
-              items={data.sales_breakdown}
-              tone="sales"
-              totalLabel="Sales and other income"
-              hidden={privacy.hidden}
-              revealed={privacy.isRevealed('sales_breakdown')}
-            />
-          </Panel>
-
-          <Panel
-            title="Expenses"
-            icon={TrendingDown}
-            restricted={Boolean(restricted.expense_breakdown)}
-            subtitle={periodHint}
-            to="/reports/profit-loss"
-            loading={loading}
-            empty={emptyText(Boolean(data.expense_breakdown?.length), 'No direct or indirect expenses in Tally for this period.')}
-          >
-            <BreakdownList
-              items={data.expense_breakdown}
-              tone="purchases"
-              totalLabel="Direct and indirect expenses"
-              hidden={privacy.hidden}
-              revealed={privacy.isRevealed('expense_breakdown')}
-            />
+            {detailTab === 'receivables' && (
+              <OutstandingTable
+                bills={data.top_receivables || []}
+                partyLabel="Customer"
+                hidden={privacy.hidden}
+                revealed={privacy.isRevealed('receivables')}
+              />
+            )}
+            {detailTab === 'payables' && (
+              <OutstandingTable
+                bills={data.top_payables || []}
+                partyLabel="Supplier"
+                hidden={privacy.hidden}
+                revealed={privacy.isRevealed('payables')}
+              />
+            )}
+            {detailTab === 'breakdown' && (
+              <div className="db-breakdown-split">
+                <div className="db-breakdown-col">
+                  <h4 className="db-breakdown-heading">
+                    <TrendingUp size={14} aria-hidden="true" /> Income
+                  </h4>
+                  <BreakdownList
+                    items={data.sales_breakdown}
+                    tone="sales"
+                    totalLabel="Sales and other income"
+                    hidden={privacy.hidden}
+                    revealed={privacy.isRevealed('sales_breakdown')}
+                  />
+                </div>
+                <div className="db-breakdown-col">
+                  <h4 className="db-breakdown-heading">
+                    <TrendingDown size={14} aria-hidden="true" /> Expenses
+                  </h4>
+                  <BreakdownList
+                    items={data.expense_breakdown}
+                    tone="purchases"
+                    totalLabel="Direct and indirect expenses"
+                    hidden={privacy.hidden}
+                    revealed={privacy.isRevealed('expense_breakdown')}
+                  />
+                </div>
+              </div>
+            )}
           </Panel>
         </div>
       </div>

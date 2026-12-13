@@ -820,3 +820,2326 @@
 :root[data-theme='dark'] .db-kpi--bank { --k-value: #93c5fd; }
 :root[data-theme='dark'] .db-kpi--gst { --k-value: #fbbf24; }
 :root[data-theme='dark'] .db-kpi--tds { --k-value: #cbd5e1; }
+
+
+/* ==========================================================================
+   5-KPI + 2-Visual Pastel SaaS Dashboard Redesign
+   ========================================================================== */
+
+.db-kpi-grid.db-kpi-grid--5 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.db-kpi-grid--5 .db-kpi {
+  padding: 16px 16px 14px;
+  border-radius: 16px;
+  min-height: 118px;
+  box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.06);
+  transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease), border-color 0.2s var(--ease);
+}
+
+.db-kpi-grid--5 .db-kpi--link:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.12);
+}
+
+.db-kpi-grid--5 .db-kpi-value {
+  font-size: clamp(17px, 1.45vw, 22px);
+  margin-top: 4px;
+}
+
+.db-kpi-grid--5 .db-kpi-label {
+  font-size: 12px;
+}
+
+/* Harmonized 5-KPI Pastel + Status Color Semantics */
+.db-kpi--payables {
+  --k-badge: #ea580c;
+  --k-value: #c2410c;
+  background: linear-gradient(135deg, rgba(255, 237, 213, 0.72), rgba(255, 247, 237, 0.92));
+  border-color: rgba(234, 88, 12, 0.22);
+}
+
+.db-kpi--sales {
+  --k-badge: #2563eb;
+  --k-value: #1d4ed8;
+  background: linear-gradient(135deg, rgba(219, 234, 254, 0.72), rgba(239, 246, 255, 0.94));
+  border-color: rgba(37, 99, 235, 0.22);
+}
+
+.db-kpi--purchases {
+  --k-badge: #0d9488;
+  --k-value: #0f766e;
+  background: linear-gradient(135deg, rgba(204, 251, 241, 0.72), rgba(240, 253, 250, 0.94));
+  border-color: rgba(13, 148, 136, 0.22);
+}
+
+.db-kpi--receivables,
+.db-kpi--positive {
+  --k-badge: #16a34a;
+  --k-value: #15803d;
+  background: linear-gradient(135deg, rgba(220, 252, 231, 0.72), rgba(240, 253, 244, 0.94));
+  border-color: rgba(22, 163, 74, 0.22);
+}
+
+.db-kpi--negative {
+  --k-badge: #dc2626;
+  --k-value: #b91c1c;
+  background: linear-gradient(135deg, rgba(254, 226, 226, 0.76), rgba(254, 242, 242, 0.94));
+  border-color: rgba(220, 38, 38, 0.24);
+}
+
+/* ---------- Statutory & Tax Summary Strip ---------- */
+.db-tax-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-top: 12px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.04);
+}
+
+.db-tax-strip-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.db-tax-items {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  flex: 1;
+  justify-content: flex-end;
+}
+
+.db-tax-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.18s var(--ease), background 0.18s var(--ease), transform 0.18s var(--ease);
+}
+
+.db-tax-item:hover {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: var(--surface-hover);
+  transform: translateY(-1px);
+}
+
+.db-tax-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.db-tax-dot.is-pending {
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
+}
+
+.db-tax-dot.is-zero {
+  background: #94a3b8;
+}
+
+.db-tax-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.db-tax-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-h);
+  font-variant-numeric: tabular-nums;
+}
+
+.db-tax-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* ---------- 2-Visual + Liquidity & Details Grids ---------- */
+.db-grid--trend {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
+  gap: 16px;
+}
+
+.db-grid--details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 16px;
+}
+
+/* ---------- Smooth SVG Area/Line Chart ---------- */
+.db-chart--area .db-chart-plot {
+  position: relative;
+}
+
+.db-area-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.db-area-crosshair {
+  stroke: color-mix(in srgb, var(--accent) 45%, var(--border));
+  stroke-width: 1.25;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.db-chart--area .db-chart-columns {
+  position: relative;
+  z-index: 2;
+}
+
+.db-chart-hitbox {
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.db-legend-swatch.db-bar--sales,
+.db-tooltip-key.db-bar--sales {
+  background: var(--series-sales, #2563eb);
+}
+
+.db-legend-swatch.db-bar--purchases,
+.db-tooltip-key.db-bar--purchases {
+  background: var(--series-purchases, #0d9488);
+}
+
+/* ---------- Cash & Bank Hero Card ---------- */
+.db-cash-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.db-cash-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(219, 234, 254, 0.65), rgba(224, 242, 254, 0.9));
+  border: 1px solid rgba(37, 99, 235, 0.18);
+}
+
+.db-cash-hero-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.db-cash-hero-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #1e40af;
+}
+
+.db-cash-hero-value {
+  font-size: clamp(20px, 1.8vw, 26px);
+  font-weight: 800;
+  color: #1e3a8a;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.db-cash-hero-meta {
+  font-size: 11px;
+  color: #3b82f6;
+  font-weight: 600;
+}
+
+.db-cash-hero-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #2563eb, #0284c7);
+  color: #ffffff;
+  flex-shrink: 0;
+  box-shadow: 0 6px 14px -4px rgba(37, 99, 235, 0.4);
+}
+
+.db-cash-account {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.db-cash-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+
+.db-cash-badge.is-bank {
+  background: rgba(37, 99, 235, 0.12);
+  color: #2563eb;
+}
+
+.db-cash-badge.is-cash {
+  background: rgba(22, 163, 74, 0.12);
+  color: #16a34a;
+}
+
+.db-chip--bank {
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+}
+
+.db-chip--cash {
+  background: rgba(22, 163, 74, 0.1);
+  color: #15803d;
+}
+
+/* ---------- Interactive Switcher Tabs ---------- */
+.db-visual-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 14px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.db-visual-tab {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 0.16s var(--ease), color 0.16s var(--ease), box-shadow 0.16s var(--ease);
+}
+
+.db-visual-tab:hover {
+  color: var(--text-h);
+}
+
+.db-visual-tab.is-active {
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+/* ---------- Breakdown Split Inside Tabbed Details Card ---------- */
+.db-breakdown-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.db-breakdown-col {
+  min-width: 0;
+}
+
+.db-breakdown-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+/* ---------- Responsive Breakpoints (Laptop, Tablet, Mobile) ---------- */
+@media (max-width: 1280px) {
+  .db-kpi-grid.db-kpi-grid--5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1080px) {
+  .db-grid--trend,
+  .db-grid--details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .db-kpi-grid.db-kpi-grid--5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .db-tax-strip {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .db-tax-items {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .db-tax-hint {
+    display: none;
+  }
+
+  .db-breakdown-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .db-kpi-grid.db-kpi-grid--5 {
+    grid-template-columns: 1fr;
+  }
+
+  .db-visual-tabs {
+    width: 100%;
+  }
+
+  .db-visual-tab {
+    flex: 1;
+    text-align: center;
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+}
+
+/* ---------- Dark Mode Support for New Components ---------- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .db-kpi--sales,
+  :root:not([data-theme='light']) .db-kpi--purchases,
+  :root:not([data-theme='light']) .db-kpi--receivables,
+  :root:not([data-theme='light']) .db-kpi--payables,
+  :root:not([data-theme='light']) .db-kpi--positive,
+  :root:not([data-theme='light']) .db-kpi--negative {
+    background: var(--surface);
+  }
+
+  :root:not([data-theme='light']) .db-kpi--payables { --k-value: #fb923c; }
+  :root:not([data-theme='light']) .db-cash-hero {
+    background: linear-gradient(135deg, rgba(30, 58, 138, 0.35), rgba(15, 23, 42, 0.7));
+    border-color: rgba(59, 130, 246, 0.3);
+  }
+  :root:not([data-theme='light']) .db-cash-hero-label { color: #93c5fd; }
+  :root:not([data-theme='light']) .db-cash-hero-value { color: #eff6ff; }
+  :root:not([data-theme='light']) .db-cash-hero-meta { color: #60a5fa; }
+}
+
+:root[data-theme='dark'] .db-kpi--sales,
+:root[data-theme='dark'] .db-kpi--purchases,
+:root[data-theme='dark'] .db-kpi--receivables,
+:root[data-theme='dark'] .db-kpi--payables,
+:root[data-theme='dark'] .db-kpi--positive,
+:root[data-theme='dark'] .db-kpi--negative {
+  background: var(--surface);
+}
+
+:root[data-theme='dark'] .db-kpi--payables { --k-value: #fb923c; }
+:root[data-theme='dark'] .db-cash-hero {
+  background: linear-gradient(135deg, rgba(30, 58, 138, 0.35), rgba(15, 23, 42, 0.7));
+  border-color: rgba(59, 130, 246, 0.3);
+}
+:root[data-theme='dark'] .db-cash-hero-label { color: #93c5fd; }
+:root[data-theme='dark'] .db-cash-hero-value { color: #eff6ff; }
+:root[data-theme='dark'] .db-cash-hero-meta { color: #60a5fa; }
+
+
+/* ==========================================================================
+   Modern Lavender-Sky Ambient Backdrop, Greeting Banner & Visual 2 Upgrade
+   ========================================================================== */
+
+.db--modern {
+  position: relative;
+  background-image:
+    radial-gradient(900px 340px at 14% -4%, rgba(167, 139, 250, 0.16), transparent 65%),
+    radial-gradient(820px 320px at 88% -6%, rgba(56, 189, 248, 0.16), transparent 62%);
+}
+
+.db-hero-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  margin-bottom: 14px;
+}
+
+.db-hero-greeting {
+  margin: 0;
+  font-size: clamp(20px, 2vw, 26px);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--text-h);
+  line-height: 1.2;
+}
+
+.db-hero-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.db-insights-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+  color: #ffffff;
+  text-decoration: none;
+  box-shadow: 0 8px 20px -6px rgba(79, 70, 229, 0.45);
+  transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease);
+}
+
+.db-insights-cta:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px -6px rgba(79, 70, 229, 0.55);
+}
+
+.db-insights-cta-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fde68a;
+  flex-shrink: 0;
+}
+
+.db-insights-cta-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.db-insights-cta-text strong {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.db-insights-cta-text small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.92;
+}
+
+/* ---------- KPI Icon Badge Polish ---------- */
+.db-kpi-grid--5 .db-kpi-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--k-badge);
+  color: #ffffff;
+  box-shadow: 0 4px 10px -2px color-mix(in srgb, var(--k-badge) 45%, transparent);
+}
+
+/* ---------- Redesigned Visual 2: Receivable vs Payable Modern Donut ---------- */
+.db-rp-modern {
+  padding: 4px 0;
+}
+
+.db-rp-layout {
+  display: grid;
+  grid-template-columns: 164px minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+}
+
+.db-rp-donut-wrap {
+  width: 160px;
+  height: 160px;
+  margin: 0 auto;
+}
+
+.db-rp-seg {
+  transition: stroke-width 0.18s var(--ease), opacity 0.18s var(--ease);
+  cursor: pointer;
+}
+
+.db-rp-seg--receivable {
+  stroke: #16a34a;
+}
+
+.db-rp-seg--payable {
+  stroke: #ea580c;
+}
+
+.db-rp-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.db-rp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  transition: border-color 0.18s var(--ease), background 0.18s var(--ease), transform 0.18s var(--ease);
+}
+
+.db-rp-row.is-active {
+  transform: translateX(2px);
+}
+
+.db-rp-row--receivable.is-active {
+  border-color: rgba(22, 163, 74, 0.45);
+  background: rgba(22, 163, 74, 0.08);
+}
+
+.db-rp-row--payable.is-active {
+  border-color: rgba(234, 88, 12, 0.45);
+  background: rgba(234, 88, 12, 0.08);
+}
+
+.db-rp-row-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.db-rp-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.db-rp-dot--receivable { background: #16a34a; }
+.db-rp-dot--payable { background: #ea580c; }
+
+.db-rp-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.db-rp-pct {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.db-rp-pct--receivable {
+  background: rgba(22, 163, 74, 0.14);
+  color: #15803d;
+}
+
+.db-rp-pct--payable {
+  background: rgba(234, 88, 12, 0.14);
+  color: #c2410c;
+}
+
+.db-rp-amount {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-h);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.db-rp-net {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.db-rp-net.is-positive {
+  background: rgba(22, 163, 74, 0.1);
+  color: #15803d;
+}
+
+.db-rp-net.is-negative {
+  background: rgba(234, 88, 12, 0.1);
+  color: #c2410c;
+}
+
+@media (max-width: 640px) {
+  .db-rp-layout {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .db-insights-cta {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .db--modern {
+    background-image:
+      radial-gradient(900px 340px at 14% -4%, rgba(124, 58, 237, 0.18), transparent 65%),
+      radial-gradient(820px 320px at 88% -6%, rgba(14, 165, 233, 0.14), transparent 62%);
+  }
+  :root:not([data-theme='light']) .db-rp-pct--receivable,
+  :root:not([data-theme='light']) .db-rp-net.is-positive { color: #4ade80; }
+  :root:not([data-theme='light']) .db-rp-pct--payable,
+  :root:not([data-theme='light']) .db-rp-net.is-negative { color: #fb923c; }
+}
+
+:root[data-theme='dark'] .db--modern {
+  background-image:
+    radial-gradient(900px 340px at 14% -4%, rgba(124, 58, 237, 0.18), transparent 65%),
+    radial-gradient(820px 320px at 88% -6%, rgba(14, 165, 233, 0.14), transparent 62%);
+}
+:root[data-theme='dark'] .db-rp-pct--receivable,
+:root[data-theme='dark'] .db-rp-net.is-positive { color: #4ade80; }
+:root[data-theme='dark'] .db-rp-pct--payable,
+:root[data-theme='dark'] .db-rp-net.is-negative { color: #fb923c; }
+
+
+/* ==========================================================================
+   Reference-Matched 5-KPI Card Layout & Pastel Palette
+   ========================================================================== */
+
+.db-kpi-grid--5 .db-kpi {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 102px;
+  padding: 16px 16px 14px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 8px 24px -8px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+}
+
+.db-kpi-grid--5 .db-kpi::before,
+.db-kpi-grid--5 .db-kpi::after {
+  display: none;
+}
+
+.db-kpi-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  position: relative;
+  z-index: 1;
+}
+
+.db-kpi-grid--5 .db-kpi-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  flex-shrink: 0;
+  background: var(--k-badge);
+  color: #ffffff;
+  box-shadow:
+    0 0 0 6px color-mix(in srgb, var(--k-badge) 15%, transparent),
+    0 6px 14px -4px color-mix(in srgb, var(--k-badge) 45%, transparent);
+}
+
+.db-kpi-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.db-kpi-toprow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.db-kpi-grid--5 .db-kpi-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.db-kpi-grid--5 .db-kpi-value {
+  margin-top: 0;
+  font-size: clamp(18px, 1.5vw, 22px);
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.025em;
+}
+
+.db-kpi-subrow {
+  display: flex;
+  align-items: center;
+  min-height: 18px;
+  padding-right: 68px;
+}
+
+.db-kpi-grid--5 .db-kpi-hint {
+  font-size: 11px;
+  font-weight: 500;
+  color: #64748b;
+}
+
+.db-kpi-grid--5 .db-kpi-spark {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+.db-kpi-grid--5 .db-spark {
+  width: 74px;
+  height: 28px;
+}
+
+/* Reference 5-Color Pastel Palette (Blue, Emerald, Violet, Orange, Pink-Rose) */
+.db-kpi-grid--5 .db-kpi--sales {
+  --k-badge: #2563eb;
+  background: linear-gradient(135deg, #ffffff 18%, #e0eeff 100%);
+  border-color: rgba(191, 219, 254, 0.85);
+}
+
+.db-kpi-grid--5 .db-kpi--purchases {
+  --k-badge: #10b981;
+  background: linear-gradient(135deg, #ffffff 18%, #dcfce7 100%);
+  border-color: rgba(167, 243, 208, 0.85);
+}
+
+.db-kpi-grid--5 .db-kpi--receivables {
+  --k-badge: #7c3aed;
+  background: linear-gradient(135deg, #ffffff 18%, #ede9fe 100%);
+  border-color: rgba(221, 214, 254, 0.85);
+}
+
+.db-kpi-grid--5 .db-kpi--payables {
+  --k-badge: #ea580c;
+  background: linear-gradient(135deg, #ffffff 18%, #ffedd5 100%);
+  border-color: rgba(254, 215, 170, 0.85);
+}
+
+.db-kpi-grid--5 .db-kpi--positive {
+  --k-badge: #ec4899;
+  background: linear-gradient(135deg, #ffffff 18%, #fce7f3 100%);
+  border-color: rgba(251, 207, 232, 0.85);
+}
+
+.db-kpi-grid--5 .db-kpi--negative {
+  --k-badge: #e11d48;
+  background: linear-gradient(135deg, #ffffff 18%, #ffe4e6 100%);
+  border-color: rgba(254, 205, 211, 0.85);
+}
+
+/* Dark theme adjustments for the new KPI card layout */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .db-kpi-grid--5 .db-kpi {
+    background: var(--surface);
+    border-color: var(--border);
+  }
+  :root:not([data-theme='light']) .db-kpi-grid--5 .db-kpi-label { color: #94a3b8; }
+  :root:not([data-theme='light']) .db-kpi-grid--5 .db-kpi-value { color: #f8fafc; }
+  :root:not([data-theme='light']) .db-kpi-grid--5 .db-kpi-hint { color: #94a3b8; }
+}
+
+:root[data-theme='dark'] .db-kpi-grid--5 .db-kpi {
+  background: var(--surface);
+  border-color: var(--border);
+}
+:root[data-theme='dark'] .db-kpi-grid--5 .db-kpi-label { color: #94a3b8; }
+:root[data-theme='dark'] .db-kpi-grid--5 .db-kpi-value { color: #f8fafc; }
+:root[data-theme='dark'] .db-kpi-grid--5 .db-kpi-hint { color: #94a3b8; }
+
+
+/* ==========================================================================
+   Sales vs Purchase Area Chart Fix & Reference Blue/Purple Styling
+   ========================================================================== */
+
+.db-chart--area {
+  --series-sales: #2563eb;
+  --series-purchases: #7c3aed;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.db-chart--area .db-legend {
+  justify-content: flex-start;
+  margin-top: 0;
+  margin-bottom: 4px;
+  gap: 16px;
+}
+
+.db-chart--area .db-legend-item {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.db-chart--area .db-legend-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.db-chart--area .db-legend-swatch.db-bar--sales,
+.db-chart--area .db-tooltip-key.db-bar--sales {
+  background: #2563eb;
+}
+
+.db-chart--area .db-legend-swatch.db-bar--purchases,
+.db-chart--area .db-tooltip-key.db-bar--purchases {
+  background: #7c3aed;
+}
+
+.db-chart--area .db-chart-columns {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+.db-chart--area .db-gridline {
+  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+.db-chart--area .db-tooltip {
+  border-radius: 12px;
+  padding: 8px 12px;
+  box-shadow: 0 10px 26px -6px rgba(15, 23, 42, 0.16);
+}
+
+
+/* ==========================================================================
+   Sales vs Purchase Grouped Bar Chart (Vibrant Blue & Emerald)
+   ========================================================================== */
+
+.db-chart--grouped {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.db-chart--grouped .db-legend {
+  justify-content: flex-start;
+  margin-top: 0;
+  margin-bottom: 4px;
+  gap: 16px;
+}
+
+.db-chart--grouped .db-legend-item {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.db-chart--grouped .db-legend-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.db-chart--grouped .db-gridline {
+  border-top: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+}
+
+.db-chart--grouped .db-chart-bars {
+  gap: 3px;
+}
+
+.db-chart--grouped .db-chart-bars .db-bar {
+  width: min(16px, 40%);
+  border-radius: 6px 6px 0 0;
+  transition: transform 0.16s var(--ease), filter 0.16s var(--ease);
+}
+
+.db-chart--grouped .db-chart-bars .db-bar--negative {
+  border-radius: 0 0 6px 6px;
+}
+
+.db-chart--grouped .db-bar--sales,
+.db-chart--grouped .db-legend-swatch.db-bar--sales,
+.db-chart--grouped .db-tooltip-key.db-bar--sales {
+  background: linear-gradient(180deg, #0ea5e9 0%, #2563eb 100%);
+}
+
+.db-chart--grouped .db-bar--purchases,
+.db-chart--grouped .db-legend-swatch.db-bar--purchases,
+.db-chart--grouped .db-tooltip-key.db-bar--purchases {
+  background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+}
+
+.db-chart--grouped .db-chart-group.is-active .db-bar {
+  filter: brightness(1.08) saturate(1.12);
+  transform: scaleY(1.02);
+}
+
+.db-chart--grouped .db-tooltip {
+  border-radius: 12px;
+  padding: 8px 12px;
+  box-shadow: 0 10px 26px -6px rgba(15, 23, 42, 0.16);
+}
+
+
+/* ==========================================================================
+   Professional Neutral Enterprise SaaS Canvas (Light + Dark)
+   ========================================================================== */
+
+.db.db--modern {
+  min-height: 100%;
+  padding: 0;
+  border-radius: 0;
+  background-color: #f8fafc;
+  background-image: none;
+}
+
+.db.db--modern::before {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .db.db--modern {
+    padding: 0;
+    border-radius: 0;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .db.db--modern {
+    background-color: #0b1120;
+    background-image: none;
+  }
+}
+
+:root[data-theme='dark'] .db.db--modern {
+  background-color: #0b1120;
+  background-image: none;
+}
+
+
+/* ---------- Cash & Bank Wallet Illustration ---------- */
+.db-cash-hero-art {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.25s var(--ease);
+}
+
+.db-cash-hero:hover .db-cash-hero-art {
+  transform: translateY(-2px) scale(1.03);
+}
+
+@media (max-width: 420px) {
+  .db-cash-hero-art svg {
+    width: 68px;
+    height: 56px;
+  }
+}
+
+
+/* ---------- Reference-Matched Cash & Bank Split Layout ---------- */
+.db-cash-modern {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.db-cash-total-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.db-cash-total-amount {
+  font-size: clamp(22px, 2vw, 28px);
+  font-weight: 800;
+  color: var(--text-h);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+.db-cash-total-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.db-cash-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 114px;
+  align-items: center;
+  gap: 14px;
+}
+
+.db-cash-pills {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  max-height: 210px;
+  overflow-y: auto;
+}
+
+.db-cash-pill-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  transition: border-color 0.16s var(--ease), background 0.16s var(--ease);
+}
+
+.db-cash-pill-row:hover {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: var(--surface-hover);
+}
+
+.db-cash-pill-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-h);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.db-cash-art-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.22s var(--ease);
+}
+
+.db-cash-modern:hover .db-cash-art-stage {
+  transform: translateY(-2px) scale(1.03);
+}
+
+@media (max-width: 520px) {
+  .db-cash-split {
+    grid-template-columns: 1fr;
+  }
+
+  .db-cash-art-stage {
+    display: none;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .db-cash-total-pill {
+    color: #34d399;
+  }
+}
+
+:root[data-theme='dark'] .db-cash-total-pill {
+  color: #34d399;
+}
+
+
+/* ==========================================================================
+   Receivables vs Payables Pie Chart (Indigo-Violet + Coral-Amber)
+   ========================================================================== */
+
+.db-rp-layout--pie {
+  grid-template-columns: 184px minmax(0, 1fr);
+}
+
+.db-pie-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.db-pie-svg {
+  width: 176px;
+  height: 176px;
+  overflow: visible;
+  filter: drop-shadow(0 10px 20px rgba(79, 70, 229, 0.14));
+}
+
+.db-pie-slice {
+  cursor: pointer;
+  transition: transform 0.2s var(--ease), filter 0.2s var(--ease);
+}
+
+.db-pie-slice.is-active {
+  filter: brightness(1.06);
+}
+
+.db-pie-pct-text {
+  fill: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  pointer-events: none;
+  text-shadow: 0 1px 3px rgba(15, 23, 42, 0.35);
+}
+
+.db-rp-total-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.db-rp-total-chip strong {
+  color: var(--text-h);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.db-rp-dot--receivable { background: #6366f1; }
+.db-rp-dot--payable { background: #f97316; }
+
+.db-rp-row--receivable.is-active {
+  border-color: rgba(99, 102, 241, 0.45);
+  background: rgba(99, 102, 241, 0.08);
+}
+
+.db-rp-row--payable.is-active {
+  border-color: rgba(249, 115, 22, 0.45);
+  background: rgba(249, 115, 22, 0.08);
+}
+
+.db-rp-pct--receivable {
+  background: rgba(99, 102, 241, 0.14);
+  color: #4f46e5;
+}
+
+.db-rp-pct--payable {
+  background: rgba(249, 115, 22, 0.14);
+  color: #ea580c;
+}
+
+.db-rp-net.is-positive {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.12), rgba(59, 130, 246, 0.12));
+  color: #4338ca;
+}
+
+.db-rp-net.is-negative {
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.14), rgba(239, 68, 68, 0.12));
+  color: #c2410c;
+}
+
+@media (max-width: 640px) {
+  .db-rp-layout--pie {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .db-rp-pct--receivable,
+  :root:not([data-theme='light']) .db-rp-net.is-positive {
+    color: #a5b4fc;
+  }
+  :root:not([data-theme='light']) .db-rp-pct--payable,
+  :root:not([data-theme='light']) .db-rp-net.is-negative {
+    color: #fb923c;
+  }
+}
+
+:root[data-theme='dark'] .db-rp-pct--receivable,
+:root[data-theme='dark'] .db-rp-net.is-positive {
+  color: #a5b4fc;
+}
+:root[data-theme='dark'] .db-rp-pct--payable,
+:root[data-theme='dark'] .db-rp-net.is-negative {
+  color: #fb923c;
+}
+
+
+/* ==========================================================================
+   UI/UX Designer Polish: Harmonized Sapphire Blue + Warm Amber & Safe Bounds
+   ========================================================================== */
+
+.db-visual-tabs {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.db-pie-stage {
+  padding: 6px;
+  overflow: hidden;
+}
+
+.db-pie-svg {
+  width: 168px;
+  height: 168px;
+  filter: drop-shadow(0 8px 18px rgba(37, 99, 235, 0.14));
+}
+
+.db-rp-dot--receivable { background: #2563eb; }
+.db-rp-dot--payable { background: #f59e0b; }
+
+.db-rp-row--receivable.is-active {
+  border-color: rgba(37, 99, 235, 0.45);
+  background: rgba(37, 99, 235, 0.06);
+}
+
+.db-rp-row--payable.is-active {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.db-rp-pct--receivable {
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+}
+
+.db-rp-pct--payable {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+}
+
+.db-rp-net.is-positive {
+  background: linear-gradient(135deg, rgba(219, 234, 254, 0.65), rgba(224, 242, 254, 0.85));
+  color: #1e40af;
+}
+
+.db-rp-net.is-negative {
+  background: linear-gradient(135deg, rgba(254, 243, 199, 0.75), rgba(255, 237, 213, 0.85));
+  color: #b45309;
+}
+
+/* Softer, refined Ageing Ring Palette */
+.db-age--not_due { --age-color: #10b981; }
+.db-age--1_30 { --age-color: #38bdf8; }
+.db-age--31_60 { --age-color: #6366f1; }
+.db-age--61_90 { --age-color: #f59e0b; }
+.db-age--over_90 { --age-color: #ef4444; }
+
+.db-donut-seg {
+  stroke-linecap: round;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .db-rp-pct--receivable,
+  :root:not([data-theme='light']) .db-rp-net.is-positive {
+    color: #93c5fd;
+  }
+  :root:not([data-theme='light']) .db-rp-pct--payable,
+  :root:not([data-theme='light']) .db-rp-net.is-negative {
+    color: #fcd34d;
+  }
+}
+
+:root[data-theme='dark'] .db-rp-pct--receivable,
+:root[data-theme='dark'] .db-rp-net.is-positive {
+  color: #93c5fd;
+}
+:root[data-theme='dark'] .db-rp-pct--payable,
+:root[data-theme='dark'] .db-rp-net.is-negative {
+  color: #fcd34d;
+}
+
+
+/* ==========================================================================
+   Ageing Modern Horizontal Stacked & Meter Bar Visual
+   ========================================================================== */
+
+.db-age-modern {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.db-age-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+}
+
+.db-age-summary-left {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.db-age-summary-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.db-age-summary-total {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text-h);
+  font-variant-numeric: tabular-nums;
+}
+
+.db-age-bills-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.db-age-stacked-track {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  height: 12px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  overflow: hidden;
+}
+
+.db-age-stacked-seg {
+  border-radius: 999px;
+  transition: transform 0.18s var(--ease), filter 0.18s var(--ease);
+  cursor: pointer;
+}
+
+.db-age-stacked-seg.is-active {
+  filter: brightness(1.08);
+  transform: scaleY(1.12);
+}
+
+.db-age-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.db-age-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  background: var(--surface);
+  transition: border-color 0.16s var(--ease), background 0.16s var(--ease);
+}
+
+.db-age-row.is-empty {
+  opacity: 0.62;
+  background: var(--surface-2);
+}
+
+.db-age-row.is-active {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: var(--surface-hover);
+}
+
+.db-age-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.db-age-row-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.db-age-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.db-age-row-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.db-age-row-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.db-age-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.db-age-row-pct {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.db-age-row-amt {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-h);
+  font-variant-numeric: tabular-nums;
+}
+
+.db-age-meter-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.db-age-meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s var(--ease);
+}
+
+/* Tasteful Fintech Ageing Bucket Palette */
+.db-age-bg--not_due { background: linear-gradient(90deg, #34d399, #10b981); }
+.db-age-bg--1_30 { background: linear-gradient(90deg, #38bdf8, #0ea5e9); }
+.db-age-bg--31_60 { background: linear-gradient(90deg, #818cf8, #6366f1); }
+.db-age-bg--61_90 { background: linear-gradient(90deg, #fbbf24, #f59e0b); }
+.db-age-bg--over_90 { background: linear-gradient(90deg, #fb7185, #f43f5e); }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .db-age-bills-pill {
+    color: #93c5fd;
+  }
+}
+
+:root[data-theme='dark'] .db-age-bills-pill {
+  color: #93c5fd;
+}
+
+
+/* ==========================================================================
+   Compact Vertical Ageing Column Chart
+   ========================================================================== */
+
+.db-age-colchart {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.db-age-colchart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.db-age-cols {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px 12px 10px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+.db-age-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  cursor: default;
+}
+
+.db-age-col.is-empty {
+  opacity: 0.45;
+}
+
+.db-age-col-plot {
+  width: 100%;
+  height: 112px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 1px;
+}
+
+.db-age-col-val {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-h);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.db-age-col-bar {
+  width: min(36px, 72%);
+  border-radius: 8px 8px 2px 2px;
+  transition: transform 0.18s var(--ease), filter 0.18s var(--ease), height 0.3s var(--ease);
+}
+
+.db-age-col-bar.is-zero {
+  background: color-mix(in srgb, var(--text-muted) 25%, transparent);
+  border-radius: 4px;
+}
+
+.db-age-col.is-active .db-age-col-bar:not(.is-zero) {
+  filter: brightness(1.08);
+  transform: scaleY(1.04);
+}
+
+.db-age-col-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  text-align: center;
+}
+
+.db-age-col-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-h);
+  white-space: nowrap;
+}
+
+.db-age-col-meta {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .db-age-cols {
+    gap: 6px;
+    padding: 12px 8px 8px;
+  }
+
+  .db-age-col-name {
+    font-size: 10.5px;
+  }
+}
+
+
+/* ==========================================================================
+   Single-Screen Compact Desktop Density (Fits Above the Fold)
+   ========================================================================== */
+
+.db--modern .db-content {
+  gap: 10px;
+}
+
+.db--modern .db-hero-banner {
+  margin-bottom: 8px;
+}
+
+.db--modern .db-hero-greeting {
+  font-size: clamp(18px, 1.6vw, 22px);
+}
+
+.db--modern .db-hero-sub {
+  margin-top: 2px;
+  font-size: 12px;
+}
+
+.db--modern .db-insights-cta {
+  padding: 7px 14px;
+  border-radius: 12px;
+}
+
+.db--modern .db-insights-cta-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.db--modern .db-toolbar {
+  padding: 8px 14px;
+  margin-bottom: 10px;
+}
+
+.db--modern .db-section-title {
+  margin-bottom: 6px;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi {
+  min-height: 84px;
+  padding: 11px 14px 10px;
+  border-radius: 14px;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-value {
+  font-size: clamp(16px, 1.35vw, 20px);
+}
+
+.db--modern .db-kpi-grid--5 .db-spark {
+  width: 64px;
+  height: 22px;
+}
+
+.db--modern .db-tax-strip {
+  margin-top: 8px;
+  padding: 6px 14px;
+  border-radius: 12px;
+}
+
+.db--modern .db-tax-item {
+  padding: 4px 10px;
+}
+
+.db--modern .db-panel {
+  padding: 12px 14px;
+  border-radius: 14px;
+}
+
+.db--modern .db-panel-head {
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+}
+
+.db--modern .db-chart-plot {
+  height: 152px;
+  margin-bottom: 24px;
+}
+
+.db--modern .db-cash-modern {
+  gap: 10px;
+}
+
+.db--modern .db-cash-total-amount {
+  font-size: clamp(18px, 1.6vw, 23px);
+}
+
+.db--modern .db-cash-pills {
+  gap: 6px;
+  max-height: 132px;
+}
+
+.db--modern .db-cash-pill-row {
+  padding: 7px 10px;
+}
+
+.db--modern .db-cash-art-stage svg {
+  width: 92px;
+  height: 78px;
+}
+
+.db--modern .db-visual-tabs {
+  margin-bottom: 8px;
+  padding: 3px;
+}
+
+.db--modern .db-visual-tab {
+  padding: 4px 10px;
+  font-size: 11.5px;
+}
+
+.db--modern .db-rp-layout--pie {
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 14px;
+}
+
+.db--modern .db-pie-svg {
+  width: 136px;
+  height: 136px;
+}
+
+.db--modern .db-rp-cards {
+  gap: 6px;
+}
+
+.db--modern .db-rp-total-chip,
+.db--modern .db-rp-row,
+.db--modern .db-rp-net {
+  padding: 6px 10px;
+}
+
+.db--modern .db-age-colchart {
+  gap: 8px;
+}
+
+.db--modern .db-age-cols {
+  padding: 10px 10px 8px;
+}
+
+.db--modern .db-age-col-plot {
+  height: 82px;
+}
+
+.db--modern .db-table-scroll {
+  max-height: 162px;
+}
+
+.db--modern .db-table th,
+.db--modern .db-table td {
+  padding: 6px 8px;
+}
+
+
+/* ==========================================================================
+   True Zero-Scroll Single-Screen Desktop Layout
+   ========================================================================== */
+
+.db-overview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 6px;
+}
+
+.db-overview-bar .db-section-title {
+  margin-bottom: 0;
+}
+
+.db-tax-inline {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.db-tax-inline .db-tax-item {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.db--modern .db-content {
+  gap: 8px;
+}
+
+.db--modern .db-toolbar {
+  padding: 6px 14px;
+  margin-bottom: 8px;
+}
+
+.db--modern .db-kpi-grid--5 {
+  gap: 10px;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi {
+  min-height: 76px;
+  padding: 9px 12px 8px;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-icon {
+  width: 34px;
+  height: 34px;
+}
+
+.db--modern .db-grid--trend,
+.db--modern .db-grid--details {
+  gap: 10px;
+}
+
+.db--modern .db-panel {
+  padding: 10px 12px;
+}
+
+.db--modern .db-panel-head {
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+}
+
+.db--modern .db-panel-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.db--modern .db-chart-plot {
+  height: 120px;
+  margin-bottom: 20px;
+}
+
+.db--modern .db-cash-pills {
+  max-height: 118px;
+}
+
+.db--modern .db-cash-pill-row {
+  padding: 5px 10px;
+}
+
+.db--modern .db-cash-art-stage svg {
+  width: 82px;
+  height: 70px;
+}
+
+.db--modern .db-visual-tabs {
+  margin-bottom: 6px;
+}
+
+.db--modern .db-rp-layout--pie {
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.db--modern .db-pie-svg {
+  width: 116px;
+  height: 116px;
+}
+
+.db--modern .db-rp-cards {
+  gap: 5px;
+}
+
+.db--modern .db-rp-total-chip,
+.db--modern .db-rp-row,
+.db--modern .db-rp-net {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.db--modern .db-age-col-plot {
+  height: 70px;
+}
+
+.db--modern .db-table-scroll {
+  max-height: 126px;
+}
+
+.db--modern .db-table th,
+.db--modern .db-table td {
+  padding: 5px 8px;
+}
+
+
+/* ==========================================================================
+   Interactive Ranked Party Exposure Cards (Top Receivables / Top Payables)
+   ========================================================================== */
+
+.db-party-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 152px;
+  overflow-y: auto;
+}
+
+.db-party-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  transition: border-color 0.16s var(--ease), background 0.16s var(--ease), transform 0.16s var(--ease);
+}
+
+.db-party-card.is-active {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: var(--surface-hover);
+  transform: translateX(2px);
+}
+
+.db-party-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.db-party-id {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+}
+
+.db-party-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 800;
+  flex-shrink: 0;
+  letter-spacing: 0.02em;
+}
+
+.db-party-avatar.is-overdue {
+  background: rgba(244, 63, 94, 0.14);
+  color: #e11d48;
+}
+
+.db-party-avatar.is-blue {
+  background: rgba(37, 99, 235, 0.14);
+  color: #1d4ed8;
+}
+
+.db-party-avatar.is-amber {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+}
+
+.db-party-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.db-party-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-h);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.db-party-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.db-party-due {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.db-party-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.db-party-amt {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-h);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.db-party-bar-track {
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 65%, transparent);
+  overflow: hidden;
+}
+
+.db-party-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s var(--ease);
+}
+
+.db-party-bar-fill.is-overdue {
+  background: linear-gradient(90deg, #fb7185, #e11d48);
+}
+
+.db-party-bar-fill.is-blue {
+  background: linear-gradient(90deg, #60a5fa, #2563eb);
+}
+
+.db-party-bar-fill.is-amber {
+  background: linear-gradient(90deg, #fbbf24, #f59e0b);
+}
+
+@media (max-width: 560px) {
+  .db-party-card-top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .db-party-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .db-party-avatar.is-overdue { color: #fda4af; }
+  :root:not([data-theme='light']) .db-party-avatar.is-blue { color: #93c5fd; }
+  :root:not([data-theme='light']) .db-party-avatar.is-amber { color: #fcd34d; }
+}
+
+:root[data-theme='dark'] .db-party-avatar.is-overdue { color: #fda4af; }
+:root[data-theme='dark'] .db-party-avatar.is-blue { color: #93c5fd; }
+:root[data-theme='dark'] .db-party-avatar.is-amber { color: #fcd34d; }
+
+
+/* Eliminate tiny 10-20px vertical overflow on desktop viewports */
+.db.db--modern {
+  min-height: auto;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi {
+  min-height: 70px;
+  padding: 8px 12px 7px;
+}
+
+.db--modern .db-panel {
+  padding: 8px 12px;
+}
+
+.db--modern .db-panel-head {
+  padding-bottom: 5px;
+  margin-bottom: 6px;
+}
+
+.db--modern .db-chart-plot {
+  height: 108px;
+  margin-bottom: 18px;
+}
+
+
+/* ==========================================================================
+   Clean White KPI Cards with Soft Icon Tint & Full-Width Bottom Sparkline
+   ========================================================================== */
+
+.db--modern .db-kpi-grid--5 .db-kpi {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 10px 12px 0;
+  min-height: 92px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.06);
+  overflow: hidden;
+}
+
+.db-kpi-clean-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 6px;
+}
+
+.db-kpi-clean-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--k-badge) 13%, transparent);
+  color: var(--k-badge);
+  box-shadow: none;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-value {
+  font-size: clamp(16px, 1.35vw, 19px);
+  font-weight: 800;
+  color: var(--text-h);
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.db-kpi-spark--full {
+  position: static;
+  display: block;
+  width: calc(100% + 24px);
+  margin: 0 -12px;
+  height: 24px;
+  opacity: 0.95;
+}
+
+.db-kpi-spark--full .db-spark {
+  width: 100%;
+  height: 24px;
+  display: block;
+}
+
+
+/* Fix sparkline specificity so full-width bottom wave never overlaps KPI labels */
+.db--modern .db-kpi-grid--5 .db-kpi-clean-body {
+  padding-bottom: 4px;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-spark.db-kpi-spark--full {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  display: block;
+  width: calc(100% + 24px);
+  margin: 2px -12px 0;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-spark.db-kpi-spark--full .db-spark {
+  width: 100%;
+  height: 22px;
+  display: block;
+}
+
+
+/* Pull dashboard up into top main-content padding & remove remaining ~55px overflow on desktop */
+@media (min-width: 1081px) {
+  .db.db--modern {
+    margin-top: -14px;
+  }
+}
+
+.db--modern .db-panel-head > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+
+.db--modern .db-content {
+  gap: 6px;
+}
+
+.db--modern .db-toolbar {
+  padding: 5px 12px;
+  margin-bottom: 6px;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi {
+  min-height: 64px;
+  padding: 7px 12px 0;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-clean-body {
+  padding-bottom: 2px;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-spark.db-kpi-spark--full,
+.db--modern .db-kpi-grid--5 .db-kpi-spark.db-kpi-spark--full .db-spark {
+  height: 18px;
+}
+
+.db--modern .db-chart-plot {
+  height: 94px;
+  margin-bottom: 16px;
+}
+
+.db--modern .db-pie-svg {
+  width: 104px;
+  height: 104px;
+}
+
+.db--modern .db-rp-layout--pie {
+  grid-template-columns: 116px minmax(0, 1fr);
+}
+
+.db--modern .db-party-list {
+  max-height: 120px;
+  gap: 5px;
+}
+
+.db--modern .db-party-card {
+  padding: 6px 10px;
+}
