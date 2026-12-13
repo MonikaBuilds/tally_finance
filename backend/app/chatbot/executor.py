@@ -10,9 +10,8 @@ from app.chatbot.tool_registry import TOOL_FUNCTIONS
 from app.security.permissions import (
     SENSITIVE_LEDGER_GROUPS,
     can_execute_tool,
-    get_required_permission,
+    get_tool_denial_message,
     requires_sensitive_data,
-    user_has_permission,
     user_has_sensitive_data_access,
 )
 from app.cache.config import cache_settings
@@ -387,20 +386,12 @@ async def execute_tool(
         user_id=user_id,
         tool_name=tool_name,
     ):
-        req_perm = get_required_permission(tool_name)
-        if (
-            user_id
-            and req_perm
-            and requires_sensitive_data(tool_name, arguments)
-            and user_has_permission(user_id, req_perm)
-            and not user_has_sensitive_data_access(user_id)
-        ):
-            return _auth_denied(_SENSITIVE_DATA_DENIAL_MESSAGE)
-
-        perm_label = f"'{req_perm.title()}'" if req_perm else "this type of financial"
         return _auth_denied(
-            f"You are not authorized to access {perm_label} data. "
-            "Please contact your administrator to request access."
+            get_tool_denial_message(
+                user_id,
+                tool_name,
+                arguments,
+            )
         )
 
     try:

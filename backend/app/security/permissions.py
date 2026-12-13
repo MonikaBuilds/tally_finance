@@ -660,6 +660,47 @@ def user_has_permission(
 
 SENSITIVE_DATA_PERMISSION = "sensitive_data"
 
+
+def user_has_explicit_permission(
+    user_id: str,
+    permission_code: str,
+) -> bool:
+    """
+    Return True only when the exact permission row is assigned.
+
+    Unlike `user_has_permission`, this does NOT expand the legacy
+    `financial` bundle into the granular report codes. It is used for
+    report toggles that must be honoured exactly (dashboard blocks, chat
+    receivables/payables).
+    """
+    if not user_id or not permission_code:
+        return False
+
+    if is_superadmin(user_id):
+        return True
+
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute(
+            """
+            SELECT 1
+            FROM user_permissions up
+            INNER JOIN permissions p
+                ON p.permission_id = up.permission_id
+            WHERE up.user_id = %s
+              AND p.permission_code = %s
+            LIMIT 1
+            """,
+            (user_id, permission_code),
+        )
+        return cursor.fetchone() is not None
+
+    finally:
+        cursor.close()
+        connection.close()
+
 # Chatbot tools that expose confidential financial, banking, profitability,
 # statement, or tax figures and therefore require `sensitive_data` for
 # non-admin users.
@@ -708,6 +749,39 @@ SENSITIVE_MONTHLY_METRICS: frozenset[str] = frozenset({
     "expenses",
     "net_profit",
 })
+
+# Chat tools that must follow the granular report toggles exactly for
+# standard users. The legacy `financial` bundle must not unlock these:
+# turning "Receivables"/"Payables"/"Pending Invoices" off really hides the
+# data in the AI Assistant, matching the dashboard rules.
+# Admins and superadmins keep full access.
+STRICT_CHATBOT_TOOL_PERMISSIONS: dict[str, tuple[str, ...]] = {
+    # Receivables
+    "get_receivables": ("receivables",),
+    "get_aged_receivables": ("receivables",),
+    "get_overdue_receivables": ("receivables",),
+    "get_top_receivables": ("receivables",),
+    "get_highest_receivable": ("receivables",),
+    "get_customer_statement": ("receivables",),
+    "get_credit_note_transactions": ("receivables",),
+    # Payables
+    "get_payables": ("payables",),
+    "get_aged_payables": ("payables",),
+    "get_overdue_payables": ("payables",),
+    "get_top_payables": ("payables",),
+    "get_highest_payable": ("payables",),
+    "get_supplier_statement": ("payables",),
+    "get_debit_note_transactions": ("payables",),
+    # Combined views need both sides, otherwise a permitted total could
+    # reveal the side the user is not allowed to see.
+    "get_outstanding_summary": ("receivables", "payables"),
+    "get_party_outstanding_summary": ("receivables", "payables"),
+    # Pending invoices
+    "get_pending_invoices": ("pending_invoices",),
+    "get_invoice_details": ("pending_invoices",),
+    "get_invoice_status": ("pending_invoices",),
+    "get_overdue_invoices": ("pending_invoices",),
+}
 
 # Tally ledger parent groups whose balances/transactions expose sensitive
 # bank, cash, tax, revenue, expense, or profit & loss information.
@@ -772,6 +846,34 @@ def user_has_sensitive_data_access(
     )
 
 
+def _has_chat_tool_permission(
+    user_id: str,
+    tool_name: str,
+) -> bool:
+    """
+    Permission check for one chatbot tool.
+
+    Tools in STRICT_CHATBOT_TOOL_PERMISSIONS follow the granular report
+    toggles exactly; legacy bundles such as `financial` do not apply.
+    Other tools keep the existing bundle + sensitive_data behaviour.
+    """
+    strict_codes = STRICT_CHATBOT_TOOL_PERMISSIONS.get(tool_name)
+
+    if strict_codes:
+        if is_superadmin(user_id) or is_admin(user_id):
+            return True
+        return all(
+            user_has_explicit_permission(user_id, code)
+            for code in strict_codes
+        )
+
+    required_permission = get_required_permission(tool_name)
+    if required_permission is None:
+        return False
+
+    return user_has_permission(user_id, required_permission)
+
+
 def can_execute_tool(
     user_id: str,
     tool_name: str,
@@ -779,35 +881,22 @@ def can_execute_tool(
     """
     Decide whether a user may execute a chatbot tool.
 
-    Superadmin may execute every mapped tool.
-
-    Admin and normal users require the permission
-    assigned to the requested tool.
-
+    Superadmin may execute every mapped tool. Admin keeps full access.
+    Standard users must hold the tool's permission; tools in
+    STRICT_CHATBOT_TOOL_PERMISSIONS need the exact granular report code,
+    so the legacy `financial` bundle cannot unlock receivables/payables.
     Unknown or unmapped tools are denied.
     """
     if not user_id or not tool_name:
         return False
 
-    # Fail closed: every executable tool must have
-    # an explicit permission mapping.
-    required_permission = get_required_permission(
-        tool_name
-    )
-
-    if required_permission is None:
+    if not _has_chat_tool_permission(user_id, tool_name):
         return False
 
-    # Superadmin has full access to mapped tools.
-    if is_superadmin(user_id):
+    if is_superadmin(user_id) or is_admin(user_id):
         return True
 
-    # Admin and User must have the permission
-    # required by this tool.
-    return user_has_permission(
-        user_id,
-        required_permission,
-    ) and (
+    return (
         not requires_sensitive_data(tool_name)
         or user_has_sensitive_data_access(user_id)
     )
@@ -825,15 +914,11 @@ def can_execute_tool_with_args(
     if not user_id or not tool_name:
         return False
 
-    required_permission = get_required_permission(tool_name)
-    if required_permission is None:
+    if not _has_chat_tool_permission(user_id, tool_name):
         return False
 
-    if is_superadmin(user_id):
+    if is_superadmin(user_id) or is_admin(user_id):
         return True
-
-    if not user_has_permission(user_id, required_permission):
-        return False
 
     if requires_sensitive_data(tool_name, arguments):
         return user_has_sensitive_data_access(user_id)
@@ -850,13 +935,32 @@ def get_tool_denial_message(
     Return a clear authorization error message explaining which permission
     is missing for a denied chatbot tool.
     """
-    req_perm = get_required_permission(tool_name)
+    strict_codes = STRICT_CHATBOT_TOOL_PERMISSIONS.get(tool_name)
+
+    if strict_codes:
+        label = " + ".join(
+            code.replace("_", " ").title() for code in strict_codes
+        )
+        has_required = bool(user_id) and (
+            is_superadmin(user_id)
+            or is_admin(user_id)
+            or all(
+                user_has_explicit_permission(user_id, code)
+                for code in strict_codes
+            )
+        )
+    else:
+        req_perm = get_required_permission(tool_name)
+        label = req_perm.title() if req_perm else "this type of financial"
+        has_required = bool(user_id and req_perm) and user_has_permission(
+            user_id,
+            req_perm,
+        )
+
     if (
-        user_id
-        and req_perm
-        and user_has_permission(user_id, req_perm)
+        has_required
         and requires_sensitive_data(tool_name, arguments)
-        and not user_has_sensitive_data_access(user_id)
+        and not user_has_sensitive_data_access(user_id or "")
     ):
         return (
             "You are not authorized to access sensitive financial data "
@@ -864,9 +968,8 @@ def get_tool_denial_message(
             "Please contact your administrator to request access."
         )
 
-    perm_label = f"'{req_perm.title()}'" if req_perm else "this type of financial"
     return (
-        f"You are not authorized to access {perm_label} data. "
+        f"You are not authorized to access '{label}' data. "
         "Please contact your administrator to request access."
     )
 

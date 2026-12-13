@@ -120,7 +120,14 @@ async def test_unauthorized_tool_is_blocked(
     )
 
     # Permission denial is a unit test; do not query MySQL for its label.
-    monkeypatch.setattr(executor, "get_required_permission", lambda tool_name: "banking")
+    monkeypatch.setattr(
+        executor,
+        "get_tool_denial_message",
+        lambda user_id, tool_name, arguments=None: (
+            "You are not authorized to access 'Banking' data. "
+            "Please contact your administrator to request access."
+        ),
+    )
 
     result = await execute_tool(
         "get_bank_balance",

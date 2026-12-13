@@ -53,6 +53,11 @@ def test_requires_sensitive_data_covers_all_confidential_tools():
         "get_tds_payable",
         "get_tds_receivable",
         "get_tds_transactions",
+        # Ledger / day book / payment flows
+        "get_day_book",
+        "get_ledger_list",
+        "get_payment_transactions",
+        "get_receipt_transactions",
     }
     assert expected_sensitive == SENSITIVE_CHATBOT_TOOLS
 
@@ -86,8 +91,26 @@ def test_normal_user_restricted_without_sensitive_data_permission():
 
     try:
         assert user_has_sensitive_data_access("user-002") is False
-        # Non-sensitive tools remain allowed
+
+        # Legacy bundles must NOT unlock report-specific chat tools: the
+        # exact Receivables/Payables toggle is required, matching the
+        # dashboard rules.
+        remove_permission_from_user("user-002", "receivables")
+        remove_permission_from_user("user-002", "payables")
+        assert can_execute_tool("user-002", "get_receivables") is False
+        assert can_execute_tool("user-002", "get_payables") is False
+        assert can_execute_tool("user-002", "get_outstanding_summary") is False
+
+        assert assign_permission_to_user("user-002", "receivables") is True
         assert can_execute_tool("user-002", "get_receivables") is True
+        # A combined totals tool still needs both sides.
+        assert can_execute_tool("user-002", "get_outstanding_summary") is False
+
+        assert assign_permission_to_user("user-002", "payables") is True
+        assert can_execute_tool("user-002", "get_payables") is True
+        assert can_execute_tool("user-002", "get_outstanding_summary") is True
+
+        # Non-report tools keep their previous behaviour.
         assert can_execute_tool("user-002", "get_stock_summary") is True
         assert can_execute_tool_with_args("user-002", "get_monthly_summary", {"metric": "purchases"}) is True
 
@@ -111,6 +134,8 @@ def test_normal_user_restricted_without_sensitive_data_permission():
         remove_permission_from_user("user-002", SENSITIVE_DATA_PERMISSION)
         remove_permission_from_user("user-002", "banking")
         remove_permission_from_user("user-002", "tax")
+        remove_permission_from_user("user-002", "receivables")
+        remove_permission_from_user("user-002", "payables")
 
 
 def test_admin_role_has_sensitive_data_access_without_explicit_assignment():
