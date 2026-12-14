@@ -290,11 +290,9 @@ function ActivityLogTab() {
       <div className="um-header-row um-header-row--compact">
         <div>
           <h1>Activity Logs</h1>
-          <p>
-            {selectedUsername
-              ? `Showing recorded logins, downloads, and changes for @${selectedUsername}.`
-              : 'Monitor logins, report downloads, and permission changes across your organization.'}
-          </p>
+          {selectedUsername && (
+            <p>{`Showing recorded logins, downloads, and changes for @${selectedUsername}.`}</p>
+          )}
         </div>
 
         <div className="audit-header-actions">

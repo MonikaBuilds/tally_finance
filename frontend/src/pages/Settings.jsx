@@ -96,10 +96,7 @@ function Settings({ currentUser, onPasswordChanged }) {
   if (routeState.view === 'hub') {
     return (
       <div className="settings-page settings-hub-page">
-        <PageHeader
-          title="Settings"
-          subtitle="Manage your security, workspace appearance, and organization access"
-        />
+        <PageHeader title="Settings" />
         <SettingsRowList
           items={visibleNav}
           onNavigate={(path) => navigate(path)}

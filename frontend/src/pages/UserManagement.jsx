@@ -753,9 +753,6 @@ function UserManagement({
         <div className="um-header-row um-header-row--compact">
           <div>
             <h1>Users</h1>
-            <p>
-              Manage user accounts, company access, and Tally module permissions.
-            </p>
           </div>
 
           {isSuperadmin && (
