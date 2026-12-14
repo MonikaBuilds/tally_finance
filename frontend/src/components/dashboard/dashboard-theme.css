@@ -3532,7 +3532,7 @@
 
 
 /* ==========================================================================
-   Unified Border-Radius System (15px Boxes/Cards, 10px Buttons/Controls)
+   Unified Border-Radius System (10px Boxes/Cards, 15px View-all & Action Controls)
    ========================================================================== */
 
 .db--modern .db-toolbar,
@@ -3545,7 +3545,7 @@
 .db--modern .db-age-cols,
 .db--modern .db-party-card,
 .db--modern .db-tax-inline .db-tax-item {
-  border-radius: 15px;
+  border-radius: 10px;
 }
 
 .db--modern .db-panel-link,
@@ -3558,7 +3558,7 @@
 .db--modern .db-visual-tab,
 .db--modern .db-toolbar-actions .export-btn,
 .db--modern .db-hide {
-  border-radius: 10px;
+  border-radius: 15px;
 }
 
 
