@@ -75,7 +75,7 @@ function LedgerMonthDetail() {
   )
 
   const report = response?.report
-  const entries = report?.entries || []
+  const entries = useMemo(() => report?.entries || [], [report])
 
   const rows = useMemo(() => {
     if (!report) return []

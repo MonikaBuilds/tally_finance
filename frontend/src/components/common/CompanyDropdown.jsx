@@ -45,9 +45,6 @@ export function CompanySelect({
     if (open && options.length > 5) {
       searchRef.current?.focus()
     }
-    if (!open) {
-      setQuery('')
-    }
   }, [open, options.length])
 
   const filtered = useMemo(() => {
@@ -147,9 +144,6 @@ export function CompanyMultiSelect({
     if (open && options.length > 5) {
       searchRef.current?.focus()
     }
-    if (!open) {
-      setQuery('')
-    }
   }, [open, options.length])
 
   const filtered = useMemo(() => {
@@ -175,7 +169,11 @@ export function CompanyMultiSelect({
       <button
         type="button"
         className="custom-company-trigger custom-company-multiselect-trigger"
-        onClick={() => !disabled && setOpen((prev) => !prev)}
+        onClick={() => {
+          if (disabled) return
+          if (!open) setQuery('')
+          setOpen((prev) => !prev)
+        }}
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}

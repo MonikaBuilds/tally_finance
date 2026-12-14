@@ -13,6 +13,7 @@ from app.chatbot.intent_router import detect_local_intent
 from app.chatbot.formatter import format_tool_response
 from app.api import chat
 from app.security.auth import UserContext, get_current_user
+from app.security.export_guard import export_guard
 
 
 @pytest.fixture(autouse=True)
@@ -61,6 +62,9 @@ async def test_excel_route_auth_scope_and_revoked_permission(monkeypatch):
     with TestClient(app) as client:
         assert client.get(link['url']).status_code == 401
         app.dependency_overrides[get_current_user] = lambda: UserContext(user_id='alice',allowed_companies=('ABC',),organization_id='org')
+        # S8 export permission is covered by separate tests; this test is about
+        # auth scope, so bypass the export gate and return the signed-in user.
+        app.dependency_overrides[export_guard] = lambda: app.dependency_overrides[get_current_user]()
         monkeypatch.setattr(chat,'can_execute_tool',lambda *_: True)
         response=client.get(link['url']); assert response.status_code == 200
         assert response.content.startswith(b'PK') and response.headers['cache-control'] == 'no-store'

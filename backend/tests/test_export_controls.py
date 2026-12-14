@@ -39,6 +39,11 @@ def as_user(monkeypatch):
             "user_has_permission",
             lambda user_id, code: "superadmin" in roles or code in granted,
         )
+        monkeypatch.setattr(
+            permissions,
+            "user_has_explicit_permission",
+            lambda user_id, code: "superadmin" in roles or code in granted,
+        )
         # The guard imports user_has_permission by name; patch its reference too.
         monkeypatch.setattr(
             export_guard,
@@ -105,7 +110,7 @@ def test_daily_limit_defaults_and_env(monkeypatch):
 
 def test_export_without_export_permission_is_refused(as_user, no_limit):
     # Has the category permissions to see the report, but NOT 'export'.
-    as_user("financial", "sensitive_data")
+    as_user("profit_loss", "sensitive_data")
 
     response = TestClient(app).get(
         "/api/v1/reports/profit-loss/export/xlsx",
@@ -118,7 +123,7 @@ def test_export_without_export_permission_is_refused(as_user, no_limit):
 
 def test_non_export_report_route_still_works_without_export_permission(as_user, no_limit, monkeypatch):
     """The guard must not block ordinary page requests."""
-    as_user("financial", "sensitive_data")
+    as_user("profit_loss", "sensitive_data")
 
     from app.api import reports
     from app.cache.config import cache_settings
@@ -142,7 +147,7 @@ def test_non_export_report_route_still_works_without_export_permission(as_user, 
 # ------------------------------------------------------------------
 
 def test_export_refused_when_daily_limit_reached(as_user, monkeypatch):
-    as_user("financial", "sensitive_data", "export")
+    as_user("profit_loss", "sensitive_data", "export")
     monkeypatch.setattr(export_guard, "daily_limit", lambda: 3)
 
     # Already at the cap for today.
@@ -166,7 +171,7 @@ def test_export_refused_when_daily_limit_reached(as_user, monkeypatch):
 
 def test_limit_fails_open_when_redis_unavailable(as_user, monkeypatch):
     """Redis None (offline) must allow the export."""
-    as_user("financial", "sensitive_data", "export")
+    as_user("profit_loss", "sensitive_data", "export")
     monkeypatch.setattr(export_guard, "daily_limit", lambda: 5)
 
     async def no_redis(_org, _user, _limit):
@@ -244,7 +249,7 @@ def test_endpoint_export_has_no_watermark(as_user, no_limit, monkeypatch):
     """End-to-end: a real download is clean - no watermark sheet in the file."""
     from openpyxl import load_workbook
 
-    as_user("financial", "sensitive_data", "export")
+    as_user("profit_loss", "sensitive_data", "export")
 
     from app.api import reports
     from app.cache.config import cache_settings
@@ -274,7 +279,7 @@ def test_endpoint_export_has_no_watermark(as_user, no_limit, monkeypatch):
 
 def test_export_is_audited_by_app_audit(as_user, no_limit, monkeypatch):
     """The app.audit middleware must record a REPORT_EXPORT event for the download."""
-    as_user("financial", "sensitive_data", "export")
+    as_user("profit_loss", "sensitive_data", "export")
 
     from app.api import reports
     from app.cache.config import cache_settings
@@ -310,7 +315,7 @@ def test_export_is_audited_by_app_audit(as_user, no_limit, monkeypatch):
 
 def test_denied_export_is_audited_as_denied(as_user, no_limit, monkeypatch):
     """A blocked download (no export permission) is still audited, as DENIED."""
-    as_user("financial", "sensitive_data")
+    as_user("profit_loss", "sensitive_data")
 
     captured = {}
 

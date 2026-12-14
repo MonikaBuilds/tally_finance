@@ -34,8 +34,14 @@ async def test_session_store_save_and_get():
 
 
 @pytest.mark.asyncio
-async def test_follow_up_show_all_items_from_session():
+async def test_follow_up_show_all_items_from_session(monkeypatch):
     """Verify 'Show all items' resolves from session memory without extra Tally calls."""
+    # This test is about session memory, not RBAC; the synthetic user has no
+    # database permission row, so allow the follow-up permission recheck.
+    monkeypatch.setattr(
+        "app.chatbot.service.can_execute_tool",
+        lambda *args, **kwargs: True,
+    )
     session_id = "test_sess_pnl"
     mock_pnl_data = {
         "left": [

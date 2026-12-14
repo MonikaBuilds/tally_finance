@@ -59,6 +59,11 @@ def as_user(monkeypatch):
             "user_has_permission",
             lambda user_id, code: "superadmin" in roles or code in granted,
         )
+        monkeypatch.setattr(
+            permissions,
+            "user_has_explicit_permission",
+            lambda user_id, code: "superadmin" in roles or code in granted,
+        )
         return user
 
     yield _sign_in
@@ -121,24 +126,24 @@ def test_inventory_routes_require_inventory_not_financial(as_user):
 
 
 @pytest.mark.parametrize(
-    "path",
+    "path, expected_code",
     [
-        "/api/v1/reports/profit-loss",
-        "/api/v1/reports/balance-sheet",
-        "/api/v1/reports/trial-balance",
-        "/api/v1/reports/receivables",
-        "/api/v1/reports/payables",
-        "/api/v1/reports/day-book",
-        "/api/v1/reports/profit-loss/export/xlsx",
+        ("/api/v1/reports/profit-loss", "profit_loss"),
+        ("/api/v1/reports/balance-sheet", "balance_sheet"),
+        ("/api/v1/reports/trial-balance", "trial_balance"),
+        ("/api/v1/reports/receivables", "receivables"),
+        ("/api/v1/reports/payables", "payables"),
+        ("/api/v1/reports/day-book", "day_book"),
+        ("/api/v1/reports/profit-loss/export/xlsx", "profit_loss"),
     ],
 )
-def test_inventory_only_user_is_refused_financial_data(as_user, path):
+def test_inventory_only_user_is_refused_financial_data(as_user, path, expected_code):
     as_user("inventory")
 
     response = TestClient(app).get(path, params={"company_name": "ABC Pvt Ltd"})
 
     assert response.status_code == 403
-    assert "financial" in response.json()["detail"]
+    assert expected_code in response.json()["detail"]
 
 
 def test_inventory_only_user_is_refused_dashboard(as_user):
@@ -168,7 +173,8 @@ def test_permitted_user_reaches_the_report(as_user, monkeypatch):
     from app.api import reports
     from app.cache.config import cache_settings
 
-    as_user("financial")
+    # P&L follows the granular report toggle plus sensitive-data clearance.
+    as_user("profit_loss", "sensitive_data")
     monkeypatch.setattr(cache_settings, "REDIS_CACHE_ENABLED", False)
     monkeypatch.setattr(reports, "_resolve_org_id", lambda user: "qa-org")
 

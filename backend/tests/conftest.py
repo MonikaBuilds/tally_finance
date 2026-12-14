@@ -151,6 +151,11 @@ def token_only_auth(monkeypatch):
         "user_has_permission",
         lambda user_id, permission_code: True,
     )
+    monkeypatch.setattr(
+        permissions,
+        "user_has_explicit_permission",
+        lambda user_id, permission_code: True,
+    )
     auth.invalidate_user_state()
     yield
     auth.invalidate_user_state()

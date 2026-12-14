@@ -135,11 +135,19 @@ def require_permission(permission_code: str):
         if not get_auth_settings().auth_enabled:
             return current_user
 
-        allowed = await run_in_threadpool(
-            user_has_permission,
-            current_user.user_id,
-            permission_code,
-        )
+        if permission_code == SENSITIVE_DATA_PERMISSION:
+            # Admins and superadmins have full clearance; standard users
+            # need the explicit `sensitive_data` grant.
+            allowed = await run_in_threadpool(
+                user_has_sensitive_data_access,
+                current_user.user_id,
+            )
+        else:
+            allowed = await run_in_threadpool(
+                user_has_permission,
+                current_user.user_id,
+                permission_code,
+            )
 
         if not allowed:
             raise HTTPException(
