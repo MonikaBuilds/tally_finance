@@ -25,8 +25,8 @@ const TYPE_FILTERS = [
  *
  *   Date | Ref. No. | Party's Name | Pending Amount | Due on | Overdue by days
  *
- * Double-click a bill to see the vouchers behind it (Purchase / Sales /
- * Payment / Receipt ... with amount Cr/Dr); double-click a voucher to open
+ * Click a bill to see the vouchers behind it (Purchase / Sales /
+ * Payment / Receipt ... with amount Cr/Dr); click a voucher to open
  * it. Receivable and payable bills are listed together; the Type column and
  * the filter above the table tell them apart.
  *

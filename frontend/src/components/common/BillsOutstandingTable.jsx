@@ -66,10 +66,10 @@ function VoucherRows({ transaction, party, onOpen, showType = false }) {
     <>
       <tr
         className="bills-voucher-row"
-        onDoubleClick={clickable ? () => onOpen(query) : undefined}
+        onClick={clickable ? () => onOpen(query) : undefined}
         onKeyDown={clickable ? (event) => onEnterOrSpace(event, () => onOpen(query)) : undefined}
         tabIndex={clickable ? 0 : undefined}
-        title={clickable ? 'Double-click to open the voucher' : undefined}
+        title={clickable ? 'Click to open the voucher' : undefined}
       >
         <td>{formatDate(transaction.voucher_date)}</td>
         <td>{transaction.voucher_type}</td>
@@ -109,10 +109,10 @@ function VoucherRows({ transaction, party, onOpen, showType = false }) {
  *
  *   Date | Ref. No. | Party's Name | Pending Amount | Due on | Overdue by days
  *
- * Double-click a bill  -> the vouchers that make it up appear directly
- *                         under it (Purchase / Sales / Payment / Receipt
- *                         ... with Cr/Dr), as Tally shows them.
- * Double-click a voucher -> the Accounting Voucher page for that voucher.
+ * Click a bill  -> the vouchers that make it up appear directly
+ *                  under it (Purchase / Sales / Payment / Receipt
+ *                  ... with Cr/Dr), as Tally shows them.
+ * Click a voucher -> the Accounting Voucher page for that voucher.
  *
  * Every figure comes from the server (/reports/receivables or
  * /reports/payables); nothing is hardcoded here. No new route is added:
@@ -171,11 +171,11 @@ function BillsOutstandingTable({ bills, showType = false }) {
               <Fragment key={key}>
                 <tr
                   className={`data-table-row--clickable${isOpen ? ' bill-row--focused' : ''}`}
-                  onDoubleClick={() => toggle(key)}
+                  onClick={() => toggle(key)}
                   onKeyDown={(event) => onEnterOrSpace(event, () => toggle(key))}
                   tabIndex={0}
                   aria-expanded={isOpen}
-                  title="Double-click to see the vouchers behind this bill"
+                  title="Click to see the vouchers behind this bill"
                 >
                   <td>
                     <span className="bills-chevron">
