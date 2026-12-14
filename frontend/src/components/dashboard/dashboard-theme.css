@@ -3143,3 +3143,317 @@
 .db--modern .db-party-card {
   padding: 6px 10px;
 }
+
+
+/* Bold & Highlighted Typography for All Headings, KPI Labels, Tax & Presets */
+.db--modern .db-title-row h1,
+.db--modern .db-section-title {
+  font-weight: 800;
+  color: var(--text-h);
+}
+
+.db--modern .db-panel-title,
+.db--modern .db-panel-head h3 {
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-label {
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.db--modern .db-tax-name {
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.db--modern .db-presets button {
+  font-weight: 600;
+}
+
+
+/* ==========================================================================
+   Highlighted Typography & Larger Important Metrics
+   ========================================================================== */
+
+.db--modern .db-title-row h1 {
+  font-size: clamp(19px, 1.5vw, 22px);
+  font-weight: 800;
+  color: var(--text-h);
+}
+
+.db--modern .db-section-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text-h);
+  letter-spacing: -0.01em;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-value {
+  font-size: clamp(18px, 1.5vw, 22px);
+  font-weight: 800;
+  color: var(--text-h);
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.db--modern .db-panel-head h3,
+.db--modern .db-panel-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--text-h);
+}
+
+.db--modern .db-tax-inline .db-tax-item {
+  font-size: 12.5px;
+  padding: 4px 12px;
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--border));
+}
+
+.db--modern .db-tax-val {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-h);
+}
+
+.db--modern .db-cash-total-amount {
+  font-size: clamp(20px, 1.7vw, 25px);
+  font-weight: 800;
+  color: var(--accent-text);
+}
+
+.db--modern .db-cash-pill-val,
+.db--modern .db-rp-amount,
+.db--modern .db-party-amt {
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.db--modern .db-party-name {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.db--modern .db-visual-tab.is-active {
+  font-weight: 700;
+  color: var(--accent-text);
+}
+
+
+/* ==========================================================================
+   Bug Fixes: Panel.jsx Selectors, Chart Y-Axis Breathing Room,
+   Sparkline Bottom Margin, and Mobile Pie Stacking
+   ========================================================================== */
+
+.db--modern .db-panel-titles {
+  min-width: 0;
+  flex: 1;
+}
+
+.db--modern .db-panel-titles h2 {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--text-h);
+}
+
+.db--modern .db-panel-titles p {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Reclaim subtitle line height for cleaner Sales vs Purchases Y-axis spacing */
+.db--modern .db-chart-plot {
+  height: 110px;
+  margin-bottom: 18px;
+}
+
+/* Keep flat/zero sparklines visibly above the card's bottom border */
+.db--modern .db-kpi-grid--5 .db-kpi-spark.db-kpi-spark--full {
+  padding-bottom: 3px;
+  height: 21px;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-spark.db-kpi-spark--full .db-spark {
+  height: 18px;
+}
+
+/* Fix mobile stacking specificity for Receivables vs Payables Pie card */
+@media (max-width: 640px) {
+  .db--modern .db-rp-layout--pie {
+    grid-template-columns: 1fr;
+  }
+
+  .db--modern .db-panel-titles p {
+    white-space: normal;
+  }
+}
+
+
+/* Add balanced breathing room between dashboard rows and cards */
+.db--modern .db-content {
+  gap: 12px;
+}
+
+.db--modern .db-kpi-grid--5,
+.db--modern .db-grid--trend,
+.db--modern .db-grid--details {
+  gap: 12px;
+}
+
+.db--modern .db-chart-plot {
+  height: 104px;
+}
+
+
+/* ==========================================================================
+   KPI Card Polish: Smooth Inset Sparklines, Baseline Fallback & Hover Chevrons
+   ========================================================================== */
+
+.db--modern .db-kpi-grid--5 .db-kpi {
+  justify-content: flex-start;
+  gap: 2px;
+  min-height: 82px;
+  padding: 9px 12px 6px;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-clean-body {
+  padding-bottom: 0;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-spark.db-kpi-spark--full {
+  width: 100%;
+  margin: 4px 0 0;
+  padding-bottom: 0;
+  height: 20px;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-spark.db-kpi-spark--full .db-spark {
+  height: 20px;
+}
+
+.db-kpi-spark-baseline {
+  display: block;
+  width: 100%;
+  height: 2px;
+  margin-top: 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--k-badge) 30%, transparent);
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-chevron {
+  opacity: 0;
+  transition: opacity 0.16s var(--ease), transform 0.16s var(--ease);
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi--link:hover .db-kpi-chevron,
+.db--modern .db-kpi-grid--5 .db-kpi--link:focus-visible .db-kpi-chevron {
+  opacity: 1;
+}
+
+
+/* Highlighted Top Heading beside KPI Icon for instant readability from afar */
+.db-kpi-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-clean-top {
+  margin-bottom: 4px;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-label {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--k-badge);
+  letter-spacing: -0.01em;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-value {
+  font-size: clamp(19px, 1.6vw, 23px);
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+
+/* ==========================================================================
+   Chart Y-Axis Alignment & Legend Spacing Fix
+   ========================================================================== */
+
+.db--modern .db-chart-body {
+  padding-bottom: 22px;
+}
+
+.db--modern .db-chart-plot {
+  height: 108px;
+  margin-bottom: 0;
+}
+
+.db--modern .db-chart-axis {
+  height: 108px;
+}
+
+.db--modern .db-chart--grouped .db-legend {
+  margin-top: 6px;
+}
+
+
+/* ==========================================================================
+   Final UI/UX Polish: Unified Button Radius, Date Divider & Cash Mix Bar
+   ========================================================================== */
+
+.db--modern .db-panel-link {
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-weight: 600;
+}
+
+.db-range-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border-strong);
+  flex-shrink: 0;
+}
+
+.db-cash-mix {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 4px;
+}
+
+.db-cash-mix-bar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+
+.db-cash-mix-bar .is-bank {
+  background: #2563eb;
+  border-radius: 999px;
+}
+
+.db-cash-mix-bar .is-cash {
+  background: #10b981;
+  border-radius: 999px;
+}
+
+.db-cash-mix-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}

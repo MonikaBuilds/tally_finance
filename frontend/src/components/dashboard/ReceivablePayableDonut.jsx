@@ -126,17 +126,6 @@ function ReceivablePayableDonut({ receivables, payables, hidden = false, reveale
                     strokeWidth="2.5"
                     strokeLinejoin="round"
                   />
-                  {!masked && slice.share >= 18 && (
-                    <text
-                      x={slice.labelX}
-                      y={slice.labelY}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      className="db-pie-pct-text"
-                    >
-                      {slice.share.toFixed(1)}%
-                    </text>
-                  )}
                 </g>
               )
             })}

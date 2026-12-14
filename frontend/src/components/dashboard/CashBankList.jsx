@@ -13,8 +13,17 @@ function CashBankList({ accounts, hidden = false, revealed = false }) {
   )
 
   const totalBalance = sorted.reduce((sum, acc) => sum + (Number(acc.balance) || 0), 0)
-  const bankCount = sorted.filter((a) => String(a.category || '').toLowerCase().includes('bank')).length
+  const bankAccounts = sorted.filter((a) => String(a.category || '').toLowerCase().includes('bank'))
+  const bankCount = bankAccounts.length
   const cashCount = sorted.length - bankCount
+  const bankSum = bankAccounts.reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0)
+  const cashSum = sorted
+    .filter((a) => !String(a.category || '').toLowerCase().includes('bank'))
+    .reduce((sum, a) => sum + Math.abs(Number(a.balance) || 0), 0)
+  const absTotal = bankSum + cashSum
+  const bankPct = absTotal > 0 ? Math.round((bankSum / absTotal) * 100) : 0
+  const cashPct = absTotal > 0 ? 100 - bankPct : 0
+  const masked = Boolean(hidden) && !revealed
 
   return (
     <div className="db-cash-modern">
@@ -93,6 +102,21 @@ function CashBankList({ accounts, hidden = false, revealed = false }) {
           </svg>
         </div>
       </div>
+
+      {absTotal > 0 && (
+        <div className="db-cash-mix" aria-hidden="true">
+          <div className="db-cash-mix-bar">
+            <span className="is-bank" style={{ width: `${bankPct}%` }} />
+            <span className="is-cash" style={{ width: `${cashPct}%` }} />
+          </div>
+          {!masked && (
+            <div className="db-cash-mix-labels">
+              <span>Bank {bankPct}%</span>
+              <span>Cash {cashPct}%</span>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
