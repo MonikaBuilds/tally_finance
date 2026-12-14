@@ -128,16 +128,20 @@ def _require_report_permission(default_code: str):
         perm_code = _resolve_report_permission_for_path(
             request.url.path, default_code
         )
-        legacy_code = _permissions.REPORT_PERMISSION_LEGACY_FALLBACK.get(perm_code)
 
         def _check_access() -> bool:
-            if _permissions.user_has_permission(current_user.user_id, perm_code):
+            # Admins and superadmins keep full access; standard users must
+            # hold the exact report toggle. The legacy `financial` bundle
+            # must not silently unlock a report the admin turned off.
+            if (
+                _permissions.is_superadmin(current_user.user_id)
+                or _permissions.is_admin(current_user.user_id)
+            ):
                 return True
-            if legacy_code:
-                return _permissions.user_has_permission(
-                    current_user.user_id, legacy_code
-                )
-            return False
+            return _permissions.user_has_explicit_permission(
+                current_user.user_id,
+                perm_code,
+            )
 
         allowed = await run_in_threadpool(_check_access)
         if not allowed:
@@ -159,6 +163,13 @@ _financial = [
     Depends(require_permission("sensitive_data")),
     Depends(export_guard),
 ]
+# Receivables / payables / pending invoices are report-toggle data, not
+# `sensitive_data`-gated P&L figures. This matches the dashboard and the
+# AI Assistant rules, so granting only "Receivables" is enough to open it.
+_outstandings = [
+    Depends(_require_report_permission("receivables")),
+    Depends(export_guard),
+]
 _inventory = [
     Depends(_require_report_permission("inventory_books")),
     Depends(export_guard),
@@ -167,7 +178,7 @@ _inventory = [
 router = APIRouter()
 router.include_router(financial_router, dependencies=_financial)
 router.include_router(ledgers_router, dependencies=_financial)
-router.include_router(outstandings_router, dependencies=_financial)
+router.include_router(outstandings_router, dependencies=_outstandings)
 router.include_router(inventory_router, dependencies=_inventory)
 
 __all__ = [
