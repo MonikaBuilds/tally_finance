@@ -6,66 +6,66 @@
    ========================================================== */
 
 :root {
-  --bg: #f2f7fa;
+  --bg: #f4f7f6;
   --surface: #ffffff;
-  --surface-2: #f6fafc;
-  --surface-hover: #eaf3f8;
-  --border: #dbe8ef;
-  --border-strong: #c3d8e3;
+  --surface-2: #f1f6f4;
+  --surface-hover: #e7f0ec;
+  --border: #dce6e2;
+  --border-strong: #c5d6cf;
 
-  --text-h: #0d2431;
-  --text: #3c4f5c;
-  --text-muted: #6b7f8d;
-  --text-subtle: #9bafbb;
+  --text-h: #0a2e2e;
+  --text: #2f4846;
+  --text-muted: #5c7672;
+  --text-subtle: #8ba19d;
 
-  --accent: #003366;
-  --accent-hover: #00264d;
-  --accent-soft: #e6edf5;
-  --accent-text: #003366;
+  --accent: #0b4646;
+  --accent-hover: #083535;
+  --accent-soft: #e6f0ec;
+  --accent-text: #0b4646;
   --on-accent: #ffffff;
 
   --positive: #0e9f6e;
   --positive-soft: #e8f8f1;
-  --negative: #e5484d;
+  --negative: #dc2626;
   --negative-soft: #fdecec;
-  --warning: #b7791f;
-  --warning-soft: #fdf6e3;
-  --info: #075985;
-  --info-soft: #e6f2f8;
+  --warning: #d97706;
+  --warning-soft: #fef3c7;
+  --info: #0b4646;
+  --info-soft: #e6f0ec;
 
-  --amount-positive: #12b76a;
-  --amount-negative: #f04438;
+  --amount-positive: #059669;
+  --amount-negative: #dc2626;
 
   --radius-sm: 8px;
   --radius: 10px;
-  --radius-lg: 16px;
-  --shadow-sm: 0 1px 2px rgba(9, 30, 45, 0.05);
-  --shadow-md: 0 12px 28px -18px rgba(0, 51, 102, 0.28);
-  --shadow-lg: 0 30px 60px -26px rgba(0, 51, 102, 0.34);
-  --focus-ring: 0 0 0 3px rgba(0, 51, 102, 0.24);
+  --radius-lg: 15px;
+  --shadow-sm: 0 1px 2px rgba(10, 46, 46, 0.05);
+  --shadow-md: 0 12px 28px -18px rgba(11, 70, 70, 0.22);
+  --shadow-lg: 0 30px 60px -26px rgba(11, 70, 70, 0.28);
+  --focus-ring: 0 0 0 3px rgba(11, 70, 70, 0.22);
 
-  --accent-gradient: linear-gradient(135deg, #004080 0%, #003366 55%, #002244 100%);
+  --accent-gradient: linear-gradient(135deg, #135d58 0%, #0b4646 58%, #063030 100%);
 
   /* App background */
   --app-bg:
-    radial-gradient(1000px 480px at 6% -10%, #dff1fb 0%, rgba(223, 241, 251, 0) 62%),
-    radial-gradient(820px 420px at 102% -6%, #e6f4ff 0%, rgba(230, 244, 255, 0) 58%),
-    #f2f7fa;
+    radial-gradient(1000px 480px at 6% -10%, #dff0ea 0%, rgba(223, 240, 234, 0) 62%),
+    radial-gradient(820px 420px at 102% -6%, #e7f3ef 0%, rgba(231, 243, 239, 0) 58%),
+    #f4f7f6;
 
-  /* Sidebar (light) */
-  --sidebar-bg: linear-gradient(180deg, #ffffff 0%, #f4fafd 100%);
-  --sidebar-border: #dceaf1;
-  --sidebar-text: #3c4f5c;
-  --sidebar-strong: #0d2431;
-  --sidebar-muted: #6b7f8d;
-  --sidebar-icon-bg: #e6edf5;
-  --sidebar-icon-color: #003366;
-  --sidebar-hover-bg: #eef6fa;
+  /* Sidebar (light frosted glass-lite) */
+  --sidebar-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(242, 247, 245, 0.9) 100%);
+  --sidebar-border: #dce6e2;
+  --sidebar-text: #2f4846;
+  --sidebar-strong: #0a2e2e;
+  --sidebar-muted: #5c7672;
+  --sidebar-icon-bg: #e6f0ec;
+  --sidebar-icon-color: #0b4646;
+  --sidebar-hover-bg: #e7f0ec;
   --sidebar-active-bg: var(--accent-gradient);
   --sidebar-active-text: #ffffff;
-  --sidebar-active-icon-bg: rgba(255, 255, 255, 0.24);
-  --sidebar-company-bg: #f7fbfd;
-  --sidebar-company-border: #e2eef4;
+  --sidebar-active-icon-bg: rgba(255, 255, 255, 0.22);
+  --sidebar-company-bg: rgba(241, 246, 244, 0.85);
+  --sidebar-company-border: #dce6e2;
 
   color-scheme: light;
 }
@@ -492,7 +492,7 @@ body {
   right: 18px;
   height: 3px;
   border-radius: 0 0 3px 3px;
-  background: linear-gradient(90deg, #0ea5e9, #075985, #12b76a);
+  background: linear-gradient(90deg, #52796f, #0b4646, #10b981);
   opacity: 0;
   transition: opacity 0.2s var(--ease);
 }
@@ -519,4 +519,32 @@ button:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
   border-radius: 10px;
+}
+
+
+/* Selective Frosted Glass ("Glass-Lite") for Chrome, Toolbars, Drawers & Cards */
+.sidebar,
+.db-toolbar,
+.db-tooltip {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.card,
+.db-panel {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .card,
+  :root:not([data-theme='light']) .db-panel {
+    background: rgba(15, 28, 36, 0.88);
+  }
+}
+
+:root[data-theme='dark'] .card,
+:root[data-theme='dark'] .db-panel {
+  background: rgba(15, 28, 36, 0.88);
 }

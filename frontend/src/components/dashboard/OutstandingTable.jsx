@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertTriangle, Calendar, Clock } from 'lucide-react'
+import { Clock } from 'lucide-react'
 
 import { formatAmount, formatDay } from './format'
 import { SensitiveFigure } from './SensitiveValue'
@@ -11,9 +11,8 @@ function OverdueStatus({ days, dueDate }) {
 
   if (days > 0) {
     return (
-      <span className="db-chip db-chip--overdue">
-        <AlertTriangle size={11} aria-hidden="true" />
-        {days}d overdue
+      <span className="db-chip db-chip--overdue" title={`${days} days overdue`}>
+        Overdue
       </span>
     )
   }
@@ -32,13 +31,11 @@ function partyInitials(name) {
   return (words[0] || '?').slice(0, 2).toUpperCase()
 }
 
-// Largest pending bills rendered as compact interactive ranked cards with
-// initials stickers, proportional horizontal exposure bars, and overdue pills.
+// Largest pending bills rendered as clean single-line interactive party rows
+// with circular Mint-Teal initials badges, pending amount, and overdue status pill.
 function OutstandingTable({ bills, partyLabel, hidden = false, revealed = false }) {
   const [active, setActive] = useState(null)
   const items = bills || []
-  const totalAmount = items.reduce((sum, b) => sum + Math.abs(Number(b.amount) || 0), 0)
-  const masked = Boolean(hidden) && !revealed
   const isSupplier = String(partyLabel || '').toLowerCase().includes('supplier')
 
   return (
@@ -48,42 +45,31 @@ function OutstandingTable({ bills, partyLabel, hidden = false, revealed = false 
       onPointerLeave={() => setActive(null)}
     >
       {items.map((bill, index) => {
-        const amt = Math.abs(Number(bill.amount) || 0)
-        const sharePct = totalAmount > 0 ? Math.round((amt / totalAmount) * 100) : 0
         const isOverdue = bill.days_overdue > 0
-        const tone = isOverdue ? 'overdue' : isSupplier ? 'amber' : 'blue'
+        const tone = isSupplier ? 'amber' : 'teal'
         const isRowActive = active === index
+        const tooltip = [
+          bill.reference ? `Ref ${bill.reference}` : null,
+          bill.due_date ? `Due ${formatDay(bill.due_date)}` : null,
+          isOverdue ? `${bill.days_overdue} days overdue` : null,
+        ].filter(Boolean).join(' · ')
 
         return (
           <li
             key={`${bill.party}-${bill.reference}-${index}`}
             className={`db-party-card${isRowActive ? ' is-active' : ''}`}
             onPointerEnter={() => setActive(index)}
+            title={tooltip || undefined}
           >
             <div className="db-party-card-top">
               <div className="db-party-id">
                 <span className={`db-party-avatar is-${tone}`} aria-hidden="true">
                   {partyInitials(bill.party)}
                 </span>
-                <div className="db-party-meta">
-                  <span className="db-party-name" title={bill.party}>{bill.party}</span>
-                  <div className="db-party-sub">
-                    {bill.reference && <span>Ref {bill.reference}</span>}
-                    {bill.due_date && (
-                      <span className="db-party-due">
-                        <Calendar size={10} aria-hidden="true" />
-                        {formatDay(bill.due_date)}
-                      </span>
-                    )}
-                    {!masked && totalAmount > 0 && (
-                      <span className="db-party-share">{sharePct}% share</span>
-                    )}
-                  </div>
-                </div>
+                <span className="db-party-name" title={bill.party}>{bill.party}</span>
               </div>
 
               <div className="db-party-right">
-                <OverdueStatus days={bill.days_overdue} dueDate={bill.due_date} />
                 <strong className="db-party-amt">
                   <SensitiveFigure
                     value={formatAmount(bill.amount)}
@@ -91,6 +77,7 @@ function OutstandingTable({ bills, partyLabel, hidden = false, revealed = false 
                     revealed={revealed}
                   />
                 </strong>
+                <OverdueStatus days={bill.days_overdue} dueDate={bill.due_date} />
               </div>
             </div>
           </li>

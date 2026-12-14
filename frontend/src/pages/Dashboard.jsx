@@ -244,8 +244,6 @@ function Dashboard() {
   // silently falls back to the company's financial year.
   const reportPath = (base) => reportPathWithPeriod(base, filter)
 
-  const periodHint = `${formatDay(filter.fromDate)} – ${formatDay(filter.toDate)}`
-  const asOnHint = `As on ${formatDay(filter.toDate)}`
   const net = netResult(data)
 
   const kpi = (props) => {
@@ -289,8 +287,10 @@ function Dashboard() {
   )
   const netSpark = series.length
     ? series.map((point) => (
-      (isNumber(point.income) ? Number(point.income) : 0)
-      - (isNumber(point.expense) ? Number(point.expense) : 0)
+      isNumber(point.income) || isNumber(point.expense)
+        ? (isNumber(point.income) ? Number(point.income) : 0)
+          - (isNumber(point.expense) ? Number(point.expense) : 0)
+        : null
     ))
     : undefined
   const ageingSpark = (key) => (
@@ -484,13 +484,6 @@ function Dashboard() {
             title="Sales vs Purchases"
             icon={BarChart3}
             restricted={Boolean(monthlyRestricted.income_vs_expense)}
-            subtitle={
-              monthly?.data?.from_date && filter.fromDate !== monthly.data.from_date
-                ? `Monthly trend — ${formatDay(monthly.data.from_date)} – ${formatDay(monthly.data.to_date)} (Tally Books)`
-                : unverifiedMonths
-                  ? `${unverifiedMonths} of ${series.length} months unavailable (Tally period-end rule)`
-                  : "By month, from Tally's Profit & Loss"
-            }
             to="/reports/profit-loss"
             loading={monthlyLoading}
             empty={
@@ -513,7 +506,6 @@ function Dashboard() {
             title="Cash & Bank"
             icon={Landmark}
             restricted={Boolean(restricted.cash_bank_accounts)}
-            subtitle={asOnHint}
             to="/reports/balance-sheet"
             loading={loading}
             empty={emptyText(
@@ -546,7 +538,6 @@ function Dashboard() {
                   ? Boolean(restricted.receivables)
                   : Boolean(restricted.payables)
             }
-            subtitle={asOnHint}
             to={visualTab === 'payables' ? '/reports/payables' : '/reports/receivables'}
             linkLabel="View report"
             loading={loading}
@@ -634,7 +625,6 @@ function Dashboard() {
                   ? Boolean(restricted.payables)
                   : Boolean(restricted.sales_breakdown && restricted.expense_breakdown)
             }
-            subtitle={detailTab === 'breakdown' ? periodHint : asOnHint}
             to={
               detailTab === 'receivables'
                 ? '/reports/receivables'
