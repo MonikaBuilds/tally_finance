@@ -102,9 +102,12 @@ function KpiCard({
     <>
       <div className="db-kpi-clean-body">
         <div className="db-kpi-clean-top">
-          <span className="db-kpi-icon" aria-hidden="true">
-            <Icon size={15} strokeWidth={2.2} />
-          </span>
+          <div className="db-kpi-title-group">
+            <span className="db-kpi-icon" aria-hidden="true">
+              <Icon size={15} strokeWidth={2.2} />
+            </span>
+            <span className="db-kpi-label" title={hint || undefined}>{label}</span>
+          </div>
           {showDelta ? (
             <span className={`db-delta db-delta--${delta.tone}`} title={deltaNote || undefined}>
               {deltaMain}
@@ -116,14 +119,15 @@ function KpiCard({
           ) : null}
         </div>
         {body}
-        <span className="db-kpi-label" title={hint || undefined}>{label}</span>
         {reason && <span className="db-kpi-hint db-kpi-hint--alert">{reason}</span>}
       </div>
-      {showSpark && (
-        <span className="db-kpi-spark db-kpi-spark--full">
-          <Sparkline values={spark} width={220} height={30} />
-        </span>
-      )}
+      <span className="db-kpi-spark db-kpi-spark--full">
+        {showSpark ? (
+          <Sparkline values={spark} width={220} height={28} />
+        ) : (
+          <span className="db-kpi-spark-baseline" aria-hidden="true" />
+        )}
+      </span>
     </>
   )
 

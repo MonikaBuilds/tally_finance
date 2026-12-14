@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Calendar, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 
 import { DASHBOARD_PRESETS, getRuntimeTodayISO, validateDateRange } from '../../utils/dashboardDateFilter'
 import { formatDay, formatTime } from './format'
@@ -93,7 +93,6 @@ function DashboardToolbar({
         </div>
 
         <form className="db-range" onSubmit={applyCustomRange} aria-label="Custom period">
-          <Calendar size={14} aria-hidden="true" />
           <input
             type="date"
             value={draft.from}
@@ -101,7 +100,7 @@ function DashboardToolbar({
             onChange={(event) => setDraft((current) => ({ ...current, from: event.target.value }))}
             aria-label="From date"
           />
-          <span aria-hidden="true">–</span>
+          <span className="db-range-sep" aria-hidden="true" />
           <input
             type="date"
             value={draft.to}
