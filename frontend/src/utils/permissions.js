@@ -26,6 +26,14 @@ export const REPORT_PERMISSION_CODES = [
   'inventory_books',
 ]
 
+export const SENSITIVE_REPORT_PERMISSIONS = new Set([
+  'profit_loss',
+  'balance_sheet',
+  'trial_balance',
+  'day_book',
+  'ledger',
+])
+
 export const REPORT_LEGACY_FALLBACK = {
   profit_loss: 'financial',
   balance_sheet: 'financial',
@@ -111,7 +119,18 @@ export function canOpen(user, pathname) {
     const perms = Array.isArray(user?.permissions) ? user.permissions : []
     return REPORT_PERMISSION_CODES.some((code) => perms.includes(code)) || perms.includes('financial')
   }
-  return hasPermission(user, requiredPermission(pathname))
+  const perm = requiredPermission(pathname)
+  if (!hasPermission(user, perm)) {
+    return false
+  }
+  if (perm && SENSITIVE_REPORT_PERMISSIONS.has(perm)) {
+    const roles = Array.isArray(user?.roles) ? user.roles : []
+    if (roles.includes('superadmin') || roles.includes('admin')) {
+      return true
+    }
+    return hasPermission(user, 'sensitive_data')
+  }
+  return true
 }
 
 export function canManageUsers(user) {
@@ -188,9 +207,9 @@ export const PERMISSION_METADATA = {
       'Download reports and AI Assistant results as PDF or Excel. Every download is logged.',
   },
   sensitive_data: {
-    scopeLabel: 'AI Confidential Lock',
+    scopeLabel: 'Confidential Clearance',
     fallbackDescription:
-      'Confidential AI Assistant clearance for standard users. Required to view confidential financial statements and AI insights.',
+      'Required together with Profit & Loss, Balance Sheet, Trial Balance, Day Book, or Ledger to view those reports and ask confidential AI questions.',
   },
 }
 
@@ -241,18 +260,18 @@ export function getUserPermissionNotice(user) {
   if (hasSensitiveModule && !hasSensitive) {
     return {
       tone: 'warning',
-      title: 'Sensitive Data Access not assigned',
+      title: 'Sensitive Data Access required',
       message:
-        'In AI Assistant, Banking, Tax/TDS, and confidential Financial queries (Profit & Loss, Revenue, Expenses, Balance Sheet, Trial Balance) remain blocked until Sensitive Data Access is assigned.',
+        'Confidential Reports (Profit & Loss, Balance Sheet, Trial Balance, Day Book, Ledger) and confidential AI queries remain locked until Sensitive Data Access is assigned.',
     }
   }
 
   if (hasSensitive && !hasAnyModule) {
     return {
       tone: 'info',
-      title: 'Module permission required',
+      title: 'Report permission required',
       message:
-        'Sensitive Data Access only unlocks confidential AI queries when combined with a module permission such as Financial, Banking, or Tax / TDS.',
+        'Sensitive Data Access is a confidentiality clearance and works together with Report permissions such as Profit & Loss, Balance Sheet, Trial Balance, Day Book, or Ledger.',
     }
   }
 

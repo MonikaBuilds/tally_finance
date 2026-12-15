@@ -32,8 +32,10 @@ def _prune():
 
 
 async def save_export(user_id, org_id, company, tool_name, arguments, result, answer):
-    if not user_id or not company:
+    is_comparison = tool_name == "get_company_comparison" and len((arguments or {}).get("company_names") or []) >= 2
+    if not user_id or (not company and not is_comparison):
         return None
+    effective_company = company or "__comparison__"
     token = str(uuid4())
     record = {
         "tool_name": tool_name, "arguments": arguments, "company_name": company,
@@ -43,7 +45,7 @@ async def save_export(user_id, org_id, company, tool_name, arguments, result, an
     if len(blob) > MAX_SNAPSHOT_BYTES:
         return None
     record = json.loads(blob)
-    key = _key(user_id, org_id, company, token)
+    key = _key(user_id, org_id, effective_company, token)
     try:
         stored = await cache_manager.set_entry(key=key, data=record, fresh_ttl=EXPORT_TTL, retention_ttl=EXPORT_TTL)
     except Exception:
@@ -52,15 +54,20 @@ async def save_export(user_id, org_id, company, tool_name, arguments, result, an
         _local[key] = (time.time() + EXPORT_TTL, blob)
         _prune()
     title = tool_name.removeprefix("get_").replace("_", " ").title()
+    export_url = (
+        f"/chat/exports/{token}.xlsx?" + urlencode({"company_name": company})
+        if company
+        else f"/chat/exports/{token}.xlsx"
+    )
     return {
-        "url": f"/chat/exports/{token}.xlsx?" + urlencode({"company_name": company}),
+        "url": export_url,
         "filename": f"chat_{tool_name.removeprefix('get_')}.xlsx",
         "label": f"Download {title} as Excel",
     }
 
 
 async def load_export(user_id, org_id, company, token):
-    key = _key(user_id, org_id, company, token)
+    key = _key(user_id, org_id, company or "__comparison__", token)
     _prune()
     try:
         record, _state, _at = await cache_manager.get_entry(key)
@@ -77,7 +84,7 @@ def snapshot_spec(record):
     """Export every structured record, including records truncated in chat text."""
     result = record["result"]
     data = result.get("data") or {}
-    company = record["company_name"]
+    company = record["company_name"] or "Company Comparison"
     arguments = record.get("arguments") or {}
     period = report_specs.period_label(
         data.get("from_date") or arguments.get("from_date"),

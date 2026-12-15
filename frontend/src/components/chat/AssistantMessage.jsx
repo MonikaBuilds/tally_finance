@@ -20,9 +20,7 @@ function AssistantMessage({
   const canExport = hasPermission(readCurrentUser(), 'export')
   const downloads = canExport ? message.downloads || [] : []
   const hasTable = parsed.blocks.some((block) => block.type === 'table')
-  const showFooter =
-    !message.blocked &&
-    (parsed.fromTally || message.isStale || downloads.length > 0 || parsed.blocks.length > 1)
+  const showFooter = !message.blocked && !message.isWelcome
 
   const bubbleClass = [
     'chat-bubble',

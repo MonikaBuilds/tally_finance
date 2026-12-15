@@ -178,15 +178,18 @@ async def chat(
 @router.get("/chat/exports/{token}.xlsx")
 async def download_chat_excel(
     token: UUID,
-    company_name: str,
+    company_name: str | None = None,
     current_user: UserContext = Depends(export_guard),
 ):
-    company = authorize_company(user=current_user, requested_company=company_name)
+    company = authorize_company(user=current_user, requested_company=company_name) if company_name else None
     org = str(current_user.organization_id or get_user_organization_id(current_user.user_id) or "default")
     record = await load_export(current_user.user_id, org, company, str(token))
     if record is None:
         raise HTTPException(status_code=410, detail="This Excel snapshot has expired or is unavailable in this account/company. Ask for the report again.")
-    for included_company in (record.get("arguments") or {}).get("company_names", []):
+    included_companies = (record.get("arguments") or {}).get("company_names", [])
+    if not company and (record.get("tool_name") != "get_company_comparison" or len(included_companies) < 2):
+        raise HTTPException(status_code=403, detail="Company selection is required for this report export.")
+    for included_company in included_companies:
         authorize_company(user=current_user, requested_company=included_company)
     permitted = await run_in_threadpool(can_execute_tool, current_user.user_id, record["tool_name"])
     if permitted and record["tool_name"] == "get_monthly_summary" and requires_sensitive_data(record["tool_name"], record.get("arguments")):
