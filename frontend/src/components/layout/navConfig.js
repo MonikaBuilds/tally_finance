@@ -11,6 +11,7 @@ import {
   Scale,
   Sparkles,
   TrendingUp,
+  Waves,
 } from 'lucide-react'
 
 import { ALL_REPORTS } from '../../reportsConfig'
@@ -20,6 +21,7 @@ import { ALL_REPORTS } from '../../reportsConfig'
 export const REPORT_ICONS = {
   '/reports/profit-loss': TrendingUp,
   '/reports/balance-sheet': Scale,
+  '/reports/cash-flow': Waves,
   '/reports/trial-balance': ListChecks,
   '/reports/ledger': BookOpen,
   '/reports/day-book': CalendarDays,

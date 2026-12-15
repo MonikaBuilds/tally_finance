@@ -15,6 +15,7 @@ import {
   Shield,
   TrendingUp,
   User,
+  Waves,
 } from 'lucide-react'
 
 export const PERMISSION_THEME = {
@@ -29,6 +30,12 @@ export const PERMISSION_THEME = {
     tone: 'blue',
     label: 'Balance Sheet',
     shortDesc: 'Assets and liabilities as on a given date',
+  },
+  cash_flow: {
+    icon: Waves,
+    tone: 'teal',
+    label: 'Cash Flow',
+    shortDesc: 'Monthly cash inflow, outflow and net flow',
   },
   trial_balance: {
     icon: ListChecks,

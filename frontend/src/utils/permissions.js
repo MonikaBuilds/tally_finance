@@ -16,6 +16,7 @@ const INVENTORY_PATH = /(inventory|stock|godown|location|registers)/i
 export const REPORT_PERMISSION_CODES = [
   'profit_loss',
   'balance_sheet',
+  'cash_flow',
   'trial_balance',
   'day_book',
   'ledger',
@@ -28,6 +29,7 @@ export const REPORT_PERMISSION_CODES = [
 export const REPORT_LEGACY_FALLBACK = {
   profit_loss: 'financial',
   balance_sheet: 'financial',
+  cash_flow: 'financial',
   trial_balance: 'financial',
   day_book: 'financial',
   ledger: 'financial',
@@ -41,6 +43,7 @@ const PATH_TO_REPORT_PERMISSION = [
   ['/profit-loss', 'profit_loss'],
   ['/group-summary', 'profit_loss'],
   ['/balance-sheet', 'balance_sheet'],
+  ['/cash-flow', 'cash_flow'],
   ['/trial-balance', 'trial_balance'],
   ['/day-book', 'day_book'],
   ['/ledger', 'ledger'],
@@ -146,6 +149,10 @@ export const PERMISSION_METADATA = {
   balance_sheet: {
     scopeLabel: 'Report',
     fallbackDescription: 'Assets and liabilities as on a given date.',
+  },
+  cash_flow: {
+    scopeLabel: 'Report',
+    fallbackDescription: 'Monthly cash inflow, outflow and net flow, as in Tally.',
   },
   trial_balance: {
     scopeLabel: 'Report',

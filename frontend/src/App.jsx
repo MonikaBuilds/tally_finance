@@ -19,6 +19,10 @@ const TrialBalanceOpeningStock = lazy(() => import('./pages/trialBalance/TrialBa
 const TrialBalancePurchaseBillsPending = lazy(() => import('./pages/trialBalance/TrialBalancePurchaseBillsPending'))
 const BalanceSheet = lazy(() => import('./pages/BalanceSheet'))
 const BalanceSheetGroup = lazy(() => import('./pages/Balancesheet/BalanceSheetGroup'))
+const CashFlow = lazy(() => import('./pages/cashflow/CashFlow'))
+const CashFlowSummary = lazy(() => import('./pages/cashflow/CashFlowSummary'))
+const CashFlowGroup = lazy(() => import('./pages/cashflow/CashFlowGroup'))
+const CashFlowLedger = lazy(() => import('./pages/cashflow/CashFlowLedger'))
 const ClosingStockSummary = lazy(() => import('./pages/ClosingStockSummary'))
 const Inventory = lazy(() => import('./pages/Inventory'))
 const StockItemMonthlySummary = lazy(() => import('./pages/StockItemMonthlySummary'))
@@ -391,6 +395,26 @@ function App() {
         <Route
           path="/reports/balance-sheet/group"
           element={<BalanceSheetGroup />}
+        />
+
+        <Route
+          path="/reports/cash-flow"
+          element={<CashFlow />}
+        />
+
+        <Route
+          path="/reports/cash-flow/summary"
+          element={<CashFlowSummary />}
+        />
+
+        <Route
+          path="/reports/cash-flow/group"
+          element={<CashFlowGroup />}
+        />
+
+        <Route
+          path="/reports/cash-flow/ledger"
+          element={<CashFlowLedger />}
         />
 
         <Route

@@ -365,6 +365,26 @@ def build_day_book_request(
     from_date_xml = _date_variable("SVFROMDATE", from_date)
     to_date_xml = _date_variable("SVTODATE", to_date)
 
+    date_clauses = []
+    if from_date is not None:
+        date_clauses.append("$Date &gt;= $$SystemPeriodFrom")
+    if to_date is not None:
+        date_clauses.append("$Date &lt;= $$SystemPeriodTo")
+
+    filter_ref_xml = (
+        "<FILTER>DayBookDateFilter</FILTER>"
+        if date_clauses
+        else ""
+    )
+    filter_def_xml = (
+        f"""
+                    <SYSTEM TYPE="Formulae" NAME="DayBookDateFilter">
+                        {" AND ".join(date_clauses)}
+                    </SYSTEM>"""
+        if date_clauses
+        else ""
+    )
+
     return f"""
 <ENVELOPE>
     <HEADER>
@@ -391,6 +411,7 @@ def build_day_book_request(
 
                     <COLLECTION NAME="Day Book Vouchers">
                         <TYPE>Voucher</TYPE>
+                        {filter_ref_xml}
 
                         <FETCH>
                             DATE,
@@ -412,6 +433,7 @@ def build_day_book_request(
                         </FETCH>
 
                     </COLLECTION>
+                    {filter_def_xml}
 
                 </TDLMESSAGE>
             </TDL>

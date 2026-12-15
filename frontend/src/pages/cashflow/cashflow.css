@@ -1,0 +1,84 @@
+/* Cash Flow - monthly table, summary lists, and group ledger table. */
+
+.cf-months {
+  font-variant-numeric: tabular-nums;
+}
+
+.cf-months tfoot td {
+  background: var(--surface-2);
+  border-top: 1px solid var(--border-strong);
+  border-bottom: 0;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.cf-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.cf-group-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.cf-group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s var(--ease), padding 0.12s var(--ease);
+}
+
+.cf-group-row:last-child {
+  border-bottom: 0;
+}
+
+.cf-group-row:hover {
+  background: var(--accent-soft);
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+.cf-group-row:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: 6px;
+}
+
+.cf-group-name {
+  font-weight: 500;
+  min-width: 0;
+}
+
+.cf-group-amount {
+  font-weight: 600;
+  color: var(--text-h);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cf-empty {
+  margin: 0;
+  padding: 18px 6px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+@media (max-width: 900px) {
+  .cf-two-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

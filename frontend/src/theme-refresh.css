@@ -499,6 +499,8 @@ body {
 
 .card:hover { box-shadow: var(--shadow-lg); }
 .card:hover::before { opacity: 1; }
+.card:focus-within { z-index: 30; }
+.card:has(.select--open, [aria-expanded='true']) { z-index: 40; }
 
 /* Tables */
 .data-table th {

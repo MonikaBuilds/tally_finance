@@ -65,6 +65,7 @@ class CacheSettings(BaseSettings):
             "dashboard_monthly": self.TTL_DASHBOARD_SUMMARY,
             "profit_loss": self.TTL_PROFIT_LOSS,
             "balance_sheet": self.TTL_BALANCE_SHEET,
+            "cash_flow": self.TTL_PROFIT_LOSS,
             "trial_balance": self.TTL_TRIAL_BALANCE,
             "bills_receivable": self.TTL_BILLS_RECEIVABLE,
             # app/tally/service.py caches receivables under the report

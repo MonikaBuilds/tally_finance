@@ -109,6 +109,46 @@ def build_group_summary_request(
 
 
 # ============================================================
+# GROUP LIST (parent hierarchy for Cash Flow Summary groups)
+# ============================================================
+
+def build_group_list_request(
+    company_name: str | None = None,
+) -> str:
+
+    company_xml = build_company_variable(company_name)
+
+    return f"""
+<ENVELOPE>
+    <HEADER>
+        <VERSION>1</VERSION>
+        <TALLYREQUEST>Export</TALLYREQUEST>
+        <TYPE>Collection</TYPE>
+        <ID>Group List</ID>
+    </HEADER>
+
+    <BODY>
+        <DESC>
+            <STATICVARIABLES>
+                <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+                {company_xml}
+            </STATICVARIABLES>
+
+            <TDL>
+                <TDLMESSAGE>
+                    <COLLECTION NAME="Group List">
+                        <TYPE>Group</TYPE>
+                        <FETCH>NAME,PARENT,ISSUBLEDGER</FETCH>
+                    </COLLECTION>
+                </TDLMESSAGE>
+            </TDL>
+        </DESC>
+    </BODY>
+</ENVELOPE>
+"""
+
+
+# ============================================================
 # TRIAL BALANCE
 # ============================================================
 

@@ -586,6 +586,7 @@ def get_required_permission(
 REPORT_PERMISSION_LEGACY_FALLBACK: dict[str, str] = {
     "profit_loss": "financial",
     "balance_sheet": "financial",
+    "cash_flow": "financial",
     "trial_balance": "financial",
     "day_book": "financial",
     "ledger": "financial",
@@ -987,6 +988,7 @@ DEFAULT_ROLES: tuple[str, ...] = ("admin", "user", "superadmin")
 DEFAULT_PERMISSIONS: tuple[tuple[str, str, str, str, str], ...] = (
     ("profit_loss", "Profit & Loss", "Reports", "Profit & Loss", "Income and expenditure for the selected period."),
     ("balance_sheet", "Balance Sheet", "Reports", "Balance Sheet", "Assets and liabilities as on a given date."),
+    ("cash_flow", "Cash Flow", "Reports", "Cash Flow", "Monthly cash inflow, outflow and net flow, as in Tally."),
     ("trial_balance", "Trial Balance", "Reports", "Trial Balance", "Ledger-wise debit and credit closing balances."),
     ("day_book", "Day Book", "Reports", "Day Book", "Every voucher of a period, day by day."),
     ("ledger", "Ledger", "Reports", "Ledger", "Voucher-wise entries for any ledger account."),

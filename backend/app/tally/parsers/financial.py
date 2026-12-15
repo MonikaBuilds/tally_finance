@@ -701,6 +701,41 @@ def parse_profit_loss(xml_text: str):
 
 
 # ============================================================
+# GROUP LIST
+# ============================================================
+
+def parse_group_list(xml_text: str):
+    """Return every Tally group with its parent group name."""
+    root = parse_xml(xml_text)
+
+    groups = []
+    seen = set()
+
+    for node in root.findall(".//GROUP"):
+        name = (node.get("NAME") or _text(node, "NAME") or "").strip()
+        if not name:
+            continue
+
+        key = name.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+
+        groups.append(
+            {
+                "name": name,
+                "parent": (_text(node, "PARENT") or "").strip(),
+            }
+        )
+
+    return {
+        "success": True,
+        "groups": groups,
+        "count": len(groups),
+    }
+
+
+# ============================================================
 # TRIAL BALANCE
 # ============================================================
 

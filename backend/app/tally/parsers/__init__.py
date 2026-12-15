@@ -36,6 +36,7 @@ from app.tally.parsers.financial import (
     parse_balance_sheet,
     parse_bill_allocations,
     parse_outstanding_report,
+    parse_group_list,
 )
 
 
@@ -95,6 +96,7 @@ __all__ = [
     "parse_balance_sheet",
     "parse_bill_allocations",
     "parse_outstanding_report",
+    "parse_group_list",
 
     # Ledger / Voucher
     "parse_ledger_list",

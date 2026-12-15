@@ -14,6 +14,7 @@ from app.tally.xml_builders import (
     build_group_summary_request,
     build_trial_balance_request,
     build_balance_sheet_request,
+    build_group_list_request,
     build_voucher_bills_request,
     build_bills_receivable_request,
     build_bills_payable_request,
@@ -41,6 +42,7 @@ from app.tally.parsers import (
     parse_group_summary,
     parse_trial_balance,
     parse_balance_sheet,
+    parse_group_list,
     parse_bill_allocations,
     parse_outstanding_report,
     parse_ledger_list,
@@ -585,6 +587,23 @@ async def fetch_bills_payable(
         response,
         report_type="payable",
     ).get("rows", [])
+
+
+# ============================================================
+# GROUP LIST
+# ============================================================
+
+async def fetch_group_list(
+    company_name: str | None = None,
+):
+    """Every Tally group with its parent group name."""
+    response = await client.send_xml(
+        build_group_list_request(
+            company_name=company_name,
+        )
+    )
+
+    return parse_group_list(response).get("groups", [])
 
 
 # ============================================================
