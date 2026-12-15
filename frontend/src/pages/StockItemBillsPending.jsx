@@ -58,7 +58,7 @@ function StockItemBillsPending() {
   // Tally prints a negative quantity as (-)7 NOS.
   const qty = (value) => formatSignedQuantityWithUnit(value, unit)
 
-  // Tally opens a bill with Enter / double-click: the delivery and
+  // Tally opens a bill with Enter / click: the delivery and
   // return notes it is made of are listed under it.
   const [expanded, setExpanded] = useState({})
 
@@ -128,7 +128,7 @@ function StockItemBillsPending() {
         {itemName && !loading && !error && response?.success && (
           <>
             <p className="table-hint">
-              Bills Made but Goods not Delivered — double-click a bill to see the notes it is made of.
+              Bills Made but Goods not Delivered — click a bill to see the notes it is made of.
             </p>
 
             {rows.length === 0 ? (
@@ -155,9 +155,12 @@ function StockItemBillsPending() {
                         <tr
                           key={billKey(row)}
                           className={`data-table-row--clickable${billKey(row) === focusKey ? ' bill-row--focused' : ''}`}
-                          onDoubleClick={() => toggle(row)}
+                          onClick={() => toggle(row)}
                           onKeyDown={(event) => {
-                            if (event.key === 'Enter') toggle(row)
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault()
+                              toggle(row)
+                            }
                           }}
                           tabIndex={0}
                           role="button"

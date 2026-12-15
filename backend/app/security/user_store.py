@@ -247,7 +247,7 @@ def create_user(
 
         cursor.executemany(
             """
-            INSERT INTO user_companies (
+            INSERT INTO user_companies (  
                 user_id,
                 company_name
             )

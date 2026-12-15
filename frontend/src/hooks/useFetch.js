@@ -87,6 +87,18 @@ export function useFetch(path, options = {}) {
         cachedAt: currentCached.timestamp,
         refreshing: true,
       })
+      if (isForceRefresh) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setState((prev) => ({
+          ...prev,
+          key: requestKey,
+          data: prev.data ?? currentCached.data,
+          loading: true,
+          error: null,
+          refreshError: null,
+          isStale: true,
+        }))
+      }
     } else {
       updateBrowserCacheStatus(reportStatusKey, null)
     }

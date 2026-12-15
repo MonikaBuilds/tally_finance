@@ -14,7 +14,7 @@ import { formatDate } from '../utils/format'
 
 /*
  * Receivables - laid out like Tally's "Bills Receivable" report.
- * Double-click a bill to see the vouchers behind it; double-click a
+ * Click a bill to see the vouchers behind it; click a
  * voucher to open it. All data comes from /reports/receivables.
  *
  * Tally's Bills Receivable is an "as on" report, so the page filters by a

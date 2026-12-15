@@ -42,10 +42,10 @@ function missingReason(point) {
   return point.status === 'available' ? null : MISSING_REASON[point.status] || MISSING_REASON.unavailable
 }
 
-// "Apr 2025" -> ["Apr", "'25"]
+// "Apr 2025" -> ["Apr", "25"]
 function monthParts(label) {
   const [month, year] = (label || '').split(' ')
-  return [month, year ? `’${year.slice(-2)}` : '']
+  return [month, year ? year.slice(-2) : '']
 }
 
 function IncomeExpenseChart({ points, hidden = false, revealed = false }) {

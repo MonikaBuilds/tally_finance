@@ -57,14 +57,14 @@ const REPORT_NAMES = {
 // of them is non-zero, so they share a single card.
 function netResult(data) {
   if (isNumber(data.net_loss) && data.net_loss > 0) {
-    return { label: 'Net loss', key: 'net_loss', value: data.net_loss, tone: 'negative', icon: AlertTriangle }
+    return { label: 'Net Loss', key: 'net_loss', value: data.net_loss, tone: 'negative', icon: AlertTriangle }
   }
 
   if (isNumber(data.net_profit)) {
-    return { label: 'Net profit', key: 'net_profit', value: data.net_profit, tone: 'positive', icon: TrendingUp }
+    return { label: 'Net Profit', key: 'net_profit', value: data.net_profit, tone: 'positive', icon: TrendingUp }
   }
 
-  return { label: 'Net profit / loss', key: 'net_profit', value: null, tone: 'neutral', icon: TrendingUp }
+  return { label: 'Net Profit / Loss', key: 'net_profit', value: null, tone: 'neutral', icon: TrendingUp }
 }
 
 // "FY 2024-25" for a whole Indian financial year, otherwise the dates.
@@ -244,11 +244,7 @@ function Dashboard() {
   // silently falls back to the company's financial year.
   const reportPath = (base) => reportPathWithPeriod(base, filter)
 
-  const periodHint = `${formatDay(filter.fromDate)} – ${formatDay(filter.toDate)}`
-  const asOnHint = `As on ${formatDay(filter.toDate)}`
   const net = netResult(data)
-
-  const plPeriodHint = periodHint
 
   const kpi = (props) => {
     const key = props.sourceKey
@@ -291,8 +287,10 @@ function Dashboard() {
   )
   const netSpark = series.length
     ? series.map((point) => (
-      (isNumber(point.income) ? Number(point.income) : 0)
-      - (isNumber(point.expense) ? Number(point.expense) : 0)
+      isNumber(point.income) || isNumber(point.expense)
+        ? (isNumber(point.income) ? Number(point.income) : 0)
+          - (isNumber(point.expense) ? Number(point.expense) : 0)
+        : null
     ))
     : undefined
   const ageingSpark = (key) => (
@@ -398,7 +396,7 @@ function Dashboard() {
         <section aria-labelledby="db-overview-heading">
           <div className="db-overview-bar">
             <h2 id="db-overview-heading" className="db-section-title">
-              Overview <span>{plPeriodHint} · Position {asOnHint}</span>
+              Overview
             </h2>
 
             <div className="db-tax-inline" aria-label="Statutory and tax summary">
@@ -440,7 +438,7 @@ function Dashboard() {
 
           <div className="db-kpi-grid db-kpi-grid--5">
             {kpi({
-              label: 'Sales & income', icon: IndianRupee, tone: 'sales', sourceKey: 'total_sales',
+              label: 'Sales & Income', icon: IndianRupee, tone: 'sales', sourceKey: 'total_sales',
               value: data.total_sales, display: formatAmount(data.total_sales),
               hint: 'Sales Accounts', to: reportPath('/reports/profit-loss'),
               delta: delta('total_sales', true),
@@ -483,16 +481,9 @@ function Dashboard() {
 
         <div className="db-grid db-grid--trend">
           <Panel
-            title="Sales vs purchases"
+            title="Sales vs Purchases"
             icon={BarChart3}
             restricted={Boolean(monthlyRestricted.income_vs_expense)}
-            subtitle={
-              monthly?.data?.from_date && filter.fromDate !== monthly.data.from_date
-                ? `Monthly trend — ${formatDay(monthly.data.from_date)} – ${formatDay(monthly.data.to_date)} (Tally Books)`
-                : unverifiedMonths
-                  ? `${unverifiedMonths} of ${series.length} months not shown — Tally Prime only reports periods ending on the 1st, 2nd or 31st, so ${unverifiedNames} could not be read.`
-                  : "By month, from Tally's Profit & Loss"
-            }
             to="/reports/profit-loss"
             loading={monthlyLoading}
             empty={
@@ -512,10 +503,9 @@ function Dashboard() {
           </Panel>
 
           <Panel
-            title="Cash & bank"
+            title="Cash & Bank"
             icon={Landmark}
             restricted={Boolean(restricted.cash_bank_accounts)}
-            subtitle={asOnHint}
             to="/reports/balance-sheet"
             loading={loading}
             empty={emptyText(
@@ -535,10 +525,10 @@ function Dashboard() {
           <Panel
             title={
               visualTab === 'ratio'
-                ? 'Receivables vs payables'
+                ? 'Receivables vs Payables'
                 : visualTab === 'receivables'
-                  ? 'Receivables ageing'
-                  : 'Payables ageing'
+                  ? 'Receivables Ageing'
+                  : 'Payables Ageing'
             }
             icon={Scale}
             restricted={
@@ -548,7 +538,6 @@ function Dashboard() {
                   ? Boolean(restricted.receivables)
                   : Boolean(restricted.payables)
             }
-            subtitle={asOnHint}
             to={visualTab === 'payables' ? '/reports/payables' : '/reports/receivables'}
             linkLabel="View report"
             loading={loading}
@@ -623,10 +612,10 @@ function Dashboard() {
           <Panel
             title={
               detailTab === 'receivables'
-                ? 'Top receivables'
+                ? 'Top Receivables'
                 : detailTab === 'payables'
-                  ? 'Top payables'
-                  : 'Income & expenses'
+                  ? 'Top Payables'
+                  : 'Income & Expenses'
             }
             icon={detailTab === 'breakdown' ? TrendingUp : detailTab === 'payables' ? ClipboardList : HandCoins}
             restricted={
@@ -636,7 +625,6 @@ function Dashboard() {
                   ? Boolean(restricted.payables)
                   : Boolean(restricted.sales_breakdown && restricted.expense_breakdown)
             }
-            subtitle={detailTab === 'breakdown' ? periodHint : asOnHint}
             to={
               detailTab === 'receivables'
                 ? '/reports/receivables'

@@ -155,9 +155,9 @@ export function reportPathWithPeriod(basePath, filter) {
 }
 
 export const DASHBOARD_PRESETS = [
-  { key: '7d', label: '7 days' },
-  { key: '1m', label: '1 month' },
-  { key: '3m', label: '3 months' },
+  { key: '7d', label: '7 Days' },
+  { key: '1m', label: '1 Month' },
+  { key: '3m', label: '3 Months' },
   { key: 'fy', label: 'This FY' },
   { key: 'lfy', label: 'Last FY' },
 ]

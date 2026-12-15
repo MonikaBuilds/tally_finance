@@ -14,7 +14,7 @@ import { formatDate } from '../utils/format'
 
 /*
  * Payables - laid out like Tally's "Bills Payable" report.
- * Double-click a bill to see the vouchers behind it; double-click a
+ * Click a bill to see the vouchers behind it; click a
  * voucher to open it. All data comes from /reports/payables.
  *
  * Tally's Bills Payable is an "as on" report, so the page filters by a

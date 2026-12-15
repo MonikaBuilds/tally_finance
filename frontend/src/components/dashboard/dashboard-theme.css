@@ -3143,3 +3143,918 @@
 .db--modern .db-party-card {
   padding: 6px 10px;
 }
+
+
+/* Bold & Highlighted Typography for All Headings, KPI Labels, Tax & Presets */
+.db--modern .db-title-row h1,
+.db--modern .db-section-title {
+  font-weight: 800;
+  color: var(--text-h);
+}
+
+.db--modern .db-panel-title,
+.db--modern .db-panel-head h3 {
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-label {
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.db--modern .db-tax-name {
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.db--modern .db-presets button {
+  font-weight: 600;
+}
+
+
+/* ==========================================================================
+   Highlighted Typography & Larger Important Metrics
+   ========================================================================== */
+
+.db--modern .db-title-row h1 {
+  font-size: clamp(19px, 1.5vw, 22px);
+  font-weight: 800;
+  color: var(--text-h);
+}
+
+.db--modern .db-section-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text-h);
+  letter-spacing: -0.01em;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-value {
+  font-size: clamp(18px, 1.5vw, 22px);
+  font-weight: 800;
+  color: var(--text-h);
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.db--modern .db-panel-head h3,
+.db--modern .db-panel-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--text-h);
+}
+
+.db--modern .db-tax-inline .db-tax-item {
+  font-size: 12.5px;
+  padding: 4px 12px;
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--border));
+}
+
+.db--modern .db-tax-val {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-h);
+}
+
+.db--modern .db-cash-total-amount {
+  font-size: clamp(20px, 1.7vw, 25px);
+  font-weight: 800;
+  color: var(--accent-text);
+}
+
+.db--modern .db-cash-pill-val,
+.db--modern .db-rp-amount,
+.db--modern .db-party-amt {
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.db--modern .db-party-name {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.db--modern .db-visual-tab.is-active {
+  font-weight: 700;
+  color: var(--accent-text);
+}
+
+
+/* ==========================================================================
+   Bug Fixes: Panel.jsx Selectors, Chart Y-Axis Breathing Room,
+   Sparkline Bottom Margin, and Mobile Pie Stacking
+   ========================================================================== */
+
+.db--modern .db-panel-titles {
+  min-width: 0;
+  flex: 1;
+}
+
+.db--modern .db-panel-titles h2 {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--text-h);
+}
+
+.db--modern .db-panel-titles p {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Reclaim subtitle line height for cleaner Sales vs Purchases Y-axis spacing */
+.db--modern .db-chart-plot {
+  height: 110px;
+  margin-bottom: 18px;
+}
+
+/* Keep flat/zero sparklines visibly above the card's bottom border */
+.db--modern .db-kpi-grid--5 .db-kpi-spark.db-kpi-spark--full {
+  padding-bottom: 3px;
+  height: 21px;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-spark.db-kpi-spark--full .db-spark {
+  height: 18px;
+}
+
+/* Fix mobile stacking specificity for Receivables vs Payables Pie card */
+@media (max-width: 640px) {
+  .db--modern .db-rp-layout--pie {
+    grid-template-columns: 1fr;
+  }
+
+  .db--modern .db-panel-titles p {
+    white-space: normal;
+  }
+}
+
+
+/* Add balanced breathing room between dashboard rows and cards */
+.db--modern .db-content {
+  gap: 12px;
+}
+
+.db--modern .db-kpi-grid--5,
+.db--modern .db-grid--trend,
+.db--modern .db-grid--details {
+  gap: 12px;
+}
+
+.db--modern .db-chart-plot {
+  height: 104px;
+}
+
+
+/* ==========================================================================
+   KPI Card Polish: Smooth Inset Sparklines, Baseline Fallback & Hover Chevrons
+   ========================================================================== */
+
+.db--modern .db-kpi-grid--5 .db-kpi {
+  justify-content: flex-start;
+  gap: 2px;
+  min-height: 82px;
+  padding: 9px 12px 6px;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-clean-body {
+  padding-bottom: 0;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-spark.db-kpi-spark--full {
+  width: 100%;
+  margin: 4px 0 0;
+  padding-bottom: 0;
+  height: 20px;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-spark.db-kpi-spark--full .db-spark {
+  height: 20px;
+}
+
+.db-kpi-spark-baseline {
+  display: block;
+  width: 100%;
+  height: 2px;
+  margin-top: 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--k-badge) 30%, transparent);
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-chevron {
+  opacity: 0;
+  transition: opacity 0.16s var(--ease), transform 0.16s var(--ease);
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi--link:hover .db-kpi-chevron,
+.db--modern .db-kpi-grid--5 .db-kpi--link:focus-visible .db-kpi-chevron {
+  opacity: 1;
+}
+
+
+/* Highlighted Top Heading beside KPI Icon for instant readability from afar */
+.db-kpi-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-clean-top {
+  margin-bottom: 4px;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-label {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--k-badge);
+  letter-spacing: -0.01em;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-value {
+  font-size: clamp(19px, 1.6vw, 23px);
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+
+/* ==========================================================================
+   Chart Y-Axis Alignment & Legend Spacing Fix
+   ========================================================================== */
+
+.db--modern .db-chart-body {
+  padding-bottom: 22px;
+}
+
+.db--modern .db-chart-plot {
+  height: 108px;
+  margin-bottom: 0;
+}
+
+.db--modern .db-chart-axis {
+  height: 108px;
+}
+
+.db--modern .db-chart--grouped .db-legend {
+  margin-top: 6px;
+}
+
+
+/* ==========================================================================
+   Final UI/UX Polish: Unified Button Radius, Date Divider & Cash Mix Bar
+   ========================================================================== */
+
+.db--modern .db-panel-link {
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-weight: 600;
+}
+
+.db-range-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border-strong);
+  flex-shrink: 0;
+}
+
+.db-cash-mix {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 4px;
+}
+
+.db-cash-mix-bar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+
+.db-cash-mix-bar .is-bank {
+  background: #2563eb;
+  border-radius: 999px;
+}
+
+.db-cash-mix-bar .is-cash {
+  background: #10b981;
+  border-radius: 999px;
+}
+
+.db-cash-mix-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+
+/* ==========================================================================
+   Airy Breathing Room (Uses Available Bottom Space Without Scrolling)
+   ========================================================================== */
+
+.db--modern .db-toolbar {
+  padding: 8px 16px;
+  margin-bottom: 10px;
+}
+
+.db--modern .db-content {
+  gap: 14px;
+}
+
+.db--modern .db-kpi-grid--5,
+.db--modern .db-grid--trend,
+.db--modern .db-grid--details {
+  gap: 14px;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi {
+  padding: 12px 16px 8px;
+  min-height: 90px;
+}
+
+.db--modern .db-panel {
+  padding: 14px 18px;
+}
+
+.db--modern .db-panel-head {
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+}
+
+.db--modern .db-chart-plot,
+.db--modern .db-chart-axis {
+  height: 124px;
+}
+
+.db--modern .db-visual-tabs {
+  margin-bottom: 10px;
+}
+
+.db--modern .db-rp-layout--pie {
+  grid-template-columns: 136px minmax(0, 1fr);
+  gap: 16px;
+}
+
+.db--modern .db-pie-svg {
+  width: 118px;
+  height: 118px;
+}
+
+.db--modern .db-rp-cards {
+  gap: 7px;
+}
+
+.db--modern .db-rp-total-chip,
+.db--modern .db-rp-row,
+.db--modern .db-rp-net {
+  padding: 6px 12px;
+}
+
+.db--modern .db-party-list {
+  max-height: 142px;
+  gap: 8px;
+}
+
+.db--modern .db-party-card {
+  padding: 9px 12px;
+}
+
+
+/* ==========================================================================
+   Unified Border-Radius System (10px Boxes/Cards, 15px View-all & Action Controls)
+   ========================================================================== */
+
+.db--modern .db-toolbar,
+.db--modern .db-panel,
+.db--modern .db-kpi-grid--5 .db-kpi,
+.db--modern .db-cash-pill-row,
+.db--modern .db-rp-total-chip,
+.db--modern .db-rp-row,
+.db--modern .db-rp-net,
+.db--modern .db-age-cols,
+.db--modern .db-party-card,
+.db--modern .db-tax-inline .db-tax-item {
+  border-radius: 10px;
+}
+
+.db--modern .db-panel-link,
+.db--modern .db-refresh,
+.db--modern .db-presets,
+.db--modern .db-preset,
+.db--modern .db-range,
+.db--modern .db-range-apply,
+.db--modern .db-visual-tabs,
+.db--modern .db-visual-tab,
+.db--modern .db-toolbar-actions .export-btn,
+.db--modern .db-hide {
+  border-radius: 15px;
+}
+
+
+/* ==========================================================================
+   Executive Pine-Teal + Sage Mint + Frosted Glass-Lite Dashboard Theme
+   ========================================================================== */
+
+.db.db--modern {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(960px 400px at 8% -6%, rgba(11, 70, 70, 0.06), transparent 62%),
+    radial-gradient(840px 380px at 92% 0%, rgba(82, 121, 111, 0.07), transparent 60%);
+}
+
+.db--modern .db-toolbar,
+.db--modern .db-panel,
+.db--modern .db-kpi-grid--5 .db-kpi {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: var(--border);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.85) inset,
+    0 6px 20px -10px rgba(11, 70, 70, 0.1);
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi--link:hover {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: color-mix(in srgb, var(--k-badge) 35%, var(--border));
+  box-shadow: 0 12px 26px -12px rgba(11, 70, 70, 0.18);
+}
+
+/* Pine-Teal + Sage + Semantic KPI Tokens */
+.db--modern .db-kpi--sales { --k-badge: #0b4646; }
+.db--modern .db-kpi--purchases { --k-badge: #52796f; }
+.db--modern .db-kpi--receivables { --k-badge: #0f766e; }
+.db--modern .db-kpi--payables { --k-badge: #d97706; }
+.db--modern .db-kpi--positive { --k-badge: #059669; }
+.db--modern .db-kpi--negative { --k-badge: #dc2626; }
+
+/* Sales vs Purchases Grouped Bars (Deep Pine-Teal + Sage Mint) */
+.db--modern .db-chart--grouped .db-bar--sales,
+.db--modern .db-chart--grouped .db-legend-swatch.db-bar--sales,
+.db--modern .db-chart--grouped .db-tooltip-key.db-bar--sales {
+  background: linear-gradient(180deg, #135d58 0%, #0b4646 100%);
+}
+
+.db--modern .db-chart--grouped .db-bar--purchases,
+.db--modern .db-chart--grouped .db-legend-swatch.db-bar--purchases,
+.db--modern .db-chart--grouped .db-tooltip-key.db-bar--purchases {
+  background: linear-gradient(180deg, #84a99c 0%, #52796f 100%);
+}
+
+/* Cash & Bank Pine-Teal + Sage Liquidity Badges & Mix Bar */
+.db--modern .db-cash-badge.is-bank {
+  background: rgba(11, 70, 70, 0.1);
+  color: #0b4646;
+}
+
+.db--modern .db-cash-badge.is-cash {
+  background: rgba(82, 121, 111, 0.14);
+  color: #52796f;
+}
+
+.db--modern .db-cash-mix-bar .is-bank {
+  background: #0b4646;
+}
+
+.db--modern .db-cash-mix-bar .is-cash {
+  background: #52796f;
+}
+
+/* Receivables vs Payables Pie & Cards (Pine-Teal + Warm Amber) */
+.db--modern .db-pie-svg {
+  filter: drop-shadow(0 8px 18px rgba(11, 70, 70, 0.14));
+}
+
+.db--modern .db-rp-dot--receivable { background: #0b4646; }
+.db--modern .db-rp-dot--payable { background: #d97706; }
+
+.db--modern .db-rp-row--receivable.is-active {
+  border-color: rgba(11, 70, 70, 0.35);
+  background: rgba(11, 70, 70, 0.05);
+}
+
+.db--modern .db-rp-row--payable.is-active {
+  border-color: rgba(217, 119, 6, 0.35);
+  background: rgba(217, 119, 6, 0.06);
+}
+
+.db--modern .db-rp-pct--receivable {
+  background: rgba(11, 70, 70, 0.1);
+  color: #0b4646;
+}
+
+.db--modern .db-rp-pct--payable {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+
+.db--modern .db-rp-net.is-positive {
+  background: linear-gradient(135deg, rgba(207, 224, 217, 0.55), rgba(230, 240, 236, 0.85));
+  color: #0b4646;
+}
+
+.db--modern .db-party-avatar.is-blue {
+  background: rgba(11, 70, 70, 0.12);
+  color: #0b4646;
+}
+
+/* Dark Mode Overrides for Pine-Teal + Glass-Lite */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .db.db--modern {
+    background-color: #0a1319;
+    background-image:
+      radial-gradient(960px 400px at 8% -6%, rgba(19, 93, 88, 0.22), transparent 62%),
+      radial-gradient(840px 380px at 92% 0%, rgba(56, 189, 248, 0.12), transparent 60%);
+  }
+  :root:not([data-theme='light']) .db--modern .db-toolbar,
+  :root:not([data-theme='light']) .db--modern .db-panel,
+  :root:not([data-theme='light']) .db--modern .db-kpi-grid--5 .db-kpi {
+    background: rgba(15, 28, 36, 0.84);
+    box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.55);
+  }
+  :root:not([data-theme='light']) .db--modern .db-kpi--sales { --k-badge: #34d399; }
+  :root:not([data-theme='light']) .db--modern .db-kpi--purchases { --k-badge: #6ee7b7; }
+  :root:not([data-theme='light']) .db--modern .db-kpi--receivables { --k-badge: #2dd4bf; }
+  :root:not([data-theme='light']) .db--modern .db-rp-pct--receivable,
+  :root:not([data-theme='light']) .db--modern .db-rp-net.is-positive,
+  :root:not([data-theme='light']) .db--modern .db-cash-badge.is-bank,
+  :root:not([data-theme='light']) .db--modern .db-party-avatar.is-blue {
+    color: #6ee7b7;
+  }
+}
+
+:root[data-theme='dark'] .db.db--modern {
+  background-color: #0a1319;
+  background-image:
+    radial-gradient(960px 400px at 8% -6%, rgba(19, 93, 88, 0.22), transparent 62%),
+    radial-gradient(840px 380px at 92% 0%, rgba(56, 189, 248, 0.12), transparent 60%);
+}
+:root[data-theme='dark'] .db--modern .db-toolbar,
+:root[data-theme='dark'] .db--modern .db-panel,
+:root[data-theme='dark'] .db--modern .db-kpi-grid--5 .db-kpi {
+  background: rgba(15, 28, 36, 0.84);
+  box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.55);
+}
+:root[data-theme='dark'] .db--modern .db-kpi--sales { --k-badge: #34d399; }
+:root[data-theme='dark'] .db--modern .db-kpi--purchases { --k-badge: #6ee7b7; }
+:root[data-theme='dark'] .db--modern .db-kpi--receivables { --k-badge: #2dd4bf; }
+:root[data-theme='dark'] .db--modern .db-rp-pct--receivable,
+:root[data-theme='dark'] .db--modern .db-rp-net.is-positive,
+:root[data-theme='dark'] .db--modern .db-cash-badge.is-bank,
+:root[data-theme='dark'] .db--modern .db-party-avatar.is-blue {
+  color: #6ee7b7;
+}
+
+
+/* ==========================================================================
+   Exact Mockup Match: Mint-Sage Glass-Lite, Full-Width Tabs, Donut & Rows
+   ========================================================================== */
+
+.db.db--modern {
+  background-color: #ebf3f0;
+  background-image:
+    radial-gradient(960px 440px at 18% -4%, rgba(207, 224, 217, 0.85), transparent 64%),
+    radial-gradient(840px 420px at 88% 12%, rgba(167, 203, 189, 0.45), transparent 62%),
+    linear-gradient(135deg, #e9f2ee 0%, #f5f8f7 55%, #eaf2ef 100%);
+}
+
+.db--modern .db-toolbar,
+.db--modern .db-panel,
+.db--modern .db-kpi-grid--5 .db-kpi {
+  background: rgba(255, 255, 255, 0.74);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 8px 24px -12px rgba(11, 70, 70, 0.12);
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-icon {
+  border-radius: 8px;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-label {
+  color: var(--text);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+/* Sales vs Purchases Legend Top-Right */
+.db--modern .db-chart--grouped .db-legend {
+  justify-content: flex-end;
+  margin-top: 0;
+  margin-bottom: 6px;
+}
+
+/* Cash & Bank Top Header + Wallet Art */
+.db-cash-top-flex {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.db-cash-top-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+/* Full-Width 3-Column Tab Bar (Ratio | Receivables Ageing | Payables Ageing) */
+.db--modern .db-visual-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  padding: 0;
+  gap: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  margin-bottom: 12px;
+}
+
+.db--modern .db-visual-tab {
+  border-radius: 0;
+  padding: 7px 10px;
+  text-align: center;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  font-size: 12px;
+}
+
+.db--modern .db-visual-tab.is-active {
+  background: transparent;
+  box-shadow: none;
+  color: var(--accent-text);
+  border-bottom-color: var(--accent);
+}
+
+/* Receivables vs Payables Donut + Clean Borderless Breakdown */
+.db-rp-layout--donut {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  align-items: center;
+  gap: 18px;
+}
+
+.db-rp-donut-figure {
+  width: 136px;
+  height: 136px;
+  margin: 0 auto;
+}
+
+.db-rp-donut-figure .db-donut-center span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.db-rp-donut-figure .db-donut-center strong {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text-h);
+}
+
+.db-rp-clean-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.db-rp-clean-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 6px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--text);
+  transition: background 0.15s var(--ease);
+}
+
+.db-rp-clean-row.is-active {
+  background: rgba(11, 70, 70, 0.06);
+}
+
+.db-rp-clean-row.is-header {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.db-rp-clean-row.is-header strong {
+  color: var(--text-h);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.db-rp-clean-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.db-rp-clean-pct {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.db-rp-clean-row.is-net {
+  margin-top: 2px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.db-rp-clean-row.is-net strong {
+  font-weight: 800;
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Top Receivables Circular Mint-Teal Avatars */
+.db-party-avatar.is-teal {
+  border-radius: 50%;
+  background: #e6f0ec;
+  color: #0b4646;
+}
+
+@media (max-width: 640px) {
+  .db-rp-layout--donut {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .db.db--modern {
+    background-color: #0a1319;
+    background-image:
+      radial-gradient(960px 440px at 18% -4%, rgba(19, 93, 88, 0.24), transparent 64%),
+      radial-gradient(840px 420px at 88% 12%, rgba(56, 189, 248, 0.1), transparent 62%);
+  }
+  :root:not([data-theme='light']) .db--modern .db-toolbar,
+  :root:not([data-theme='light']) .db--modern .db-panel,
+  :root:not([data-theme='light']) .db--modern .db-kpi-grid--5 .db-kpi {
+    background: rgba(15, 28, 36, 0.82);
+    border-color: var(--border);
+  }
+  :root:not([data-theme='light']) .db-party-avatar.is-teal {
+    background: rgba(52, 211, 153, 0.14);
+    color: #6ee7b7;
+  }
+}
+
+:root[data-theme='dark'] .db.db--modern {
+  background-color: #0a1319;
+  background-image:
+    radial-gradient(960px 440px at 18% -4%, rgba(19, 93, 88, 0.24), transparent 64%),
+    radial-gradient(840px 420px at 88% 12%, rgba(56, 189, 248, 0.1), transparent 62%);
+}
+:root[data-theme='dark'] .db--modern .db-toolbar,
+:root[data-theme='dark'] .db--modern .db-panel,
+:root[data-theme='dark'] .db--modern .db-kpi-grid--5 .db-kpi {
+  background: rgba(15, 28, 36, 0.82);
+  border-color: var(--border);
+}
+:root[data-theme='dark'] .db-party-avatar.is-teal {
+  background: rgba(52, 211, 153, 0.14);
+  color: #6ee7b7;
+}
+
+
+/* Override earlier bright green/orange donut stroke with Deep Pine-Teal & Warm Amber */
+.db--modern .db-rp-seg--receivable {
+  stroke: #0b4646;
+}
+
+.db--modern .db-rp-seg--payable {
+  stroke: #d97706;
+}
+
+
+/* Monochromatic Light & Dark Pine-Teal Shades for Receivables vs Payables */
+.db--modern .db-rp-seg--receivable {
+  stroke: #0b4646;
+}
+
+.db--modern .db-rp-seg--payable {
+  stroke: #84a99c;
+}
+
+.db--modern .db-rp-dot--receivable {
+  background: #0b4646;
+}
+
+.db--modern .db-rp-dot--payable {
+  background: #84a99c;
+}
+
+.db--modern .db-rp-row--payable.is-active {
+  border-color: rgba(82, 121, 111, 0.35);
+  background: rgba(132, 169, 156, 0.12);
+}
+
+
+/* Pine-Teal + Sage Ramp for Ageing Bars & Bill Count Pill */
+.db--modern .db-age-bills-pill {
+  background: #e6f0ec;
+  color: #0b4646;
+}
+
+.db--modern .db-age-bg--not_due { background: linear-gradient(180deg, #84a99c, #52796f); }
+.db--modern .db-age-bg--1_30 { background: linear-gradient(180deg, #52796f, #355f57); }
+.db--modern .db-age-bg--31_60 { background: linear-gradient(180deg, #135d58, #0b4646); }
+.db--modern .db-age-bg--61_90 { background: linear-gradient(180deg, #e09f3e, #b45309); }
+.db--modern .db-age-bg--over_90 { background: linear-gradient(180deg, #dc2626, #991b1b); }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .db--modern .db-age-bills-pill {
+    background: rgba(52, 211, 153, 0.14);
+    color: #6ee7b7;
+  }
+}
+
+:root[data-theme='dark'] .db--modern .db-age-bills-pill {
+  background: rgba(52, 211, 153, 0.14);
+  color: #6ee7b7;
+}
+
+/* Subtle Pine-Teal palette harmony refinements for Net Loss, Over 90d, and KPI icon badges */
+.db--modern .db-kpi--negative {
+  --k-badge: #c94a4a;
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-icon {
+  background: color-mix(in srgb, var(--k-badge) 18%, transparent);
+}
+
+.db--modern .db-age-bg--over_90 {
+  background: linear-gradient(180deg, #d65a5a, #b23b3b);
+}
+
+/* Strict Pine-Teal & Mint-Sage + Muted-Rose KPI color combination (no random colors) */
+.db--modern .db-kpi--sales { --k-badge: #0b4646; }
+.db--modern .db-kpi--purchases { --k-badge: #4a7c72; }
+.db--modern .db-kpi--receivables { --k-badge: #157f73; }
+.db--modern .db-kpi--payables { --k-badge: #739e90; }
+.db--modern .db-kpi--negative { --k-badge: #c94a4a; }
+
+.db--modern .db-kpi-grid--5 .db-kpi {
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    color-mix(in srgb, var(--k-badge) 6%, #f8fbfa) 100%
+  );
+  border-color: color-mix(in srgb, var(--k-badge) 18%, rgba(11, 70, 70, 0.1));
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi--link:hover {
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.99) 0%,
+    color-mix(in srgb, var(--k-badge) 10%, #ffffff) 100%
+  );
+  border-color: color-mix(in srgb, var(--k-badge) 36%, rgba(11, 70, 70, 0.14));
+}
+
+.db--modern .db-kpi-grid--5 .db-kpi-icon {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--k-badge) 82%, #ffffff), var(--k-badge));
+  color: #ffffff;
+  box-shadow: 0 4px 10px -4px color-mix(in srgb, var(--k-badge) 55%, transparent);
+}
+
+:root[data-theme='dark'] .db--modern .db-kpi-grid--5 .db-kpi {
+  background: linear-gradient(
+    155deg,
+    rgba(15, 28, 36, 0.9) 0%,
+    color-mix(in srgb, var(--k-badge) 12%, rgba(15, 28, 36, 0.88)) 100%
+  );
+}
+
+.db--modern .db-kpi-spark-baseline {
+  background: color-mix(in srgb, var(--k-badge) 55%, transparent);
+}
+
+.db--modern .db-tax-dot.is-pending {
+  background: #0f766e;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.16);
+}
