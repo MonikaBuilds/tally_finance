@@ -351,8 +351,6 @@ async def process_chat_message(
             if session and session.get("last_data") and session.get("last_tool") in ("get_profit_loss", "get_trial_balance", "get_balance_sheet"):
                 tool_name = session["last_tool"]
                 permitted = await run_in_threadpool(can_execute_tool, user_id, tool_name)
-                if permitted and tool_name == "get_monthly_summary" and requires_sensitive_data(tool_name, session.get("last_arguments")):
-                    permitted = await run_in_threadpool(user_has_sensitive_data_access, user_id)
                 if not permitted:
                     denial_msg = await run_in_threadpool(
                         get_tool_denial_message,
@@ -492,6 +490,7 @@ async def process_chat_message(
                 "Please try again shortly."
             ),
             "data": None,
+            "session_id": session_id,
         }
 
     model_error = selection.get(
@@ -516,6 +515,7 @@ async def process_chat_message(
                 "Please try again."
             ),
             "data": None,
+            "session_id": session_id,
         }
 
     if model_error == "rate_limit":
@@ -534,6 +534,7 @@ async def process_chat_message(
                 "Please try again in a moment."
             ),
             "data": None,
+            "session_id": session_id,
         }
 
     if model_error == "authentication":
@@ -551,6 +552,7 @@ async def process_chat_message(
                 "The chatbot service is temporarily unavailable."
             ),
             "data": None,
+            "session_id": session_id,
         }
 
     if model_error == "model_not_found":
@@ -568,6 +570,7 @@ async def process_chat_message(
                 "The chatbot service is temporarily unavailable."
             ),
             "data": None,
+            "session_id": session_id,
         }
 
     if model_error in {
@@ -589,6 +592,7 @@ async def process_chat_message(
                 "Please try again shortly."
             ),
             "data": None,
+            "session_id": session_id,
         }
 
     tool_name = selection.get(
@@ -741,6 +745,7 @@ async def process_chat_message(
                     "Please specify at least two companies to compare."
                 ),
                 "data": None,
+                "session_id": session_id,
             }
 
         allowed_company_set = {
@@ -769,6 +774,7 @@ async def process_chat_message(
                     "one or more requested companies."
                 ),
                 "data": None,
+                "session_id": session_id,
             }
 
 
@@ -811,7 +817,7 @@ async def process_chat_message(
             await save_session_state(user_id, arguments.get("company_name") or company_name, {
                 "last_tool": tool_name, "last_arguments": arguments,
                 "last_period": {k: arguments.get(k) for k in ("from_date", "to_date")},
-                "last_entity": next((arguments[k] for k in ("ledger_name", "party_name", "item_name") if arguments.get(k)), None),
+                "last_entity": next((arguments[k] for k in ("party_name", "ledger_name", "customer_name", "supplier_name", "item_name") if arguments.get(k)), None),
                 "last_export": None,
             }, session_id=session_id)
         except Exception:
@@ -836,6 +842,7 @@ async def process_chat_message(
                 "Unable to retrieve the requested data from Tally.",
             ),
             "data": None,
+            "session_id": session_id,
         }
 
     # Convert the tool result into a user-friendly

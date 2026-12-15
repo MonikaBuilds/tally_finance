@@ -584,7 +584,7 @@ function UserManagement({
             aria-label={notice.title}
           >
             <AlertTriangle size={11} aria-hidden="true" />
-            Restricted AI
+            Needs Sensitive Data
           </span>
         )}
       </div>

@@ -66,7 +66,11 @@ test('per-report permissions allow selective report access while preserving lega
   assert.equal(canOpen(selective, '/reports/profit-loss'), false)
   assert.equal(canOpen(selective, '/'), true)
 
-  const legacyFinancial = { roles: ['user'], permissions: ['financial'] }
+  const legacyFinancialNoSensitive = { roles: ['user'], permissions: ['financial'] }
+  assert.equal(canOpen(legacyFinancialNoSensitive, '/reports/profit-loss'), false)
+  assert.equal(canOpen(legacyFinancialNoSensitive, '/reports/day-book'), false)
+
+  const legacyFinancial = { roles: ['user'], permissions: ['financial', 'sensitive_data'] }
   assert.equal(canOpen(legacyFinancial, '/reports/profit-loss'), true)
   assert.equal(canOpen(legacyFinancial, '/reports/day-book'), true)
   assert.equal(canOpen(legacyFinancial, '/reports/inventory'), false)
@@ -129,7 +133,7 @@ test('sidebar hides Reports section when user lacks financial and inventory perm
     },
   ]
 
-  const userWithFinancial = { roles: ['user'], permissions: ['financial'] }
+  const userWithFinancial = { roles: ['user'], permissions: ['financial', 'sensitive_data'] }
   const visibleA = getVisibleNavSections(sampleSections, userWithFinancial)
   assert.deepEqual(visibleA.map((s) => s.label), ['Overview', 'Reports', 'System'])
   assert.deepEqual(visibleA.find((s) => s.label === 'Reports').links.map((l) => l.to), ['/reports/profit-loss'])

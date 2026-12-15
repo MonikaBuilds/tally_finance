@@ -376,7 +376,7 @@ function PermissionsDrawer({
                     <div className="um-perm-title-row">
                       <strong>{sensitivePermission.permission_name}</strong>
                       <span className="um-confidential-tag">
-                        AI Confidential Lock
+                        Reports & AI Clearance
                       </span>
                     </div>
                     <p>{description}</p>
@@ -409,6 +409,35 @@ function PermissionsDrawer({
                     </span>
                   </div>
                 </div>
+
+                {liveNotice && (
+                  <div
+                    className={`um-inline-alert um-inline-alert--${
+                      liveNotice.tone === 'warning' ? 'warning' : 'info'
+                    }`}
+                    role="status"
+                    style={{ marginTop: 10 }}
+                  >
+                    {liveNotice.tone === 'warning' ? (
+                      <AlertTriangle size={16} aria-hidden="true" />
+                    ) : (
+                      <Info size={16} aria-hidden="true" />
+                    )}
+                    <div className="um-inline-alert-copy" style={{ flex: 1 }}>
+                      <strong>{liveNotice.title}:</strong> {liveNotice.message}
+                    </div>
+                    {liveNotice.tone === 'warning' && !includedByAdmin && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={saving}
+                        onClick={() => togglePermission(code)}
+                      >
+                        Enable Sensitive Data Access
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             )
           })()}

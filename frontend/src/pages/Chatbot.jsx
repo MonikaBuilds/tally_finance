@@ -48,6 +48,7 @@ function getSelectedCompany() {
 
 const WELCOME_MESSAGE = {
   role: 'assistant',
+  isWelcome: true,
   content:
     "Hi! How can I assist you today? Ask me about your Profit & Loss, " +
     'receivables, payables, pending invoices, or any other report — ' +
@@ -86,6 +87,8 @@ function Chatbot() {
 
   const listRef = useRef(null)
   const hasScrolledRef = useRef(false)
+  const activeCompanyRef = useRef(activeCompany)
+  activeCompanyRef.current = activeCompany
 
   useEffect(() => {
     function handleCompanyChanged(event) {
@@ -93,12 +96,14 @@ function Chatbot() {
       if (nextCompany === activeCompany) {
         return
       }
+      activeCompanyRef.current = nextCompany
       const nextStored = loadChatHistory(nextCompany)
       setActiveCompany(nextCompany)
       setMessages(
         nextStored?.messages?.length ? nextStored.messages : [WELCOME_MESSAGE]
       )
       setSessionId(nextStored?.sessionId || newSessionId())
+      setLoading(false)
       setError(null)
       setPendingDownload(null)
       setDownloadErrors({})
@@ -156,6 +161,9 @@ function Chatbot() {
       return
     }
 
+    const requestCompany = companyName
+    const requestSessionId = sessionId
+
     setMessages((prev) => [
       ...prev,
       {
@@ -173,34 +181,47 @@ function Chatbot() {
         '/chat',
         {
           message: trimmed,
-          company_name: companyName,
-          session_id: sessionId,
+          company_name: requestCompany,
+          session_id: requestSessionId,
         },
       )
 
+      const assistantReply = {
+        role: 'assistant',
+        content: response.answer,
+        intent: response.intent,
+        downloads: response.downloads || [],
+        blocked:
+          response.intent === 'write_operation',
+        isStale: Boolean(response.is_stale || response.source === 'stale_cache'),
+        suggestions: Array.isArray(response.suggestions) ? response.suggestions : [],
+      }
+
+      if ((activeCompanyRef.current || null) !== (requestCompany || null)) {
+        const stored = loadChatHistory(requestCompany)
+        const existing = stored?.messages?.length ? stored.messages : [WELCOME_MESSAGE]
+        saveChatHistory(requestCompany, stored?.sessionId || requestSessionId, [...existing, assistantReply])
+        return
+      }
+
       setMessages((prev) => [
         ...prev,
-        {
-          role: 'assistant',
-          content: response.answer,
-          intent: response.intent,
-          downloads: response.downloads || [],
-          blocked:
-            response.intent === 'write_operation',
-          isStale: Boolean(response.is_stale || response.source === 'stale_cache'),
-          suggestions: Array.isArray(response.suggestions) ? response.suggestions : [],
-        },
+        assistantReply,
       ])
     } catch (err) {
-      setError(err.message)
+      if ((activeCompanyRef.current || null) === (requestCompany || null)) {
+        setError(err.message)
+      }
     } finally {
-      setLoading(false)
+      if ((activeCompanyRef.current || null) === (requestCompany || null)) {
+        setLoading(false)
+      }
     }
   }
 
   async function downloadReport(download) {
     // Only relative chat-export URLs supplied by this app are downloadable.
-    if (!/^\/chat\/exports\/[a-f0-9-]+\.xlsx\?company_name=/.test(download.url)) return
+    if (!/^\/chat\/exports\/[a-f0-9-]+\.xlsx(?:\?company_name=.*)?$/.test(download.url)) return
     setPendingDownload(download.url)
     setDownloadErrors((previous) => ({ ...previous, [download.url]: null }))
     try {
