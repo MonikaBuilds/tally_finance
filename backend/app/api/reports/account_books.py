@@ -411,11 +411,43 @@ async def get_account_groups(
 # 3. GROUP VOUCHERS
 # ============================================================
 
+NON_ACCOUNTING_VOUCHER_TYPES = {
+    "purchase order",
+    "sales order",
+    "material in",
+    "material out",
+    "delivery note",
+    "receipt note",
+    "rejections in",
+    "rejections out",
+    "stock journal",
+    "physical stock",
+    "memorandum",
+}
+
+
+def _group_voucher_category(v: dict) -> str:
+    """
+    Classify a Tally voucher as 'accounting' (impacts ledger balances / Current Total)
+    or 'inventory_order' (orders, delivery/receipt notes, material movement, optional).
+    """
+    vtype = (v.get("voucher_type") or "").strip().casefold()
+    if (
+        v.get("is_optional")
+        or v.get("drill") == "inventory"
+        or v.get("has_ledger") is False
+        or vtype in NON_ACCOUNTING_VOUCHER_TYPES
+    ):
+        return "inventory_order"
+    return "accounting"
+
+
 @router.get("/account-books/group-vouchers")
 async def get_group_vouchers(
     group: str = Query(..., min_length=1),
     from_date: date | None = Query(default=None),
     to_date: date | None = Query(default=None),
+    entry_type: str = Query(default="accounting", pattern="^(accounting|inventory_order|all)$"),
     page: int | None = Query(default=None, ge=1),
     page_size: int = Query(default=50, ge=1, le=500),
     company_name: str | None = Depends(get_authorized_company),
@@ -471,6 +503,7 @@ async def get_group_vouchers(
                 row_debit = matched_lines[0].get("debit")
                 row_credit = matched_lines[0].get("credit")
 
+            category = _group_voucher_category(v)
             rows.append({
                 "date": v.get("date"),
                 "particulars": party or (matched_lines[0].get("name") if matched_lines else "") or "",
@@ -482,6 +515,7 @@ async def get_group_vouchers(
                 "guid": v.get("guid"),
                 "master_id": v.get("master_id"),
                 "ledger_name": drill_ledger or party,
+                "entry_category": category,
                 "is_cancelled": bool(v.get("is_cancelled")),
                 "is_optional": bool(v.get("is_optional")),
                 "is_postdated": bool(v.get("is_postdated")),
@@ -502,8 +536,18 @@ async def get_group_vouchers(
             if raw_closing is None:
                 raw_closing = group_row.get("closing_balance")
         closing_abs, closing_side = dr_cr(raw_closing)
-        total_debit = sum(float(r.get("debit") or 0) for r in rows if not r.get("is_cancelled"))
-        total_credit = sum(float(r.get("credit") or 0) for r in rows if not r.get("is_cancelled"))
+        accounting_rows = [r for r in rows if r.get("entry_category") == "accounting"]
+        inventory_order_rows = [r for r in rows if r.get("entry_category") == "inventory_order"]
+        total_debit = sum(
+            float(r.get("debit") or 0)
+            for r in accounting_rows
+            if not r.get("is_cancelled")
+        )
+        total_credit = sum(
+            float(r.get("credit") or 0)
+            for r in accounting_rows
+            if not r.get("is_cancelled")
+        )
 
         return {
             "group": group,
@@ -512,12 +556,17 @@ async def get_group_vouchers(
             "total_credit": total_credit,
             "closing_balance": closing_abs,
             "balance_type": closing_side,
+            "counts": {
+                "accounting": len(accounting_rows),
+                "inventory_order": len(inventory_order_rows),
+                "all": len(rows),
+            },
             "rows": rows,
         }
 
     try:
         cache_res = await _cached_report(
-            report_name="account_books_group_vouchers_v3",
+            report_name="account_books_group_vouchers_v4",
             company_name=company_name,
             current_user=current_user,
             params={
@@ -532,11 +581,18 @@ async def get_group_vouchers(
         )
         payload = cache_res.data or {}
         all_rows = payload.get("rows", [])
-        paged, meta = _paginate(all_rows, page, page_size)
+        if entry_type == "accounting":
+            filtered_rows = [r for r in all_rows if r.get("entry_category") == "accounting"]
+        elif entry_type == "inventory_order":
+            filtered_rows = [r for r in all_rows if r.get("entry_category") == "inventory_order"]
+        else:
+            filtered_rows = all_rows
+        paged, meta = _paginate(filtered_rows, page, page_size)
         return {
             "success": True,
             "report_name": f"Group Vouchers — {group}",
             "group": group,
+            "entry_type": entry_type,
             "from_date": start.isoformat(),
             "to_date": end.isoformat(),
             "source": cache_res.source,
@@ -547,6 +603,11 @@ async def get_group_vouchers(
             "total_credit": payload.get("total_credit", 0),
             "closing_balance": payload.get("closing_balance"),
             "balance_type": payload.get("balance_type"),
+            "counts": payload.get("counts") or {
+                "accounting": len(all_rows),
+                "inventory_order": 0,
+                "all": len(all_rows),
+            },
             "total": meta["total"],
             "page": meta["page"],
             "page_size": meta["page_size"],

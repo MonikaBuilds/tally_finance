@@ -1846,7 +1846,7 @@
   min-height: 100%;
   padding: 0;
   border-radius: 0;
-  background-color: #f8fafc;
+  background-color: transparent;
   background-image: none;
 }
 
@@ -1863,13 +1863,13 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .db.db--modern {
-    background-color: #0b1120;
+    background-color: transparent;
     background-image: none;
   }
 }
 
 :root[data-theme='dark'] .db.db--modern {
-  background-color: #0b1120;
+  background-color: transparent;
   background-image: none;
 }
 
@@ -2811,6 +2811,7 @@
   flex-direction: column;
   gap: 7px;
   max-height: 152px;
+  overflow-x: hidden;
   overflow-y: auto;
 }
 
@@ -2819,16 +2820,14 @@
   flex-direction: column;
   gap: 6px;
   padding: 8px 10px;
-  border-radius: 12px;
-  background: var(--surface-2);
-  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-  transition: border-color 0.16s var(--ease), background 0.16s var(--ease), transform 0.16s var(--ease);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-2) 65%, transparent);
+  border: 0;
+  transition: background 0.16s var(--ease);
 }
 
 .db-party-card.is-active {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
   background: var(--surface-hover);
-  transform: translateX(2px);
 }
 
 .db-party-card-top {
@@ -3722,11 +3721,8 @@
    ========================================================================== */
 
 .db.db--modern {
-  background-color: #ebf3f0;
-  background-image:
-    radial-gradient(960px 440px at 18% -4%, rgba(207, 224, 217, 0.85), transparent 64%),
-    radial-gradient(840px 420px at 88% 12%, rgba(167, 203, 189, 0.45), transparent 62%),
-    linear-gradient(135deg, #e9f2ee 0%, #f5f8f7 55%, #eaf2ef 100%);
+  background-color: transparent;
+  background-image: none;
 }
 
 .db--modern .db-toolbar,

@@ -21,12 +21,11 @@ function BrowserCacheNotice() {
     ? new Date(Math.min(...timestamps)).toLocaleString()
     : null
   const refreshing = entries.some((entry) => entry.refreshing)
+  if (refreshing) return null
 
   return (
     <div className="browser-cache-notice" role="status">
-      {refreshing
-        ? `Showing saved report data${timestamp ? ` from ${timestamp}` : ''} while checking Tally.`
-        : `Tally could not refresh this report. Showing saved data${timestamp ? ` from ${timestamp}` : ''}.`}
+      {`Tally could not refresh this report. Showing saved data${timestamp ? ` from ${timestamp}` : ''}.`}
     </div>
   )
 }

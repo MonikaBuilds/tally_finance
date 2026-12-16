@@ -34,6 +34,7 @@ function AccountBookGroupVouchers() {
   const groupName = searchParams.get('group') || ''
   const fromDate = searchParams.get('from') || companyFy?.from || ''
   const toDate = searchParams.get('to') || companyFy?.to || ''
+  const entryType = searchParams.get('entry_type') || 'accounting'
 
   const updateParam = (updates) => {
     const next = new URLSearchParams(searchParams)
@@ -52,12 +53,13 @@ function AccountBookGroupVouchers() {
     group: groupName || undefined,
     from_date: isCompleteDate(fromDate) ? fromDate : undefined,
     to_date: isCompleteDate(toDate) ? toDate : undefined,
+    entry_type: entryType,
   }
 
   const apiQuery = useMemo(() => {
     if (!groupName || !hasReadyPeriod) return null
     return `/reports/account-books/group-vouchers${toQuery(params)}`
-  }, [groupName, hasReadyPeriod, fromDate, toDate])
+  }, [groupName, hasReadyPeriod, fromDate, toDate, entryType])
 
   const { data: response, loading, error, refresh } = useFetch(apiQuery)
 
@@ -70,6 +72,11 @@ function AccountBookGroupVouchers() {
         <>
           <span>{row.particulars}</span>
           {row.is_cancelled && <span className="ab-cancelled-tag">(cancelled)</span>}
+          {row.entry_category === 'inventory_order' && (
+            <span className="ab-group-tag" style={{ marginLeft: 8 }}>
+              Order / Inventory
+            </span>
+          )}
         </>
       ),
     },
@@ -105,8 +112,15 @@ function AccountBookGroupVouchers() {
   }
 
   const rows = response?.rows || []
-  const totalDebit = response?.total_debit ?? rows.reduce((s, r) => s + (Number(r.debit) || 0), 0)
-  const totalCredit = response?.total_credit ?? rows.reduce((s, r) => s + (Number(r.credit) || 0), 0)
+  const counts = response?.counts || {}
+  const totalDebit = response?.total_debit ?? 0
+  const totalCredit = response?.total_credit ?? 0
+
+  const categoryTabs = [
+    { key: 'accounting', label: 'Accounting', count: counts.accounting },
+    { key: 'inventory_order', label: 'Inventory & Orders', count: counts.inventory_order },
+    { key: 'all', label: 'All', count: counts.all },
+  ]
 
   return (
     <div className="account-books-page">
@@ -128,6 +142,22 @@ function AccountBookGroupVouchers() {
       />
 
       <Card>
+        <div className="ab-reg-pills" role="tablist" aria-label="Voucher category filter">
+          {categoryTabs.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={entryType === tab.key}
+              className={`ab-reg-pill${entryType === tab.key ? ' is-active' : ''}`}
+              onClick={() => updateParam({ entry_type: tab.key })}
+            >
+              {tab.label}
+              {tab.count !== undefined ? ` (${tab.count})` : ''}
+            </button>
+          ))}
+        </div>
+
         <div className="ab-toolbar">
           <div className="ledger-filters filter-bar">
             <div className="form-field form-field--date">
