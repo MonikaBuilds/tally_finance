@@ -867,9 +867,9 @@ textarea {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 24px;
+  margin-bottom: 14px;
 }
 
 .page-header h1 {
@@ -893,10 +893,11 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 14px;
+  height: 32px;
+  padding: 0 14px;
   font-size: 13px;
   font-weight: 500;
-  border-radius: var(--radius-md);
+  border-radius: 15px;
   flex-shrink: 0;
   cursor: pointer;
 }
@@ -960,10 +961,10 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 36px;
+  height: 34px;
   padding: 0 14px;
   border: 1px solid var(--accent);
-  border-radius: var(--radius);
+  border-radius: 15px;
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 500;
@@ -1043,7 +1044,7 @@ textarea {
   padding: 3px;
   gap: 2px;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 15px;
   background: var(--surface-2);
 }
 
@@ -1051,7 +1052,7 @@ textarea {
   height: 30px;
   padding: 0 12px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 12px;
   background: transparent;
   color: var(--text-muted);
   font-weight: 500;
@@ -1089,10 +1090,10 @@ textarea {
 .form-field select,
 .input {
   width: 100%;
-  height: 38px;
+  height: 34px;
   padding: 0 12px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
+  border-radius: 15px;
   background: var(--surface);
   color: var(--text-h);
   box-shadow: var(--shadow-sm);
@@ -1144,13 +1145,13 @@ textarea {
 
 .select-trigger {
   width: 100%;
-  height: 38px;
+  height: 34px;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 0 12px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
+  border-radius: 15px;
   background: var(--surface);
   color: var(--text-h);
   box-shadow: var(--shadow-sm);
@@ -1247,7 +1248,7 @@ textarea {
   z-index: 50;
   min-width: 260px;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 10px;
   background: var(--surface);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
@@ -1340,30 +1341,54 @@ textarea {
   font-size: 12px;
 }
 
-/* Horizontal filter bar used by Ledger / Inventory */
+/* Horizontal filter bar used by report pages */
 .ledger-filters {
   display: flex;
-  align-items: flex-end;
-  gap: 12px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .ledger-filters .form-field {
-  flex: 1 1 260px;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.ledger-filters .form-field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+  margin: 0;
 }
 
 .ledger-filters .form-field--date {
-  flex: 0 1 170px;
+  flex: 0 0 auto;
+}
+
+.ledger-filters .form-field--date input[type="date"] {
+  width: auto;
+  min-width: 142px;
+}
+
+.ledger-filters .select {
+  min-width: 240px;
+  max-width: 320px;
 }
 
 .form-field--quick-range {
   flex-direction: row !important;
   flex: 0 0 auto !important;
-  gap: 8px;
+  gap: 6px;
 }
 
 .filter-bar {
-  margin-bottom: 20px;
+  margin-bottom: 14px;
 }
 
 .selection-error {
@@ -1389,10 +1414,10 @@ textarea {
 
 .card {
   position: relative;
-  margin-bottom: 20px;
-  padding: 20px;
+  margin-bottom: 14px;
+  padding: 16px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: 10px;
   background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
@@ -1403,7 +1428,7 @@ textarea {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .card-title {
@@ -1412,7 +1437,7 @@ textarea {
 }
 
 .card > .card-title {
-  margin-bottom: 16px;
+  margin-bottom: 10px;
 }
 
 .card-subtitle {
@@ -1430,9 +1455,9 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .card-toolbar--right {
@@ -1441,11 +1466,15 @@ textarea {
 
 .tab-header-toolbar {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
+}
+
+.tab-header-toolbar .filter-bar {
+  margin-bottom: 0;
 }
 
 .export-bar {
@@ -1485,7 +1514,7 @@ textarea {
 .split-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
+  gap: 14px;
   align-items: start;
 }
 
@@ -1500,17 +1529,17 @@ textarea {
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: 12px;
+  margin-bottom: 14px;
 }
 
 .stat-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 18px 20px;
+  gap: 8px;
+  padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: 10px;
   background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
@@ -1533,7 +1562,7 @@ textarea {
   height: 32px;
   display: grid;
   place-items: center;
-  border-radius: var(--radius);
+  border-radius: 15px;
   background: var(--surface-hover);
   color: var(--text-muted);
 }
@@ -1573,23 +1602,23 @@ textarea {
 
 .data-table-scroll {
   overflow-x: auto;
-  margin: 0 -20px;
+  margin: 0 -16px;
 }
 
 .card > .data-table-scroll:first-child {
-  margin-top: -20px;
+  margin-top: -16px;
 }
 
 .card > .data-table-scroll:first-child .data-table thead th:first-child {
-  border-top-left-radius: var(--radius-lg);
+  border-top-left-radius: 10px;
 }
 
 .card > .data-table-scroll:first-child .data-table thead th:last-child {
-  border-top-right-radius: var(--radius-lg);
+  border-top-right-radius: 10px;
 }
 
 .card > .data-table-scroll:last-child {
-  margin-bottom: -20px;
+  margin-bottom: -16px;
 }
 
 .data-table {
@@ -1664,10 +1693,10 @@ textarea {
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px 32px;
-  margin: 0 -20px -20px;
-  padding: 14px 20px;
+  margin: 0 -16px -16px;
+  padding: 12px 16px;
   border-top: 1px solid var(--border);
-  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  border-radius: 0 0 10px 10px;
   background: var(--surface-2);
   color: var(--text-h);
   font-weight: 600;
@@ -1811,10 +1840,10 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-bottom: 20px;
-  padding: 10px 12px;
+  margin-bottom: 14px;
+  padding: 8px 12px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: 10px;
   background: var(--surface);
 }
 
@@ -1840,9 +1869,9 @@ textarea {
 
 .inventory-tab {
   height: 30px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 15px;
   background: none;
   color: var(--text-muted);
   font: inherit;
@@ -1900,16 +1929,16 @@ textarea {
 .reports-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 16px;
+  gap: 12px;
 }
 
 .report-card {
   display: flex;
   align-items: flex-start;
-  gap: 14px;
-  padding: 18px;
+  gap: 12px;
+  padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: 10px;
   background: var(--surface);
   box-shadow: var(--shadow-sm);
   color: inherit;
@@ -1928,7 +1957,7 @@ textarea {
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  border-radius: var(--radius);
+  border-radius: 15px;
   background: var(--accent-soft);
   color: var(--accent-text);
 }
@@ -3368,12 +3397,17 @@ textarea {
 
 /* Day Book filters, day navigation and the Detailed / Narration views. */
 .ledger-filters .form-field--compact {
-  flex: 0 1 210px;
+  flex: 0 0 auto;
+}
+
+.ledger-filters .form-field--compact select {
+  width: auto;
+  min-width: 150px;
 }
 
 .daybook-filters {
-  margin-top: 16px;
-  padding-top: 16px;
+  margin-top: 10px;
+  padding-top: 10px;
   border-top: 1px solid var(--border);
 }
 
@@ -3388,8 +3422,8 @@ textarea {
 .daybook-toggles {
   display: flex;
   align-items: center;
-  gap: 16px;
-  height: 38px;
+  gap: 14px;
+  height: 34px;
 }
 
 .daybook-toggle {
@@ -8996,10 +9030,10 @@ textarea {
 }
 
 .ab-as-on input[type="date"] {
-  height: 36px;
-  padding: 0 10px;
+  height: 34px;
+  padding: 0 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: 15px;
   background: var(--surface);
   color: var(--text-h);
   font-size: 13px;

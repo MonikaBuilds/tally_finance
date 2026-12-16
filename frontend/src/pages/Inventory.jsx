@@ -158,10 +158,6 @@ function RegisterTab({ registerKey }) {
 
       {!loading && !error && response?.success && (
         <>
-          <p className="table-hint">
-            {response.from} to {response.to}. Click a month to list its vouchers.
-          </p>
-
           <DataTable
             columns={REGISTER_COLUMNS}
             rows={response.report || []}
@@ -313,9 +309,6 @@ function StockSummaryTab() {
         </p>
       )}
 
-      <p className="table-hint">
-        Click a stock item to view its Stock Monthly Summary for {fromDate} to {toDate}.
-      </p>
       <ReportBody
         path={`/reports/stock-summary${toQuery(params)}`}
         columns={STOCK_SUMMARY_COLUMNS}
@@ -364,7 +357,6 @@ function StockGroupsTab() {
 
   return (
     <>
-      <p className="table-hint">Click a stock group to open its Stock Group Summary.</p>
       <ReportBody
         path="/reports/stock-groups"
         columns={STOCK_GROUP_COLUMNS}
@@ -393,7 +385,6 @@ function StockCategoriesTab() {
 
   return (
     <>
-      <p className="table-hint">Click a stock category to open its Stock Category Summary.</p>
       <ReportBody
         path="/reports/stock-categories"
         columns={STOCK_CATEGORY_COLUMNS}
@@ -423,7 +414,6 @@ function GodownsTab() {
 
   return (
     <>
-      <p className="table-hint">Click a godown to open its Godown Summary.</p>
       <ReportBody
         path="/reports/godowns"
         columns={GODOWN_COLUMNS}

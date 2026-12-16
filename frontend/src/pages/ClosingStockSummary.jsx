@@ -130,8 +130,6 @@ function ClosingStockSummary() {
       />
 
       <Card title="Stock Group Summary">
-        <p className="table-hint">Click a stock item to view its Stock Monthly Summary.</p>
-
         <DataTable
           columns={columns}
           rows={rows}
