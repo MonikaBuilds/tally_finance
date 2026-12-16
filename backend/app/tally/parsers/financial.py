@@ -43,9 +43,53 @@ def _debug_print(*parts, **_ignored) -> None:
 
 _TRADING_PREFIX_RE = re.compile(r"^(add:|less:)\s*", re.IGNORECASE)
 
+_PL_CONTAINER_NAMES = {"cost of sales"}
+
+_PL_TRADING_LEFT_NAMES = {
+    "opening stock",
+    "purchase accounts",
+    "direct expenses",
+    "direct expense",
+}
+
+_PL_TRADING_RIGHT_NAMES = {
+    "sales accounts",
+    "direct incomes",
+    "direct income",
+    "closing stock",
+}
+
+_PL_SECTION_LEFT_NAMES = {
+    "indirect expenses",
+    "indirect expense",
+}
+
+_PL_SECTION_RIGHT_NAMES = {
+    "indirect incomes",
+    "indirect income",
+}
+
+_PL_KNOWN_TOP_LEVEL_NAMES = (
+    _PL_CONTAINER_NAMES
+    | {"sales accounts", "direct incomes", "direct income"}
+    | _PL_SECTION_LEFT_NAMES
+    | _PL_SECTION_RIGHT_NAMES
+)
+
+_PL_PRIMARY_HEADS = (
+    _PL_TRADING_LEFT_NAMES
+    | _PL_TRADING_RIGHT_NAMES
+    | _PL_SECTION_LEFT_NAMES
+    | _PL_SECTION_RIGHT_NAMES
+)
+
 
 def _strip_trading_prefix(name):
     return _TRADING_PREFIX_RE.sub("", name or "").strip()
+
+
+def _pl_base_name(name):
+    return re.sub(r":+$", "", _strip_trading_prefix(name)).strip().lower()
 
 
 def _move_closing_stock_last(rows):
@@ -317,32 +361,45 @@ def parse_profit_loss(xml_text: str):
                 "PLSUBAMT",
             )
 
-        is_top_level = bool(
-            main_text.strip()
-        )
+        is_top_level = bool(main_text.strip())
+        base_name = _pl_base_name(name)
+        is_cost_of_sales = base_name in _PL_CONTAINER_NAMES
 
-        if is_top_level:
-
+        if is_cost_of_sales:
+            entries.append(
+                {
+                    "name": name,
+                    "amount": to_float(main_text) if is_top_level else to_float(sub_text),
+                    "is_group": True,
+                    "is_container": True,
+                }
+            )
+        elif is_top_level:
             # Look at the next account row to determine whether this
-            # row is acting as a container for child entries.
+            # row is acting as a container for child entries. A sibling
+            # top-level P&L row with an empty amount (such as
+            # "Cost of Sales :" when Opening Stock == Closing Stock)
+            # is not a child of this row.
             j = i + 2
-
             while (
                 j < len(children)
                 and children[j].tag.upper() != "DSPACCNAME"
             ):
                 j += 1
 
+            next_name = ""
             next_main = ""
-
             if j < len(children):
-
+                next_name = _first_text(
+                    children[j],
+                    "DSPDISPNAME",
+                    "NAME",
+                )
                 next_amount_node = (
                     children[j + 1]
                     if j + 1 < len(children)
                     else None
                 )
-
                 if (
                     next_amount_node is not None
                     and next_amount_node.tag.upper() == "PLAMT"
@@ -355,6 +412,7 @@ def parse_profit_loss(xml_text: str):
             is_container = (
                 j < len(children)
                 and not bool(next_main.strip())
+                and _pl_base_name(next_name) not in _PL_KNOWN_TOP_LEVEL_NAMES
             )
 
             entries.append(
@@ -365,14 +423,12 @@ def parse_profit_loss(xml_text: str):
                     "is_container": is_container,
                 }
             )
-
         else:
-
             entries.append(
                 {
                     "name": name,
                     "amount": to_float(sub_text),
-                    "is_group": False,
+                    "is_group": base_name in _PL_PRIMARY_HEADS,
                     "is_container": False,
                 }
             )
@@ -383,8 +439,9 @@ def parse_profit_loss(xml_text: str):
     # Separate trading section and P&L section
     # --------------------------------------------------------
 
-    has_container = any(
+    has_trading_content = any(
         entry["is_container"]
+        or _pl_base_name(entry["name"]) in (_PL_TRADING_LEFT_NAMES | _PL_TRADING_RIGHT_NAMES)
         for entry in entries
     )
 
@@ -392,7 +449,7 @@ def parse_profit_loss(xml_text: str):
     pl_entries = []
 
     in_container_children = False
-    exited_trading = not has_container
+    exited_trading = not has_trading_content
 
     for entry in entries:
 
@@ -400,9 +457,14 @@ def parse_profit_loss(xml_text: str):
             in_container_children = True
             continue
 
-        if (
+        entry_base = _pl_base_name(entry["name"])
+        if entry_base in (_PL_SECTION_LEFT_NAMES | _PL_SECTION_RIGHT_NAMES):
+            in_container_children = False
+            exited_trading = True
+        elif (
             entry["is_group"]
             and in_container_children
+            and entry_base not in (_PL_TRADING_LEFT_NAMES | _PL_TRADING_RIGHT_NAMES)
         ):
             in_container_children = False
             exited_trading = True
@@ -421,21 +483,31 @@ def parse_profit_loss(xml_text: str):
         from whichever side the raw sign would put it on", which is the
         same as placing it on the *opposite* side. 'Add:' needs no
         special handling; a naturally positive/negative amount already
-        lands on the correct side by sign alone.
+        lands on the correct side by sign alone. Zero-amount rows use
+        the account's natural P&L side (Expenditure vs Income) so empty
+        expense heads do not get placed under Income.
         """
-        naive_side = (
-            "right"
-            if entry["amount"] >= 0
-            else "left"
-        )
-
         is_less = (entry["name"] or "").strip().lower().startswith("less:")
+        entry_base = _pl_base_name(entry["name"])
 
-        side = (
-            ("left" if naive_side == "right" else "right")
-            if is_less
-            else naive_side
-        )
+        if abs(entry["amount"]) < 1e-9:
+            if entry_base in (_PL_TRADING_LEFT_NAMES | _PL_SECTION_LEFT_NAMES):
+                side = "left"
+            elif entry_base in (_PL_TRADING_RIGHT_NAMES | _PL_SECTION_RIGHT_NAMES):
+                side = "right"
+            else:
+                side = "left" if is_less else "right"
+        else:
+            naive_side = (
+                "right"
+                if entry["amount"] > 0
+                else "left"
+            )
+            side = (
+                ("left" if naive_side == "right" else "right")
+                if is_less
+                else naive_side
+            )
 
         row = {
             "name": entry["name"],

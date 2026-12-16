@@ -4,10 +4,11 @@ import time
 from datetime import date, datetime, timedelta
 
 from app.cache.config import cache_settings
+from app.cache.errors import is_tally_connectivity_error
 from app.cache.keys import build_cache_key
 from app.cache.manager import cache_manager, CacheResult
 from app.tally.client import TallyClient
-from app.tally.dashboard import report_request
+from app.tally.dashboard import parse_native_table, report_request
 from app.tally.xml_builders import (
     build_company_request,
     build_profit_loss_request,
@@ -172,20 +173,161 @@ async def fetch_companies(
 # PROFIT & LOSS
 # ============================================================
 
-async def fetch_profit_loss(
-    from_date: date | None = None,
-    to_date: date | None = None,
-    company_name: str | None = None,
-):
+def _zero_movement_profit_loss(stock_amount: float) -> dict:
+    """Build a zero-activity P&L when a date range has no vouchers."""
+    stock = round(abs(stock_amount), 2)
+    return {
+        "success": True,
+        "left": [
+            {"name": "Opening Stock", "amount": stock, "is_group": True},
+            {"name": "Add: Purchase Accounts", "amount": 0.0, "is_group": True},
+            {"name": "Direct Expenses", "amount": 0.0, "is_group": True},
+            {"name": "Gross Profit c/o", "amount": 0.0, "is_group": True},
+            {"name": "", "amount": stock, "is_group": True, "is_subtotal": True},
+            {"name": "Indirect Expenses", "amount": 0.0, "is_group": True},
+            {"name": "Net Profit", "amount": 0.0, "is_group": True},
+        ],
+        "right": [
+            {"name": "Sales Accounts", "amount": 0.0, "is_group": True},
+            {"name": "Less: Closing Stock", "amount": stock, "is_group": True},
+            {"name": "", "amount": stock, "is_group": True, "is_subtotal": True},
+            {"name": "Gross Profit b/f", "amount": 0.0, "is_group": True},
+        ],
+        "total_left": 0.0,
+        "total_right": 0.0,
+        "summary": {
+            "trading_income_total": stock,
+            "trading_expense_total": stock,
+            "gross_result": 0.0,
+            "indirect_expenses_amount": 0.0,
+            "net_result": 0.0,
+        },
+    }
+
+
+def _closing_stock_from_report(report: dict) -> float:
+    for row in (report.get("left") or []) + (report.get("right") or []):
+        name = re.sub(r"^(add:|less:)\s*", "", (row.get("name") or "").strip(), flags=re.I)
+        if name.casefold() == "closing stock" and row.get("amount") is not None:
+            return round(abs(float(row["amount"])), 2)
+    return 0.0
+
+
+async def _fetch_profit_loss_pair(
+    from_date: date | None,
+    to_date: date | None,
+    company_name: str | None,
+) -> tuple[str, dict | None]:
     request_xml = build_profit_loss_request(
         from_date=from_date,
         to_date=to_date,
         company_name=company_name,
     )
-
     response = await client.send_xml(request_xml)
 
-    return parse_profit_loss(response)
+    native = None
+    try:
+        html_raw = await client.send_xml(report_request(request_xml, html=True))
+        native = parse_native_table(html_raw)
+    except Exception as exc:
+        if is_tally_connectivity_error(exc):
+            raise
+
+    return response, native
+
+
+async def fetch_profit_loss(
+    from_date: date | None = None,
+    to_date: date | None = None,
+    company_name: str | None = None,
+):
+    from app.api.dashboard_mapper import _company_matches, verified_period
+
+    response, native = await _fetch_profit_loss_pair(from_date, to_date, company_name)
+
+    if from_date and to_date and native is not None:
+        if not verified_period(native, from_date, to_date, company_name):
+            # Tally silently substitutes a different period when it cannot use
+            # a requested date (e.g. TallyPrime EDU only accepts 1st, 2nd, 31st).
+            # Snap to actual voucher dates inside [from_date, to_date] so the
+            # P&L reflects the exact requested period.
+            try:
+                from app.tally.cash_flow import _indian_fy_bounds
+                from app.tally.funds_flow import (
+                    _books_from,
+                    snap_period_to_vouchers,
+                    snap_to_voucher_date,
+                    voucher_dates,
+                )
+
+                books_from = await _books_from(company_name)
+                history_start = (
+                    min(books_from, from_date)
+                    if books_from
+                    else _indian_fy_bounds(from_date)[0]
+                )
+                day_book = await fetch_day_book(
+                    company_name=company_name,
+                    from_date=history_start,
+                    to_date=max(to_date, _indian_fy_bounds(to_date)[1]),
+                )
+                dates = voucher_dates(day_book.get("rows", []))
+                snapped = snap_period_to_vouchers(from_date, to_date, dates)
+
+                if snapped is not None:
+                    if (
+                        native.get("from_date") == snapped[0].isoformat()
+                        and native.get("to_date") == snapped[1].isoformat()
+                        and _company_matches(native, company_name)
+                    ):
+                        return parse_profit_loss(response)
+
+                    snapped_xml, snapped_native = await _fetch_profit_loss_pair(
+                        snapped[0], snapped[1], company_name
+                    )
+                    if snapped_native is None or verified_period(
+                        snapped_native, snapped[0], snapped[1], company_name
+                    ):
+                        return parse_profit_loss(snapped_xml)
+                else:
+                    if (
+                        native.get("from_date") == from_date.isoformat()
+                        and native.get("to_date") == from_date.isoformat()
+                        and _company_matches(native, company_name)
+                    ):
+                        return parse_profit_loss(response)
+
+                    single_xml, single_native = await _fetch_profit_loss_pair(
+                        from_date, from_date, company_name
+                    )
+                    if single_native is None or verified_period(
+                        single_native, from_date, from_date, company_name
+                    ):
+                        return parse_profit_loss(single_xml)
+
+                    anchor = snap_to_voucher_date(from_date, dates)
+                    if anchor < from_date:
+                        anchor_xml, _ = await _fetch_profit_loss_pair(
+                            anchor, anchor, company_name
+                        )
+                        return _zero_movement_profit_loss(
+                            _closing_stock_from_report(parse_profit_loss(anchor_xml))
+                        )
+                    return _zero_movement_profit_loss(0.0)
+            except Exception as exc:
+                if is_tally_connectivity_error(exc):
+                    raise
+                _log.warning(
+                    "Profit & Loss period verification fallback failed: %r", exc
+                )
+
+    result = parse_profit_loss(response)
+    if native is not None:
+        if native.get("from_date"):
+            result.setdefault("tally_from_date", native["from_date"])
+        if native.get("to_date"):
+            result.setdefault("tally_to_date", native["to_date"])
+    return result
 
 
 # ============================================================

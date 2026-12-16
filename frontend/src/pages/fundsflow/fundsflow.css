@@ -1,0 +1,43 @@
+/* Funds Flow - extends the Cash Flow table/list styles in cashflow.css. */
+
+.ff-negative {
+  color: var(--danger, #b42318);
+}
+
+.ff-total-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 6px;
+  border-top: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-h);
+  font-variant-numeric: tabular-nums;
+}
+
+.ff-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.ff-note--warning {
+  border-color: var(--warning, #b54708);
+  color: var(--text);
+}
+
+.ff-balance-row td {
+  font-weight: 600;
+  color: var(--text-h);
+  background: var(--surface-2);
+}
