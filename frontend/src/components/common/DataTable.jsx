@@ -1,11 +1,17 @@
 import { Inbox } from 'lucide-react'
 
-function DataTable({ columns, rows, onRowClick, isRowClickable }) {
+function DataTable({
+  columns,
+  rows,
+  onRowClick,
+  isRowClickable,
+  emptyMessage = 'No records found.',
+}) {
   if (!rows || rows.length === 0) {
     return (
       <div className="empty-state">
         <Inbox size={28} strokeWidth={1.5} />
-        <span>No records found.</span>
+        <span>{emptyMessage}</span>
       </div>
     )
   }
