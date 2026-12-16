@@ -10,6 +10,8 @@ const VoucherDetail = lazy(() => import('./pages/Voucherdetail'))
 const ProfitLoss = lazy(() => import('./pages/ProfitLoss'))
 const GroupSummary = lazy(() => import('./pages/GroupSummary'))
 const DayBook = lazy(() => import('./pages/DayBook'))
+const AccountBooks = lazy(() => import('./pages/AccountBooks'))
+const AccountRegisterVouchers = lazy(() => import('./pages/AccountRegisterVouchers'))
 const Receivables = lazy(() => import('./pages/Receivables'))
 const Payables = lazy(() => import('./pages/Payables'))
 const PendingInvoices = lazy(() => import('./pages/PendingInvoices'))
@@ -447,6 +449,18 @@ function App() {
         <Route
           path="/reports/day-book"
           element={<DayBook />}
+        />
+
+        {/* Account Books */}
+
+        <Route
+          path="/reports/account-books"
+          element={<AccountBooks />}
+        />
+
+        <Route
+          path="/reports/account-books/registers/:key/vouchers"
+          element={<AccountRegisterVouchers />}
         />
 
         {/* Ledger Reports */}

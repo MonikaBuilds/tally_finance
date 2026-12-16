@@ -831,17 +831,25 @@ async def process_chat_message(
             ),
         )
 
+        error_answer = tool_result.get(
+            "message",
+            "I couldn't retrieve that report from Tally right now. Please try again.",
+        )
+        failure_suggestions = (
+            ["What about this FY?", "What about last FY?", "What about last month?"]
+            if tool_name in DATE_AWARE_TOOLS and "No Profit & Loss entries" in str(error_answer)
+            else []
+        )
+
         return {
             "success": False,
             "source": tool_result.get(
                 "source"
             ),
             "intent": tool_name,
-            "answer": tool_result.get(
-                "message",
-                "Unable to retrieve the requested data from Tally.",
-            ),
+            "answer": error_answer,
             "data": None,
+            "suggestions": failure_suggestions,
             "session_id": session_id,
         }
 

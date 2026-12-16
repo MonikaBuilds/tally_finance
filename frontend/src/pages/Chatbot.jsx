@@ -50,9 +50,9 @@ const WELCOME_MESSAGE = {
   role: 'assistant',
   isWelcome: true,
   content:
-    "Hi! How can I assist you today? Ask me about your Profit & Loss, " +
-    'receivables, payables, pending invoices, or any other report — ' +
-    "I'll pull the numbers straight from Tally.",
+    'Hello! How can I assist you today? Ask me about your Profit & Loss, ' +
+    'Receivables, Payables, Pending Invoices, or Cash & Bank — ' +
+    'I will fetch the live figures directly from Tally.',
 }
 
 function newSessionId() {

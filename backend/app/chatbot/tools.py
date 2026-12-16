@@ -1,5 +1,5 @@
 from app.chatbot.resolver import resolve_party_name, resolve_name
-from datetime import date
+from datetime import date, datetime
 from app.tally.parsers.common import to_optional_float
 from calendar import monthrange
 import re
@@ -242,25 +242,27 @@ class PeriodNotVerified(Exception):
         super().__init__(_period_mismatch_message(summary))
 
 
+def _fmt_human_date(raw: object) -> str:
+    if not raw:
+        return ""
+    if isinstance(raw, date):
+        return raw.strftime("%d %b %Y")
+    text = str(raw).strip()
+    for fmt in ("%Y-%m-%d", "%d-%m-%Y"):
+        try:
+            return datetime.strptime(text, fmt).strftime("%d %b %Y")
+        except ValueError:
+            continue
+    return text
+
+
 def _period_mismatch_message(summary: dict) -> str:
-    requested = (
-        f"{summary.get('requested_from_date')} to "
-        f"{summary.get('requested_to_date')}"
-    )
-    if summary.get("tally_from_date") and summary.get("tally_to_date"):
-        reported = (
-            f"{summary['tally_from_date']} to {summary['tally_to_date']}"
-        )
-        return (
-            f"Tally did not return Profit & Loss for {requested} "
-            f"(Tally reported the period {reported}). This usually means "
-            "there are no entries in that period, or the period is outside "
-            "the company's books. No figures are shown so that a different "
-            "period is never presented as the one you asked for."
-        )
+    from_label = _fmt_human_date(summary.get("requested_from_date"))
+    to_label = _fmt_human_date(summary.get("requested_to_date"))
+    requested = f"{from_label} – {to_label}" if from_label and to_label else "that period"
     return (
-        f"Tally did not confirm the Profit & Loss period for {requested}, "
-        "so no figures are shown."
+        f"No Profit & Loss entries were recorded in Tally for {requested}. "
+        "Please try another period such as This FY, Last FY, or Last Month."
     )
 
 
