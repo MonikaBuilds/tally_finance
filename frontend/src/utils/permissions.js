@@ -52,6 +52,7 @@ const PATH_TO_REPORT_PERMISSION = [
   ['/group-summary', 'profit_loss'],
   ['/balance-sheet', 'balance_sheet'],
   ['/cash-flow', 'cash_flow'],
+  ['/funds-flow', 'cash_flow'],
   ['/trial-balance', 'trial_balance'],
   ['/day-book', 'day_book'],
   ['/account-books', 'profit_loss'],
