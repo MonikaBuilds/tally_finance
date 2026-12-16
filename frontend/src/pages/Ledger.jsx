@@ -293,6 +293,7 @@ function Ledger() {
       <PageHeader
         title="Ledger"
         subtitle="Live Ledger Vouchers data from TallyPrime"
+        backFallback="/reports/account-books"
       />
 
       <Card title="Select Ledger">

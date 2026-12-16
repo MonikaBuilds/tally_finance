@@ -55,6 +55,7 @@ const PATH_TO_REPORT_PERMISSION = [
   ['/funds-flow', 'cash_flow'],
   ['/trial-balance', 'trial_balance'],
   ['/day-book', 'day_book'],
+  ['/account-books', 'profit_loss'],
   ['/ledger', 'ledger'],
   ['/voucher', 'ledger'],
   ['/receivables', 'receivables'],

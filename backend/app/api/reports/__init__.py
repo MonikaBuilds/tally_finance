@@ -87,6 +87,7 @@ from app.api.reports.funds_flow import router as funds_flow_router
 from app.api.reports.ledgers import router as ledgers_router
 from app.api.reports.outstandings import router as outstandings_router
 from app.api.reports.inventory import router as inventory_router
+from app.api.reports.account_books import router as account_books_router
 
 # Unified reports router for main application inclusion
 # Every report also needs the matching permission category, not only
@@ -184,6 +185,7 @@ router.include_router(financial_router, dependencies=_financial)
 router.include_router(cash_flow_router, dependencies=_financial)
 router.include_router(funds_flow_router, dependencies=_financial)
 router.include_router(ledgers_router, dependencies=_financial)
+router.include_router(account_books_router, dependencies=_financial)
 router.include_router(outstandings_router, dependencies=_outstandings)
 router.include_router(inventory_router, dependencies=_inventory)
 
@@ -193,6 +195,7 @@ __all__ = [
     "ledgers_router",
     "outstandings_router",
     "inventory_router",
+    "account_books_router",
     "_resolve_org_id",
     "_cached_report",
     "_period_label",
