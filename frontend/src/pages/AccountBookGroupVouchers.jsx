@@ -1,0 +1,233 @@
+import { useMemo } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
+import { Layers, RefreshCw } from 'lucide-react'
+
+import { useFetch } from '../hooks/useFetch'
+import PageHeader from '../components/layout/PageHeader'
+import Loader from '../components/common/Loader'
+import ErrorMessage from '../components/common/ErrorMessage'
+import Card from '../components/common/Card'
+import DataTable from '../components/common/DataTable'
+import ExportButtons from '../components/common/ExportButtons'
+import FinancialYearPresets from '../components/common/FinancialYearPresets'
+import { formatAmount } from '../utils/stockFormat'
+import { useCompanyFinancialYear } from './trialBalance/useCompanyFinancialYear'
+
+function isCompleteDate(value) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))
+}
+
+function toQuery(params) {
+  const query = new URLSearchParams(
+    Object.entries(params).filter(
+      ([, value]) => value !== undefined && value !== null && value !== ''
+    )
+  ).toString()
+  return query ? `?${query}` : ''
+}
+
+function AccountBookGroupVouchers() {
+  const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const companyFy = useCompanyFinancialYear()
+
+  const groupName = searchParams.get('group') || ''
+  const fromDate = searchParams.get('from') || companyFy?.from || ''
+  const toDate = searchParams.get('to') || companyFy?.to || ''
+
+  const updateParam = (updates) => {
+    const next = new URLSearchParams(searchParams)
+    Object.entries(updates).forEach(([k, v]) => {
+      if (v) next.set(k, v)
+      else next.delete(k)
+    })
+    setSearchParams(next)
+  }
+
+  const hasReadyPeriod =
+    Boolean(companyFy?.ready) ||
+    (isCompleteDate(searchParams.get('from')) && isCompleteDate(searchParams.get('to')))
+
+  const params = {
+    group: groupName || undefined,
+    from_date: isCompleteDate(fromDate) ? fromDate : undefined,
+    to_date: isCompleteDate(toDate) ? toDate : undefined,
+  }
+
+  const apiQuery = useMemo(() => {
+    if (!groupName || !hasReadyPeriod) return null
+    return `/reports/account-books/group-vouchers${toQuery(params)}`
+  }, [groupName, hasReadyPeriod, fromDate, toDate])
+
+  const { data: response, loading, error, refresh } = useFetch(apiQuery)
+
+  const columns = [
+    { key: 'date', label: 'Date' },
+    {
+      key: 'particulars',
+      label: 'Particulars',
+      render: (row) => (
+        <>
+          <span>{row.particulars}</span>
+          {row.is_cancelled && <span className="ab-cancelled-tag">(cancelled)</span>}
+        </>
+      ),
+    },
+    { key: 'voucher_type', label: 'Vch Type' },
+    { key: 'voucher_number', label: 'Vch No.' },
+    {
+      key: 'debit',
+      label: 'Debit',
+      align: 'right',
+      render: (row) => (row.debit ? formatAmount(row.debit) : ''),
+    },
+    {
+      key: 'credit',
+      label: 'Credit',
+      align: 'right',
+      render: (row) => (row.credit ? formatAmount(row.credit) : ''),
+    },
+  ]
+
+  if (!groupName) {
+    return (
+      <div className="account-books-page">
+        <PageHeader
+          title="Group Vouchers"
+          subtitle="Select a group from Account Books"
+          backFallback="/reports/account-books?tab=group-vouchers"
+        />
+        <Card>
+          <ErrorMessage message="Missing group name." />
+        </Card>
+      </div>
+    )
+  }
+
+  const rows = response?.rows || []
+  const totalDebit = response?.total_debit ?? rows.reduce((s, r) => s + (Number(r.debit) || 0), 0)
+  const totalCredit = response?.total_credit ?? rows.reduce((s, r) => s + (Number(r.credit) || 0), 0)
+
+  return (
+    <div className="account-books-page">
+      <PageHeader
+        title={`Group: ${groupName}`}
+        subtitle={
+          fromDate && toDate
+            ? `Group Vouchers · ${fromDate} to ${toDate}`
+            : 'Group Vouchers · Live data from TallyPrime'
+        }
+        backFallback="/reports/account-books?tab=group-vouchers"
+        actions={
+          <ExportButtons
+            basePath="/reports/account-books/group-vouchers/export"
+            params={params}
+            filenameBase={`group_vouchers_${groupName.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`}
+          />
+        }
+      />
+
+      <Card>
+        <div className="ab-toolbar">
+          <div className="ledger-filters filter-bar">
+            <div className="form-field form-field--date">
+              <label htmlFor="ab-gv-from">From Date</label>
+              <input
+                id="ab-gv-from"
+                type="date"
+                value={fromDate}
+                onChange={(e) => updateParam({ from: e.target.value })}
+              />
+            </div>
+            <div className="form-field form-field--date">
+              <label htmlFor="ab-gv-to">To Date</label>
+              <input
+                id="ab-gv-to"
+                type="date"
+                value={toDate}
+                onChange={(e) => updateParam({ to: e.target.value })}
+              />
+            </div>
+            <FinancialYearPresets
+              from={fromDate}
+              to={toDate}
+              onSelect={({ from, to }) => updateParam({ from, to })}
+            />
+          </div>
+
+          <div className="ab-toolbar-actions">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() =>
+                navigate(
+                  `/reports/group-summary${toQuery({
+                    group: groupName,
+                    from: isCompleteDate(fromDate) ? fromDate : undefined,
+                    to: isCompleteDate(toDate) ? toDate : undefined,
+                  })}`
+                )
+              }
+              title="Open Group Summary"
+            >
+              <Layers size={14} aria-hidden="true" />
+              <span>Group Summary</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={refresh}
+              disabled={loading}
+              title="Refresh live data from Tally"
+            >
+              <RefreshCw size={14} className={loading ? 'spin' : ''} aria-hidden="true" />
+              <span>Refresh</span>
+            </button>
+          </div>
+        </div>
+
+        {loading && <Loader />}
+        {error && <ErrorMessage message={error} />}
+        {!loading && !error && response && !response.success && (
+          <ErrorMessage message={response?.error || response?.message || 'Unable to load group vouchers.'} />
+        )}
+
+        {!loading && !error && response?.success && (
+          <>
+            <DataTable
+              columns={columns}
+              rows={rows}
+              emptyMessage={`No vouchers found for ${groupName} in this period.`}
+              onRowClick={(row) => {
+                if (!row.voucher_number && !row.guid && !row.master_id) return
+                navigate(
+                  `/reports/voucher${toQuery({
+                    guid: row.guid || undefined,
+                    master_id: row.master_id || undefined,
+                    ledger: row.ledger_name || undefined,
+                    voucher_number: row.voucher_number || undefined,
+                    voucher_type: row.voucher_type || undefined,
+                    date: row.date || undefined,
+                  })}`
+                )
+              }}
+            />
+            <div className="table-footer">
+              <span>
+                Current Total: {formatAmount(totalDebit)} Dr / {formatAmount(totalCredit)} Cr
+              </span>
+              {response.closing_balance !== null && response.closing_balance !== undefined && (
+                <span>
+                  Closing Balance: {formatAmount(response.closing_balance)}
+                  {response.balance_type ? ` ${response.balance_type}` : ''}
+                </span>
+              )}
+            </div>
+          </>
+        )}
+      </Card>
+    </div>
+  )
+}
+
+export default AccountBookGroupVouchers

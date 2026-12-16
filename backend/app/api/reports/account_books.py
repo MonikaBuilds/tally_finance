@@ -7,6 +7,7 @@ All amounts, balances, and vouchers are read directly from Tally XML responses
 without recalculation or hardcoding.
 """
 
+import asyncio
 import logging
 from datetime import date, datetime
 
@@ -33,7 +34,8 @@ from app.tally.native_reports import (
 from app.tally.parsers.day_book import parse_day_book
 from app.tally.parsers.inventory_registers import build_register_months
 from app.tally.parsers.ledger import financial_year_bounds
-from app.tally.service import fetch_day_book
+from app.tally.service import client as tally_client, clip_vouchers, fetch_day_book
+from app.tally.xml_builders.inventory import build_account_register_vouchers_request
 
 logger = logging.getLogger(__name__)
 
@@ -73,9 +75,20 @@ ACCOUNT_REGISTER_COLUMNS = [
 ]
 
 
-def _default_period(from_date: date | None, to_date: date | None) -> tuple[date, date]:
+async def _default_period(
+    from_date: date | None,
+    to_date: date | None,
+    company_name: str | None = None,
+    current_user: UserContext | None = None,
+) -> tuple[date, date]:
     if from_date and to_date:
         return from_date, to_date
+    if current_user is not None:
+        from app.api.reports.ledgers import _company_financial_year
+
+        fy_start, fy_end = await _company_financial_year(company_name, current_user)
+        if fy_start and fy_end:
+            return from_date or fy_start, to_date or fy_end
     fy_start, fy_end = financial_year_bounds(date.today())
     return from_date or fy_start, to_date or fy_end
 
@@ -110,6 +123,35 @@ def _paginate(items: list[dict], page: int | None, page_size: int) -> tuple[list
     }
 
 
+async def _get_shared_day_book(
+    company_name: str | None,
+    current_user: UserContext,
+    start: date,
+    end: date,
+    force_refresh: bool = False,
+    refresh: str | int | None = None,
+) -> dict:
+    """
+    Shared cached Day Book for (company, start, end) so switching between
+    Registers, Group Vouchers, and Voucher Clarification reuses one Tally fetch.
+    """
+    cache_res = await _cached_report(
+        report_name="account_books_day_book_v3",
+        company_name=company_name,
+        current_user=current_user,
+        params={"from_date": start.isoformat(), "to_date": end.isoformat()},
+        fetcher=lambda: fetch_day_book(
+            company_name=company_name,
+            from_date=start,
+            to_date=end,
+        ),
+        force_refresh=force_refresh,
+        refresh=refresh,
+        ttl_name="day_book",
+    )
+    return cache_res.data or {}
+
+
 # ============================================================
 # 1. CASH / BANK BOOK(S)
 # ============================================================
@@ -130,8 +172,10 @@ async def get_cash_bank_books(
     as_of = to_date or date.today()
 
     async def _fetch():
-        groups = await fetch_native_balances("group", company_name, as_of)
-        ledgers = await fetch_native_balances("ledger", company_name, as_of)
+        groups, ledgers = await asyncio.gather(
+            fetch_native_balances("group", company_name, as_of),
+            fetch_native_balances("ledger", company_name, as_of),
+        )
         target_roots = {CASH_GROUP, *BANK_GROUPS}
         matched = ledgers_under_groups(groups, ledgers, target_roots)
 
@@ -383,12 +427,19 @@ async def get_group_vouchers(
     All Tally vouchers whose party or ledger entries belong to `group`
     (or any sub-group under `group`) within the selected period.
     """
-    start, end = _default_period(from_date, to_date)
+    start, end = await _default_period(from_date, to_date, company_name, current_user)
     _check_period(start, end)
 
     async def _fetch():
-        groups = await fetch_native_balances("group", company_name, end)
-        ledgers = await fetch_native_balances("ledger", company_name, end)
+        groups, ledgers, day_book = await asyncio.gather(
+            fetch_native_balances("group", company_name, end),
+            fetch_native_balances("ledger", company_name, end),
+            fetch_day_book(
+                company_name=company_name,
+                from_date=start,
+                to_date=end,
+            ),
+        )
         matched_ledgers = ledgers_under_groups(groups, ledgers, {group})
         ledger_names = {
             (l.get("name") or "").strip().casefold()
@@ -396,12 +447,7 @@ async def get_group_vouchers(
             if l.get("name")
         }
 
-        day_book = await fetch_day_book(
-            company_name=company_name,
-            from_date=start,
-            to_date=end,
-        )
-        vouchers = day_book.get("vouchers") or []
+        vouchers = day_book.get("rows") or day_book.get("vouchers") or []
         rows = []
         for v in vouchers:
             party = (v.get("party") or v.get("particulars") or "").strip()
@@ -442,15 +488,36 @@ async def get_group_vouchers(
                 "narration": v.get("narration"),
             })
 
+        group_row = next(
+            (
+                g for g in groups
+                if (g.get("name") or "").strip().casefold() == group.strip().casefold()
+                or (g.get("reserved_name") or "").strip().casefold() == group.strip().casefold()
+            ),
+            None,
+        )
+        raw_closing = None
+        if group_row is not None:
+            raw_closing = group_row.get("amount")
+            if raw_closing is None:
+                raw_closing = group_row.get("closing_balance")
+        closing_abs, closing_side = dr_cr(raw_closing)
+        total_debit = sum(float(r.get("debit") or 0) for r in rows if not r.get("is_cancelled"))
+        total_credit = sum(float(r.get("credit") or 0) for r in rows if not r.get("is_cancelled"))
+
         return {
             "group": group,
             "ledger_count": len(ledger_names),
+            "total_debit": total_debit,
+            "total_credit": total_credit,
+            "closing_balance": closing_abs,
+            "balance_type": closing_side,
             "rows": rows,
         }
 
     try:
         cache_res = await _cached_report(
-            report_name="account_books_group_vouchers",
+            report_name="account_books_group_vouchers_v3",
             company_name=company_name,
             current_user=current_user,
             params={
@@ -476,6 +543,10 @@ async def get_group_vouchers(
             "is_stale": cache_res.is_stale,
             "cached_at": cache_res.cached_at,
             "ledger_count": payload.get("ledger_count", 0),
+            "total_debit": payload.get("total_debit", 0),
+            "total_credit": payload.get("total_credit", 0),
+            "closing_balance": payload.get("closing_balance"),
+            "balance_type": payload.get("balance_type"),
             "total": meta["total"],
             "page": meta["page"],
             "page_size": meta["page_size"],
@@ -541,9 +612,51 @@ def _filter_vouchers_by_type(vouchers: list[dict], voucher_type: str) -> list[di
     matched = []
     for v in vouchers:
         vtype = (v.get("voucher_type") or "").strip().casefold()
-        if vtype == target or vtype.startswith(f"{target} "):
+        if vtype == target or vtype.startswith(f"{target} ") or vtype.endswith(f" {target}"):
             matched.append(v)
     return matched
+
+
+async def _fetch_register_vouchers(
+    register: dict,
+    company_name: str | None,
+    current_user: UserContext,
+    start: date,
+    end: date,
+    force_refresh: bool = False,
+    refresh: str | int | None = None,
+) -> list[dict]:
+    """
+    Fetch vouchers for one accounting register directly from Tally via TDL filter,
+    falling back to the shared Day Book if the filtered collection returns empty.
+    """
+    try:
+        xml_text = await tally_client.send_xml(
+            build_account_register_vouchers_request(
+                voucher_type=register["voucher_type"],
+                company_name=company_name,
+                from_date=start,
+                to_date=end,
+            )
+        )
+        matched = clip_vouchers(parse_day_book(xml_text), start, end)
+        if matched:
+            return matched
+    except Exception:
+        pass
+
+    day_book = await _get_shared_day_book(
+        company_name=company_name,
+        current_user=current_user,
+        start=start,
+        end=end,
+        force_refresh=force_refresh,
+        refresh=refresh,
+    )
+    return _filter_vouchers_by_type(
+        day_book.get("rows") or day_book.get("vouchers") or [],
+        register["voucher_type"],
+    )
 
 
 @router.get("/account-books/registers/{register_key}")
@@ -557,36 +670,67 @@ async def get_account_register(
     refresh: str | int | None = None,
 ):
     register = _get_account_register(register_key)
-    start, end = _default_period(from_date, to_date)
+    start, end = await _default_period(from_date, to_date, company_name, current_user)
     _check_period(start, end)
 
     async def _fetch():
-        day_book = await fetch_day_book(
+        matched = await _fetch_register_vouchers(
+            register=register,
             company_name=company_name,
-            from_date=start,
-            to_date=end,
+            current_user=current_user,
+            start=start,
+            end=end,
+            force_refresh=force_refresh,
+            refresh=refresh,
         )
-        matched = _filter_vouchers_by_type(
-            day_book.get("vouchers") or [],
-            register["voucher_type"],
-        )
+        swap_sides = register_key in {"sales", "purchase", "debit-note", "credit-note"}
         normalized = [
             {
                 "date": v.get("date"),
                 "is_cancelled": bool(v.get("is_cancelled")),
                 "is_optional": bool(v.get("is_optional")),
+                "debit": float((v.get("credit") if swap_sides else v.get("debit")) or 0),
+                "credit": float((v.get("debit") if swap_sides else v.get("credit")) or 0),
             }
             for v in matched
         ]
+        summary = build_register_months(normalized, start, end)
+        running_net = 0.0
+        total_debit = 0.0
+        total_credit = 0.0
+        for r in summary["rows"]:
+            prefix = r["month_key"]
+            in_month = [
+                v for v in normalized
+                if (v["date"] or "").startswith(prefix) and not v["is_cancelled"]
+            ]
+            m_debit = sum(v["debit"] for v in in_month)
+            m_credit = sum(v["credit"] for v in in_month)
+            total_debit += m_debit
+            total_credit += m_credit
+            running_net += (m_debit - m_credit)
+            r["debit"] = m_debit if m_debit else None
+            r["credit"] = m_credit if m_credit else None
+            if abs(running_net) > 0:
+                r["closing_balance"] = abs(running_net)
+                r["balance_type"] = "Dr" if running_net > 0 else "Cr"
+            else:
+                r["closing_balance"] = None
+                r["balance_type"] = None
+
         return {
             "from": start.isoformat(),
             "to": end.isoformat(),
-            **build_register_months(normalized, start, end),
+            **summary,
+            "grand_total_debit": total_debit,
+            "grand_total_credit": total_credit,
+            "grand_closing_balance": abs(running_net) if abs(running_net) > 0 else 0.0,
+            "grand_balance_type": "Dr" if running_net > 0 else ("Cr" if running_net < 0 else None),
         }
 
     try:
         cache_res = await _cached_report(
-            report_name=f"account_register_{register_key}",
+            report_name=f"account_register_v4_{register_key}",
             company_name=company_name,
             current_user=current_user,
             params={"from_date": start.isoformat(), "to_date": end.isoformat()},
@@ -609,6 +753,10 @@ async def get_account_register(
             "rows": data.get("rows", []),
             "grand_total": data.get("grand_total", 0),
             "grand_total_cancelled": data.get("grand_total_cancelled", 0),
+            "grand_total_debit": data.get("grand_total_debit", 0),
+            "grand_total_credit": data.get("grand_total_credit", 0),
+            "grand_closing_balance": data.get("grand_closing_balance", 0),
+            "grand_balance_type": data.get("grand_balance_type"),
         }
     except HTTPException:
         raise
@@ -634,14 +782,14 @@ async def get_account_register_vouchers(
     _check_period(from_date, to_date)
 
     async def _fetch():
-        day_book = await fetch_day_book(
+        matched = await _fetch_register_vouchers(
+            register=register,
             company_name=company_name,
-            from_date=from_date,
-            to_date=to_date,
-        )
-        matched = _filter_vouchers_by_type(
-            day_book.get("vouchers") or [],
-            register["voucher_type"],
+            current_user=current_user,
+            start=from_date,
+            end=to_date,
+            force_refresh=force_refresh,
+            refresh=refresh,
         )
         rows = [
             {
@@ -662,7 +810,7 @@ async def get_account_register_vouchers(
 
     try:
         cache_res = await _cached_report(
-            report_name=f"account_register_vouchers_{register_key}",
+            report_name=f"account_register_vouchers_v4_{register_key}",
             company_name=company_name,
             current_user=current_user,
             params={"from_date": from_date.isoformat(), "to_date": to_date.isoformat()},
@@ -789,17 +937,20 @@ async def get_voucher_clarification(
     Vouchers flagged by Tally as Optional, Post-Dated, or Cancelled
     for review/clarification.
     """
-    start, end = _default_period(from_date, to_date)
+    start, end = await _default_period(from_date, to_date, company_name, current_user)
     _check_period(start, end)
 
     async def _fetch():
-        day_book = await fetch_day_book(
+        day_book = await _get_shared_day_book(
             company_name=company_name,
-            from_date=start,
-            to_date=end,
+            current_user=current_user,
+            start=start,
+            end=end,
+            force_refresh=force_refresh,
+            refresh=refresh,
         )
         rows = []
-        for v in day_book.get("vouchers") or []:
+        for v in day_book.get("rows") or day_book.get("vouchers") or []:
             is_opt = bool(v.get("is_optional"))
             is_post = bool(v.get("is_postdated"))
             is_canc = bool(v.get("is_cancelled"))
@@ -831,7 +982,7 @@ async def get_voucher_clarification(
 
     try:
         cache_res = await _cached_report(
-            report_name="account_books_voucher_clarification",
+            report_name="account_books_voucher_clarification_v2",
             company_name=company_name,
             current_user=current_user,
             params={"from_date": start.isoformat(), "to_date": end.isoformat()},
@@ -850,6 +1001,12 @@ async def get_voucher_clarification(
             "source": cache_res.source,
             "is_stale": cache_res.is_stale,
             "cached_at": cache_res.cached_at,
+            "summary": [
+                {"particulars": "Verification of Vouchers", "need_clarification": len(all_rows)},
+                {"particulars": "Optional Vouchers", "need_clarification": sum(1 for r in all_rows if r.get("is_optional"))},
+                {"particulars": "Post-Dated Vouchers", "need_clarification": sum(1 for r in all_rows if r.get("is_postdated"))},
+                {"particulars": "Cancelled Vouchers", "need_clarification": sum(1 for r in all_rows if r.get("is_cancelled"))},
+            ],
             "total": meta["total"],
             "page": meta["page"],
             "page_size": meta["page_size"],

@@ -1,3 +1,4 @@
+import asyncio
 import re
 import logging
 import time
@@ -1177,13 +1178,21 @@ async def fetch_day_book(
     Every voucher of the period, as Tally's Day Book lists them. Tally
     returns whole collections, so the period is applied here as well.
     """
-    response = await client.send_xml(
-        build_day_book_request(
-            company_name=company_name,
-            from_date=from_date,
-            to_date=to_date,
-        )
+    response, vtype_response = await asyncio.gather(
+        client.send_xml(
+            build_day_book_request(
+                company_name=company_name,
+                from_date=from_date,
+                to_date=to_date,
+            )
+        ),
+        client.send_xml(
+            build_voucher_type_order_request(company_name=company_name)
+        ),
+        return_exceptions=True,
     )
+    if isinstance(response, Exception):
+        raise response
 
     vouchers = clip_vouchers(parse_day_book(response), from_date, to_date)
 
@@ -1191,19 +1200,18 @@ async def fetch_day_book(
     # order), then by voucher number. If the types cannot be read, the
     # collection's order stands.
     order_source = "collection"
-    try:
-        ranks = parse_voucher_type_ranks(
-            await client.send_xml(
-                build_voucher_type_order_request(company_name=company_name)
-            )
-        )
-        if ranks:
-            vouchers = apply_type_order(vouchers, ranks)
-            order_source = "tally_voucher_types"
-        else:
-            _log.warning("Day Book order: no voucher types returned by Tally")
-    except Exception:
-        _log.warning("Day Book order: voucher types unavailable", exc_info=True)
+    if isinstance(vtype_response, Exception):
+        _log.warning("Day Book order: voucher types unavailable: %r", vtype_response)
+    else:
+        try:
+            ranks = parse_voucher_type_ranks(vtype_response)
+            if ranks:
+                vouchers = apply_type_order(vouchers, ranks)
+                order_source = "tally_voucher_types"
+            else:
+                _log.warning("Day Book order: no voucher types returned by Tally")
+        except Exception:
+            _log.warning("Day Book order: voucher types unavailable", exc_info=True)
 
     data = build_day_book(vouchers)
     data["order_source"] = order_source
