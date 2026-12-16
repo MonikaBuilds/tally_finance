@@ -820,7 +820,6 @@ function AccountBooks() {
     <div className="account-books-page">
       <PageHeader
         title="Account Books"
-        subtitle="Cash/Bank books, ledgers, group summary, group vouchers, and accounting registers directly from Tally."
         backFallback="/reports"
       />
 
