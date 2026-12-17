@@ -14,6 +14,7 @@ import { getVisibleNavSections } from '../../utils/permissions'
 import { CompanySelect } from '../common/CompanyDropdown'
 import SidebarSettingsMenu from './SidebarSettingsMenu'
 import LogoutConfirmModal from './LogoutConfirmModal'
+import { SidebarReportGroups } from './navigation'
 
 
 function getCurrentUser() {
@@ -193,42 +194,51 @@ function Sidebar({
               {section.label}
             </span>
 
-            {section.links.map((link) => {
-              const Icon = link.icon
+            {section.label === 'Reports' ? (
+              <SidebarReportGroups
+                links={section.links}
+                collapsed={collapsed}
+                onNavigate={onNavigate}
+                tooltip={tooltip}
+              />
+            ) : (
+              section.links.map((link) => {
+                const Icon = link.icon
 
-              return (
-                <NavLink
-                  key={link.to}
-                  to={link.to}
-                  end={link.end}
-                  onClick={onNavigate}
-                  aria-label={
-                    collapsed
-                      ? link.label
-                      : undefined
-                  }
-                  data-tooltip={tooltip(
-                    link.label
-                  )}
-                  className={({
-                    isActive,
-                  }) =>
-                    isActive
-                      ? 'sidebar-link sidebar-link--active'
-                      : 'sidebar-link'
-                  }
-                >
-                  <Icon
-                    size={18}
-                    strokeWidth={1.9}
-                  />
+                return (
+                  <NavLink
+                    key={link.to}
+                    to={link.to}
+                    end={link.end}
+                    onClick={onNavigate}
+                    aria-label={
+                      collapsed
+                        ? link.label
+                        : undefined
+                    }
+                    data-tooltip={tooltip(
+                      link.label
+                    )}
+                    className={({
+                      isActive,
+                    }) =>
+                      isActive
+                        ? 'sidebar-link sidebar-link--active'
+                        : 'sidebar-link'
+                    }
+                  >
+                    <Icon
+                      size={18}
+                      strokeWidth={1.9}
+                    />
 
-                  <span className="sidebar-link-label">
-                    {link.label}
-                  </span>
-                </NavLink>
-              )
-            })}
+                    <span className="sidebar-link-label">
+                      {link.label}
+                    </span>
+                  </NavLink>
+                )
+              })
+            )}
           </div>
         ))}
       </nav>
