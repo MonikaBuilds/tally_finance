@@ -18,6 +18,7 @@ const Receivables = lazy(() => import('./pages/Receivables'))
 const Payables = lazy(() => import('./pages/Payables'))
 const PendingInvoices = lazy(() => import('./pages/PendingInvoices'))
 const TrialBalance = lazy(() => import('./pages/TrialBalance'))
+const TaxCenter = lazy(() => import('./pages/taxCenter'))
 const TrialBalanceGroup = lazy(() => import('./pages/trialBalance/TrialBalanceGroup'))
 const TrialBalanceOpeningStock = lazy(() => import('./pages/trialBalance/TrialBalanceOpeningStock'))
 const TrialBalancePurchaseBillsPending = lazy(() => import('./pages/trialBalance/TrialBalancePurchaseBillsPending'))
@@ -453,6 +454,11 @@ function App() {
         <Route
           path="/reports/trial-balance"
           element={<TrialBalance />}
+        />
+
+        <Route
+          path="/reports/tax-center"
+          element={<TaxCenter />}
         />
 
         <Route

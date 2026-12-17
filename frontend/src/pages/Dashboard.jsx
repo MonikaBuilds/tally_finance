@@ -400,7 +400,13 @@ function Dashboard() {
             </h2>
 
             <div className="db-tax-inline" aria-label="Statutory and tax summary">
-              <Link to={reportPath('/reports/trial-balance')} className="db-tax-item" title="Output GST less input credit">
+              <Link
+                to={reportPath(
+                  period.to ? `/reports/tax-center?tab=gst&as_on=${period.to}` : '/reports/tax-center?tab=gst'
+                )}
+                className="db-tax-item"
+                title="Open GST Summary (Output GST vs Input ITC)"
+              >
                 <span
                   className={`db-tax-dot ${Number(data.gst_payable) > 0 ? 'is-pending' : 'is-zero'}`}
                   aria-hidden="true"
@@ -417,7 +423,13 @@ function Dashboard() {
                 </strong>
               </Link>
 
-              <Link to={reportPath('/reports/trial-balance')} className="db-tax-item" title="TDS ledger credit balances">
+              <Link
+                to={reportPath(
+                  period.to ? `/reports/tax-center?tab=tds&as_on=${period.to}` : '/reports/tax-center?tab=tds'
+                )}
+                className="db-tax-item"
+                title="Open TDS Summary (TDS ledgers & payable)"
+              >
                 <span
                   className={`db-tax-dot ${Number(data.tds_payable) > 0 ? 'is-pending' : 'is-zero'}`}
                   aria-hidden="true"
