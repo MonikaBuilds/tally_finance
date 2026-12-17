@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Layers, RefreshCw } from 'lucide-react'
 
@@ -11,7 +11,6 @@ import DataTable from '../components/common/DataTable'
 import ExportButtons from '../components/common/ExportButtons'
 import FinancialYearPresets from '../components/common/FinancialYearPresets'
 import { formatAmount } from '../utils/stockFormat'
-import { useCompanyFinancialYear } from './trialBalance/useCompanyFinancialYear'
 
 function isCompleteDate(value) {
   return /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))
@@ -29,11 +28,11 @@ function toQuery(params) {
 function AccountBookGroupVouchers() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const companyFy = useCompanyFinancialYear()
+  const [refreshTick, setRefreshTick] = useState(0)
 
   const groupName = searchParams.get('group') || ''
-  const fromDate = searchParams.get('from') || companyFy?.from || ''
-  const toDate = searchParams.get('to') || companyFy?.to || ''
+  const urlFrom = searchParams.get('from') || ''
+  const urlTo = searchParams.get('to') || ''
   const entryType = searchParams.get('entry_type') || 'accounting'
 
   const updateParam = (updates) => {
@@ -45,23 +44,28 @@ function AccountBookGroupVouchers() {
     setSearchParams(next)
   }
 
-  const hasReadyPeriod =
-    Boolean(companyFy?.ready) ||
-    (isCompleteDate(searchParams.get('from')) && isCompleteDate(searchParams.get('to')))
+  // Without dates in the URL, the server uses Tally's current period.
+  const { data: response, loading, error } = useFetch(
+    groupName
+      ? `/reports/account-books/group-vouchers${toQuery({
+          group: groupName,
+          from_date: isCompleteDate(urlFrom) ? urlFrom : undefined,
+          to_date: isCompleteDate(urlTo) ? urlTo : undefined,
+          entry_type: entryType,
+          refresh: refreshTick || undefined,
+        })}`
+      : null
+  )
+  const refresh = () => setRefreshTick(Date.now())
 
+  const fromDate = urlFrom || response?.from_date || ''
+  const toDate = urlTo || response?.to_date || ''
   const params = {
     group: groupName || undefined,
     from_date: isCompleteDate(fromDate) ? fromDate : undefined,
     to_date: isCompleteDate(toDate) ? toDate : undefined,
     entry_type: entryType,
   }
-
-  const apiQuery = useMemo(() => {
-    if (!groupName || !hasReadyPeriod) return null
-    return `/reports/account-books/group-vouchers${toQuery(params)}`
-  }, [groupName, hasReadyPeriod, fromDate, toDate, entryType])
-
-  const { data: response, loading, error, refresh } = useFetch(apiQuery)
 
   const columns = [
     { key: 'date', label: 'Date' },
@@ -166,7 +170,7 @@ function AccountBookGroupVouchers() {
                 id="ab-gv-from"
                 type="date"
                 value={fromDate}
-                onChange={(e) => updateParam({ from: e.target.value })}
+                onChange={(e) => updateParam({ from: e.target.value, to: toDate })}
               />
             </div>
             <div className="form-field form-field--date">
@@ -175,7 +179,7 @@ function AccountBookGroupVouchers() {
                 id="ab-gv-to"
                 type="date"
                 value={toDate}
-                onChange={(e) => updateParam({ to: e.target.value })}
+                onChange={(e) => updateParam({ from: fromDate, to: e.target.value })}
               />
             </div>
             <FinancialYearPresets
@@ -193,8 +197,8 @@ function AccountBookGroupVouchers() {
                 navigate(
                   `/reports/group-summary${toQuery({
                     group: groupName,
-                    from: isCompleteDate(fromDate) ? fromDate : undefined,
-                    to: isCompleteDate(toDate) ? toDate : undefined,
+                    from_date: isCompleteDate(fromDate) ? fromDate : undefined,
+                    to_date: isCompleteDate(toDate) ? toDate : undefined,
                   })}`
                 )
               }
