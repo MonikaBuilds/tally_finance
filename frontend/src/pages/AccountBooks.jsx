@@ -107,6 +107,7 @@ function CashBankTab() {
   const [searchParams, setSearchParams] = useSearchParams()
   const companyFy = useCompanyFinancialYear()
   const asOf = searchParams.get('to') || companyFy?.to || ''
+  const fromDate = companyFy?.from || ''
   const [draftAsOf, setDraftAsOf] = useState(null)
 
   const applyAsOf = (value) => {
@@ -116,11 +117,10 @@ function CashBankTab() {
     setSearchParams(next)
   }
 
+  const hasReadyPeriod = Boolean(companyFy?.ready) || isCompleteDate(searchParams.get('to'))
   const params = { to_date: isCompleteDate(asOf) ? asOf : undefined }
   const { data: response, loading, error, refresh } = useFetch(
-    companyFy || isCompleteDate(searchParams.get('to'))
-      ? `/reports/account-books/cash-bank${toQuery(params)}`
-      : null
+    hasReadyPeriod ? `/reports/account-books/cash-bank${toQuery(params)}` : null
   )
 
   const columns = [
@@ -203,12 +203,22 @@ function CashBankTab() {
             rows={rows}
             emptyMessage="No Cash or Bank ledgers found in Tally."
             onRowClick={(row) => {
-              if (row.is_group || !row.name) return
+              if (!row.name) return
+              if (row.is_group) {
+                navigate(
+                  `/reports/group-summary${toQuery({
+                    group: row.name,
+                    from: fromDate || undefined,
+                    to: asOf || undefined,
+                  })}`
+                )
+                return
+              }
               navigate(
-                `/reports/ledger${toQuery({
+                `/reports/account-books/ledger${toQuery({
                   ledger: row.name,
-                  from: companyFy?.from || undefined,
-                  to: asOf || companyFy?.to || undefined,
+                  from: fromDate || undefined,
+                  to: asOf || undefined,
                 })}`
               )
             }}
@@ -234,11 +244,15 @@ function CashBankTab() {
 function LedgerDirectoryTab() {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
-  const [page, setPage] = useState(1)
+  const companyFy = useCompanyFinancialYear()
+  const fromDate = companyFy?.from || ''
+  const toDate = companyFy?.to || ''
   const { data: response, loading, error, refresh } = useFetch('/reports/ledgers')
 
   const filtered = useMemo(() => {
-    const items = response?.ledgers || []
+    const items = [...(response?.ledgers || [])].sort((a, b) =>
+      (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })
+    )
     const needle = query.trim().toLowerCase()
     if (!needle) return items
     return items.filter(
@@ -247,17 +261,6 @@ function LedgerDirectoryTab() {
         (item.parent || '').toLowerCase().includes(needle)
     )
   }, [response, query])
-
-  const columns = [
-    { key: 'name', label: 'Ledger Name' },
-    { key: 'parent', label: 'Group' },
-    {
-      key: 'closing_balance',
-      label: 'Closing Balance',
-      align: 'right',
-      render: (row) => formatSignedBalance(row.closing_balance),
-    },
-  ]
 
   return (
     <>
@@ -268,11 +271,8 @@ function LedgerDirectoryTab() {
             type="search"
             className="um-search-input"
             value={query}
-            onChange={(e) => {
-              setQuery(e.target.value)
-              setPage(1)
-            }}
-            placeholder="Search ledger or group..."
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Name of Ledger (search ledger or group)..."
             aria-label="Search ledgers"
           />
         </div>
@@ -284,32 +284,49 @@ function LedgerDirectoryTab() {
       {!loading && !error && response && !response.success && (
         <ErrorMessage message={response?.error || response?.message} />
       )}
-      {!loading && !error && response?.success && (() => {
-        const total = filtered.length
-        const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-        const safePage = Math.min(page, totalPages)
-        const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
-        return (
-          <>
-            <DataTable
-              columns={columns}
-              rows={paged}
-              emptyMessage="No ledgers found in Tally."
-              onRowClick={(row) => {
-                if (!row.name) return
-                navigate(`/reports/ledger${toQuery({ ledger: row.name })}`)
-              }}
-            />
-            <PaginationBar
-              page={safePage}
-              totalPages={totalPages}
-              total={total}
-              pageSize={PAGE_SIZE}
-              onPageChange={setPage}
-            />
-          </>
-        )
-      })()}
+      {!loading && !error && response?.success && (
+        <div className="ab-ledger-list-wrap">
+          <div className="ab-ledger-list-head">
+            <span>List of Ledgers ({filtered.length})</span>
+            <span>Group / Closing Balance</span>
+          </div>
+          {filtered.length === 0 ? (
+            <div className="ab-ledger-empty">No ledgers found in Tally.</div>
+          ) : (
+            <ul className="ab-ledger-list" role="listbox" aria-label="List of Ledgers">
+              {filtered.map((row) => (
+                <li key={row.name}>
+                  <button
+                    type="button"
+                    className="ab-ledger-row"
+                    onClick={() =>
+                      navigate(
+                        `/reports/account-books/ledger${toQuery({
+                          ledger: row.name,
+                          from: fromDate || undefined,
+                          to: toDate || undefined,
+                        })}`
+                      )
+                    }
+                  >
+                    <span className="ab-ledger-row-name">{row.name}</span>
+                    <span className="ab-ledger-row-meta">
+                      {row.parent && <span className="ab-group-tag">{row.parent}</span>}
+                      {row.closing_balance !== null &&
+                        row.closing_balance !== undefined &&
+                        row.closing_balance !== '' && (
+                          <span className="ab-ledger-row-bal">
+                            {formatSignedBalance(row.closing_balance)}
+                          </span>
+                        )}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </>
   )
 }
@@ -390,147 +407,90 @@ function GroupSummaryDirectoryTab() {
 
 function GroupVouchersTab() {
   const navigate = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
+  const [query, setQuery] = useState('')
   const companyFy = useCompanyFinancialYear()
+  const fromDate = companyFy?.from || ''
+  const toDate = companyFy?.to || ''
+  const { data: response, loading, error, refresh } = useFetch('/reports/account-books/groups')
 
-  const selectedGroup = searchParams.get('group') || ''
-  const fromDate = searchParams.get('from') || companyFy?.from || ''
-  const toDate = searchParams.get('to') || companyFy?.to || ''
-
-  const updateParam = (updates) => {
-    const next = new URLSearchParams(searchParams)
-    Object.entries(updates).forEach(([k, v]) => {
-      if (v) next.set(k, v)
-      else next.delete(k)
-    })
-    setSearchParams(next)
-  }
-
-  const { data: groupsResp, loading: groupsLoading } = useFetch('/reports/account-books/groups')
-  const groups = groupsResp?.groups || []
-  const activeGroup = selectedGroup || groups[0]?.name || ''
-
-  const params = {
-    group: activeGroup || undefined,
-    from_date: isCompleteDate(fromDate) ? fromDate : undefined,
-    to_date: isCompleteDate(toDate) ? toDate : undefined,
-  }
-  const hasReadyPeriod =
-    Boolean(companyFy) ||
-    (isCompleteDate(searchParams.get('from')) && isCompleteDate(searchParams.get('to')))
-  const { data: response, loading, error, refresh } = useFetch(
-    activeGroup && hasReadyPeriod
-      ? `/reports/account-books/group-vouchers${toQuery(params)}`
-      : null
-  )
-
-  const columns = [
-    { key: 'date', label: 'Date' },
-    {
-      key: 'particulars',
-      label: 'Particulars',
-      render: (row) => (
-        <>
-          <span>{row.particulars}</span>
-          {row.is_cancelled && <span className="ab-cancelled-tag">(cancelled)</span>}
-        </>
-      ),
-    },
-    { key: 'voucher_type', label: 'Voucher Type' },
-    { key: 'voucher_number', label: 'Voucher No.' },
-    {
-      key: 'debit',
-      label: 'Debit',
-      align: 'right',
-      render: (row) => (row.debit ? formatAmount(row.debit) : ''),
-    },
-    {
-      key: 'credit',
-      label: 'Credit',
-      align: 'right',
-      render: (row) => (row.credit ? formatAmount(row.credit) : ''),
-    },
-  ]
+  const filtered = useMemo(() => {
+    const items = [...(response?.groups || [])].sort((a, b) =>
+      (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })
+    )
+    const needle = query.trim().toLowerCase()
+    if (!needle) return items
+    return items.filter(
+      (item) =>
+        (item.name || '').toLowerCase().includes(needle) ||
+        (item.parent || '').toLowerCase().includes(needle)
+    )
+  }, [response, query])
 
   return (
     <>
       <div className="ab-toolbar">
-        <div className="ledger-filters filter-bar">
-          <div className="form-field">
-            <label htmlFor="gv-group">Group</label>
-            <select
-              id="gv-group"
-              className="um-select"
-              value={activeGroup}
-              disabled={groupsLoading || groups.length === 0}
-              onChange={(e) => updateParam({ group: e.target.value })}
-            >
-              {groups.map((g) => (
-                <option key={g.name} value={g.name}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="form-field form-field--date">
-            <label htmlFor="gv-from">From Date</label>
-            <input
-              id="gv-from"
-              type="date"
-              value={fromDate}
-              onChange={(e) => updateParam({ from: e.target.value })}
-            />
-          </div>
-          <div className="form-field form-field--date">
-            <label htmlFor="gv-to">To Date</label>
-            <input
-              id="gv-to"
-              type="date"
-              value={toDate}
-              onChange={(e) => updateParam({ to: e.target.value })}
-            />
-          </div>
-          <FinancialYearPresets
-            onSelect={(from, to) => updateParam({ from, to })}
+        <div className="um-search-wrap ab-search">
+          <Search size={15} className="um-search-icon" aria-hidden="true" />
+          <input
+            type="search"
+            className="um-search-input"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Name of Group (search group)..."
+            aria-label="Search groups"
           />
         </div>
-
-        <div className="ab-toolbar-actions">
-          <RefreshButton loading={loading} onClick={refresh} />
-          {activeGroup && (
-            <ExportButtons
-              basePath="/reports/account-books/group-vouchers/export"
-              params={params}
-              filenameBase={`group_vouchers_${activeGroup.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`}
-            />
-          )}
-        </div>
+        <RefreshButton loading={loading} onClick={refresh} />
       </div>
 
-      {(groupsLoading || loading) && <Loader />}
+      {loading && <Loader />}
       {error && <ErrorMessage message={error} />}
-      {!groupsLoading && !loading && !error && response && !response.success && (
+      {!loading && !error && response && !response.success && (
         <ErrorMessage message={response?.error || response?.message} />
       )}
-      {!groupsLoading && !loading && !error && response?.success && (
-        <DataTable
-          columns={columns}
-          rows={response.rows || []}
-          emptyMessage={`No vouchers found for ${activeGroup} in this period.`}
-          onRowClick={(row) => {
-            if (!row.voucher_number && !row.guid && !row.master_id) return
-            navigate(
-              `/reports/voucher${toQuery({
-                guid: row.guid || undefined,
-                master_id: row.master_id || undefined,
-                ledger: row.ledger_name || undefined,
-                voucher_number: row.voucher_number || undefined,
-                voucher_type: row.voucher_type || undefined,
-                date: row.date || undefined,
-              })}`
-            )
-          }}
-        />
+      {!loading && !error && response?.success && (
+        <div className="ab-ledger-list-wrap">
+          <div className="ab-ledger-list-head">
+            <span>List of Groups ({filtered.length})</span>
+            <span>Under / Closing Balance</span>
+          </div>
+          {filtered.length === 0 ? (
+            <div className="ab-ledger-empty">No groups found in Tally.</div>
+          ) : (
+            <ul className="ab-ledger-list" role="listbox" aria-label="List of Groups">
+              {filtered.map((row) => (
+                <li key={row.name}>
+                  <button
+                    type="button"
+                    className="ab-ledger-row"
+                    onClick={() =>
+                      navigate(
+                        `/reports/account-books/group-vouchers${toQuery({
+                          group: row.name,
+                          from: fromDate || undefined,
+                          to: toDate || undefined,
+                        })}`
+                      )
+                    }
+                  >
+                    <span className="ab-ledger-row-name">{row.name}</span>
+                    <span className="ab-ledger-row-meta">
+                      {row.parent && <span className="ab-group-tag">{row.parent}</span>}
+                      {row.closing_balance !== null &&
+                        row.closing_balance !== undefined &&
+                        row.closing_balance !== '' && (
+                          <span className="ab-ledger-row-bal">
+                            {formatAmount(row.closing_balance)}
+                            {row.balance_type ? ` ${row.balance_type}` : ''}
+                          </span>
+                        )}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </>
   )
@@ -559,7 +519,7 @@ function AccountRegistersTab() {
     to_date: isCompleteDate(toDate) ? toDate : undefined,
   }
   const hasReadyPeriod =
-    Boolean(companyFy) ||
+    Boolean(companyFy?.ready) ||
     (isCompleteDate(searchParams.get('from')) && isCompleteDate(searchParams.get('to')))
   const { data: response, loading, error, refresh } = useFetch(
     hasReadyPeriod
@@ -575,6 +535,27 @@ function AccountRegistersTab() {
       label: '(cancelled)',
       align: 'right',
       render: (r) => (r.cancelled_vouchers ? r.cancelled_vouchers : ''),
+    },
+    {
+      key: 'debit',
+      label: 'Debit',
+      align: 'right',
+      render: (r) => (r.debit ? formatAmount(r.debit) : ''),
+    },
+    {
+      key: 'credit',
+      label: 'Credit',
+      align: 'right',
+      render: (r) => (r.credit ? formatAmount(r.credit) : ''),
+    },
+    {
+      key: 'closing_balance',
+      label: 'Closing Balance',
+      align: 'right',
+      render: (r) =>
+        r.closing_balance
+          ? `${formatAmount(r.closing_balance)}${r.balance_type ? ` ${r.balance_type}` : ''}`
+          : '',
     },
   ]
 
@@ -619,7 +600,9 @@ function AccountRegistersTab() {
             />
           </div>
           <FinancialYearPresets
-            onSelect={(from, to) => updateParam({ from, to })}
+            from={fromDate}
+            to={toDate}
+            onSelect={({ from, to }) => updateParam({ from, to })}
           />
         </div>
 
@@ -654,12 +637,26 @@ function AccountRegistersTab() {
               )
             }}
           />
-          <p className="summary-total">
-            Grand Total: {response.grand_total ?? 0}
-            {response.grand_total_cancelled
-              ? ` (${response.grand_total_cancelled} cancelled)`
-              : ''}
-          </p>
+          <div className="table-footer">
+            <span>
+              Grand Total Vouchers: {response.grand_total ?? 0}
+              {response.grand_total_cancelled
+                ? ` (${response.grand_total_cancelled} cancelled)`
+                : ''}
+            </span>
+            {response.grand_total_debit > 0 && (
+              <span>Debit: {formatAmount(response.grand_total_debit)}</span>
+            )}
+            {response.grand_total_credit > 0 && (
+              <span>Credit: {formatAmount(response.grand_total_credit)}</span>
+            )}
+            {response.grand_closing_balance > 0 && (
+              <span>
+                Closing: {formatAmount(response.grand_closing_balance)}
+                {response.grand_balance_type ? ` ${response.grand_balance_type}` : ''}
+              </span>
+            )}
+          </div>
         </>
       )}
     </>
@@ -690,7 +687,7 @@ function VoucherClarificationTab() {
     page_size: PAGE_SIZE,
   }
   const hasReadyPeriod =
-    Boolean(companyFy) ||
+    Boolean(companyFy?.ready) ||
     (isCompleteDate(searchParams.get('from')) && isCompleteDate(searchParams.get('to')))
   const { data: response, loading, error, refresh } = useFetch(
     hasReadyPeriod
@@ -741,7 +738,9 @@ function VoucherClarificationTab() {
             />
           </div>
           <FinancialYearPresets
-            onSelect={(from, to) => updateParam({ from, to, page: 1 })}
+            from={fromDate}
+            to={toDate}
+            onSelect={({ from, to }) => updateParam({ from, to, page: 1 })}
           />
         </div>
 
@@ -765,6 +764,17 @@ function VoucherClarificationTab() {
       )}
       {!loading && !error && response?.success && (
         <>
+          {Array.isArray(response.summary) && response.summary.length > 0 && (
+            <div style={{ marginBottom: 14 }}>
+              <DataTable
+                columns={[
+                  { key: 'particulars', label: 'Particulars' },
+                  { key: 'need_clarification', label: 'Need Clarification', align: 'right' },
+                ]}
+                rows={response.summary}
+              />
+            </div>
+          )}
           <DataTable
             columns={columns}
             rows={response.rows || []}
@@ -810,7 +820,6 @@ function AccountBooks() {
     <div className="account-books-page">
       <PageHeader
         title="Account Books"
-        subtitle="Cash/Bank books, ledgers, group summary, group vouchers, and accounting registers directly from Tally."
         backFallback="/reports"
       />
 
