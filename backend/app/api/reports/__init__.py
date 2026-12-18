@@ -89,6 +89,7 @@ from app.api.reports.ledgers import router as ledgers_router
 from app.api.reports.outstandings import router as outstandings_router
 from app.api.reports.inventory import router as inventory_router
 from app.api.reports.account_books import router as account_books_router
+from app.api.reports.tax_center import router as tax_center_router
 
 # Unified reports router for main application inclusion
 # Every report also needs the matching permission category, not only
@@ -105,6 +106,7 @@ _REPORT_PATH_PERMISSIONS: tuple[tuple[str, str], ...] = (
     ("/group-summary", "profit_loss"),
     ("/balance-sheet", "balance_sheet"),
     ("/trial-balance", "trial_balance"),
+    ("/tax-center", "trial_balance"),
     ("/day-book", "day_book"),
     ("/ledgers", "ledger"),
     ("/ledger", "ledger"),
@@ -189,6 +191,7 @@ router.include_router(exceptions_router, dependencies=_financial)
 router.include_router(funds_flow_router, dependencies=_financial)
 router.include_router(ledgers_router, dependencies=_financial)
 router.include_router(account_books_router, dependencies=_financial)
+router.include_router(tax_center_router, dependencies=_financial)
 router.include_router(outstandings_router, dependencies=_outstandings)
 router.include_router(inventory_router, dependencies=_inventory)
 
@@ -199,6 +202,7 @@ __all__ = [
     "outstandings_router",
     "inventory_router",
     "account_books_router",
+    "tax_center_router",
     "_resolve_org_id",
     "_cached_report",
     "_period_label",
