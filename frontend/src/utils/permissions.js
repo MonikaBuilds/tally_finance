@@ -58,6 +58,7 @@ const PATH_TO_REPORT_PERMISSION = [
   ['/exception-reports/overdue-payables', 'payables'],
   ['/profit-loss', 'profit_loss'],
   ['/group-summary', 'profit_loss'],
+  ['/ratio-analysis', 'balance_sheet'],
   ['/balance-sheet', 'balance_sheet'],
   ['/cash-flow', 'cash_flow'],
   ['/funds-flow', 'cash_flow'],

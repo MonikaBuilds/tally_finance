@@ -143,6 +143,7 @@ def _stock_summary_row(row: dict) -> dict:
         "stock_group": row.get("parent"),
         "unit": row.get("base_units"),
         "opening_quantity": row.get("opening_quantity"),
+        "opening_rate": row.get("opening_rate"),
         "opening_value": row.get("opening_value"),
         "closing_quantity": row.get("closing_quantity"),
         "closing_rate": row.get("closing_rate"),

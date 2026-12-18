@@ -1,0 +1,87 @@
+/* Ratio Analysis - Tally's two-column Principal Groups / Principal Ratios screen. */
+
+.ra-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.ra-table {
+  font-variant-numeric: tabular-nums;
+}
+
+.ra-label {
+  display: block;
+}
+
+.ra-hint {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.ra-value {
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.ra-row--sub .ra-label {
+  padding-left: 22px;
+  font-style: italic;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.ra-row--sub .ra-value {
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.ra-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 18px 6px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.ra-note {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.ra-formula-title {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.ra-formula {
+  margin: 0;
+  color: var(--text-h);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ra-table tfoot td {
+  background: var(--surface-2);
+  border-top: 1px solid var(--border-strong);
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+@media (max-width: 1000px) {
+  .ra-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

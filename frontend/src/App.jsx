@@ -31,6 +31,8 @@ const FundsFlow = lazy(() => import('./pages/fundsflow/FundsFlow'))
 const FundsFlowSummary = lazy(() => import('./pages/fundsflow/FundsFlowSummary'))
 const FundsFlowGroup = lazy(() => import('./pages/fundsflow/FundsFlowGroup'))
 const FundsFlowLedger = lazy(() => import('./pages/fundsflow/FundsFlowLedger'))
+const RatioAnalysis = lazy(() => import('./pages/ratioAnalysis/RatioAnalysis'))
+const PaymentPerformance = lazy(() => import('./pages/ratioAnalysis/PaymentPerformance'))
 const ExceptionVoucherRegister = lazy(() => import('./pages/exception-reports/ExceptionVoucherRegister'))
 const NegativeLedgers = lazy(() => import('./pages/exception-reports/NegativeLedgers'))
 const NegativeStock = lazy(() => import('./pages/exception-reports/NegativeStock'))
@@ -447,6 +449,16 @@ function App() {
         <Route
           path="/reports/funds-flow/ledger"
           element={<FundsFlowLedger />}
+        />
+
+        <Route
+          path="/reports/ratio-analysis"
+          element={<RatioAnalysis />}
+        />
+
+        <Route
+          path="/reports/ratio-analysis/payment-performance"
+          element={<PaymentPerformance />}
         />
 
         <Route

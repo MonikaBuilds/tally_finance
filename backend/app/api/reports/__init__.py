@@ -85,6 +85,7 @@ from app.api.reports.financial import router as financial_router
 from app.api.reports.cash_flow import router as cash_flow_router
 from app.api.reports.exceptions import router as exceptions_router
 from app.api.reports.funds_flow import router as funds_flow_router
+from app.api.reports.ratio_analysis import router as ratio_analysis_router
 from app.api.reports.ledgers import router as ledgers_router
 from app.api.reports.outstandings import router as outstandings_router
 from app.api.reports.inventory import router as inventory_router
@@ -101,6 +102,7 @@ _REPORT_PATH_PERMISSIONS: tuple[tuple[str, str], ...] = (
     ("/cash-flow", "cash_flow"),
     ("/negative-ledgers", "ledger"),
     ("/funds-flow", "cash_flow"),
+    ("/ratio-analysis", "balance_sheet"),
     ("/profit-loss", "profit_loss"),
     ("/group-summary", "profit_loss"),
     ("/balance-sheet", "balance_sheet"),
@@ -187,6 +189,7 @@ router.include_router(financial_router, dependencies=_financial)
 router.include_router(cash_flow_router, dependencies=_financial)
 router.include_router(exceptions_router, dependencies=_financial)
 router.include_router(funds_flow_router, dependencies=_financial)
+router.include_router(ratio_analysis_router, dependencies=_financial)
 router.include_router(ledgers_router, dependencies=_financial)
 router.include_router(account_books_router, dependencies=_financial)
 router.include_router(outstandings_router, dependencies=_outstandings)
