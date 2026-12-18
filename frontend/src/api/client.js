@@ -28,6 +28,10 @@ if (!CSRF_HEADER_NAME) {
 
 
 import { clearBrowserCache } from "../utils/browserCache";
+import {
+  getStoredSelectedCompany,
+  setStoredSelectedCompany,
+} from "../utils/companySelection";
 
 const SELECTED_COMPANY_KEY = "selected_company";
 
@@ -36,28 +40,13 @@ const DOWNLOAD_URL_LIFETIME_MS = 60_000;
 
 // "*" is the development wildcard, not a real Tally company name.
 export function getSelectedCompany() {
-  const company = sessionStorage.getItem(
-    SELECTED_COMPANY_KEY
-  );
-
-  return company && company !== "*"
-    ? company
-    : null;
+  return getStoredSelectedCompany();
 }
 
 
 export function setSelectedCompany(company) {
   clearBrowserCache();
-  if (company) {
-    sessionStorage.setItem(
-      SELECTED_COMPANY_KEY,
-      company
-    );
-  } else {
-    sessionStorage.removeItem(
-      SELECTED_COMPANY_KEY
-    );
-  }
+  setStoredSelectedCompany(company);
 }
 
 

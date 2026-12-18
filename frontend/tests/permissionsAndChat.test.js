@@ -32,6 +32,12 @@ const {
   formatCompanySummary,
 } = await import('../src/utils/permissions.js')
 const { loadChatHistory, saveChatHistory, clearChatHistory } = await import('../src/utils/chatHistory.js')
+const {
+  normalizeCompanyName,
+  getStoredSelectedCompany,
+  setStoredSelectedCompany,
+  resolveChatbotSelectedCompany,
+} = await import('../src/utils/companySelection.js')
 
 test('pages map to the permission the backend enforces', () => {
   assert.equal(requiredPermission('/'), 'profit_loss')
@@ -47,8 +53,69 @@ test('pages map to the permission the backend enforces', () => {
   assert.equal(requiredPermission('/reports/stock-item-vouchers'), 'inventory_books')
   assert.equal(requiredPermission('/reports/godowns/Main'), 'inventory_books')
   assert.equal(requiredPermission('/reports/trial-balance/opening-stock'), 'inventory_books')
+  assert.equal(requiredPermission('/reports/registers/stock-journal/vouchers'), 'inventory_books')
+  assert.equal(requiredPermission('/reports/account-books'), 'profit_loss')
+  assert.equal(requiredPermission('/reports/account-books/registers/contra/vouchers'), 'profit_loss')
+  assert.equal(requiredPermission('/reports/account-books/ledger'), 'ledger')
+  assert.equal(
+    requiredPermission('/reports/account-books/ledger?ledger=HDFC+Bank&from=2025-04-01&to=2026-03-31'),
+    'ledger'
+  )
+  assert.equal(requiredPermission('/reports/voucher'), 'ledger')
   assert.equal(requiredPermission('/chatbot'), null)
   assert.equal(requiredPermission('/reports/'), null)
+})
+
+test('account books register and ledger drill-downs align with backend permissions', () => {
+  const plOnly = { roles: ['user'], permissions: ['profit_loss', 'sensitive_data'] }
+  assert.equal(canOpen(plOnly, '/reports/account-books'), true)
+  assert.equal(canOpen(plOnly, '/reports/account-books/registers/contra/vouchers'), true)
+  assert.equal(canOpen(plOnly, '/reports/account-books/ledger'), false)
+  assert.equal(canOpen(plOnly, '/reports/ledger'), false)
+  assert.equal(canOpen(plOnly, '/reports/registers/stock-journal/vouchers'), false)
+
+  const plAndLedger = { roles: ['user'], permissions: ['profit_loss', 'ledger', 'sensitive_data'] }
+  assert.equal(canOpen(plAndLedger, '/reports/account-books/ledger'), true)
+  assert.equal(canOpen(plAndLedger, '/reports/ledger'), true)
+
+  const ledgerNoSensitive = { roles: ['user'], permissions: ['profit_loss', 'ledger'] }
+  assert.equal(canOpen(ledgerNoSensitive, '/reports/account-books/ledger'), false)
+
+  const inventoryClerk = { roles: ['user'], permissions: ['inventory_books'] }
+  assert.equal(canOpen(inventoryClerk, '/reports/account-books/registers/contra/vouchers'), false)
+  assert.equal(canOpen(inventoryClerk, '/reports/account-books/ledger'), false)
+  assert.equal(canOpen(inventoryClerk, '/reports/registers/stock-journal/vouchers'), true)
+})
+
+test('cash flow and funds flow require sensitive_data on routes and sidebar', () => {
+  assert.equal(requiredPermission('/reports/cash-flow'), 'cash_flow')
+  assert.equal(requiredPermission('/reports/cash-flow/summary'), 'cash_flow')
+  assert.equal(requiredPermission('/reports/funds-flow'), 'cash_flow')
+  assert.equal(requiredPermission('/reports/funds-flow/summary'), 'cash_flow')
+
+  const cashFlowWithoutSensitive = { roles: ['user'], permissions: ['cash_flow'] }
+  assert.equal(canOpen(cashFlowWithoutSensitive, '/reports/cash-flow'), false)
+  assert.equal(canOpen(cashFlowWithoutSensitive, '/reports/cash-flow/summary'), false)
+  assert.equal(canOpen(cashFlowWithoutSensitive, '/reports/funds-flow'), false)
+  assert.equal(canOpen(cashFlowWithoutSensitive, '/reports/funds-flow/summary'), false)
+
+  const cashFlowWithSensitive = { roles: ['user'], permissions: ['cash_flow', 'sensitive_data'] }
+  assert.equal(canOpen(cashFlowWithSensitive, '/reports/cash-flow'), true)
+  assert.equal(canOpen(cashFlowWithSensitive, '/reports/cash-flow/summary'), true)
+  assert.equal(canOpen(cashFlowWithSensitive, '/reports/funds-flow'), true)
+  assert.equal(canOpen(cashFlowWithSensitive, '/reports/funds-flow/summary'), true)
+
+  const navSections = [
+    {
+      label: 'Reports',
+      links: [{ to: '/reports/cash-flow' }, { to: '/reports/funds-flow' }],
+    },
+  ]
+  assert.deepEqual(getVisibleNavSections(navSections, cashFlowWithoutSensitive), [])
+  assert.deepEqual(
+    getVisibleNavSections(navSections, cashFlowWithSensitive)[0].links.map((l) => l.to),
+    ['/reports/cash-flow', '/reports/funds-flow']
+  )
 })
 
 test('inventory-only users cannot open financial pages', () => {
@@ -83,6 +150,49 @@ test('superadmin can open everything', () => {
 test('missing user data denies protected pages', () => {
   assert.equal(canOpen(null, '/reports/profit-loss'), false)
   assert.equal(canOpen(null, '/chatbot'), true)
+})
+
+test('wildcard "*" company is never persisted or auto-selected by chatbot', () => {
+  sessionStorage.removeItem('selected_company')
+  sessionStorage.removeItem('chat_user')
+
+  assert.equal(normalizeCompanyName('*'), null)
+  assert.equal(normalizeCompanyName('  *  '), null)
+  assert.equal(normalizeCompanyName('ABC Pvt Ltd'), 'ABC Pvt Ltd')
+
+  // All-company user (["*"]) must not lock onto "*".
+  sessionStorage.setItem('chat_user', JSON.stringify({ companies: ['*'] }))
+  assert.equal(resolveChatbotSelectedCompany(), null)
+  assert.equal(sessionStorage.getItem('selected_company'), null)
+
+  // Stale "*" in sessionStorage must be ignored and cleared.
+  sessionStorage.setItem('selected_company', '*')
+  assert.equal(getStoredSelectedCompany(), null)
+  assert.equal(sessionStorage.getItem('selected_company'), null)
+
+  // setStoredSelectedCompany rejects "*" and clears selection.
+  setStoredSelectedCompany('ABC Pvt Ltd')
+  assert.equal(getStoredSelectedCompany(), 'ABC Pvt Ltd')
+  setStoredSelectedCompany('*')
+  assert.equal(getStoredSelectedCompany(), null)
+  assert.equal(sessionStorage.getItem('selected_company'), null)
+
+  // Multi-company user must choose explicitly.
+  sessionStorage.setItem('chat_user', JSON.stringify({ companies: ['ABC Pvt Ltd', 'XYZ Corp'] }))
+  assert.equal(resolveChatbotSelectedCompany(), null)
+  assert.equal(sessionStorage.getItem('selected_company'), null)
+
+  // Mixed wildcard + real company still requires explicit selection.
+  sessionStorage.setItem('chat_user', JSON.stringify({ companies: ['*', 'ABC Pvt Ltd'] }))
+  assert.equal(resolveChatbotSelectedCompany(), null)
+
+  // Single real company auto-selects cleanly.
+  sessionStorage.setItem('chat_user', JSON.stringify({ companies: ['ABC Pvt Ltd'] }))
+  assert.equal(resolveChatbotSelectedCompany(), 'ABC Pvt Ltd')
+  assert.equal(sessionStorage.getItem('selected_company'), 'ABC Pvt Ltd')
+
+  sessionStorage.removeItem('selected_company')
+  sessionStorage.removeItem('chat_user')
 })
 
 test('chat history is kept per company and survives navigation', () => {

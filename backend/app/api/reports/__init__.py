@@ -6,6 +6,8 @@ Reports API package modularized into domain routers:
 - inventory: Stock Summary, Godowns, Groups, Categories, Movement, Registers
 """
 
+import re
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from starlette.concurrency import run_in_threadpool
 
@@ -97,6 +99,10 @@ from app.api.reports.account_books import router as account_books_router
 # permission / daily-limit gate.
 _REPORT_PATH_PERMISSIONS: tuple[tuple[str, str], ...] = (
     ("/cash-flow", "cash_flow"),
+    ("/funds-flow", "cash_flow"),
+    ("/account-books/ledger", "ledger"),
+    ("/account-books", "profit_loss"),
+    ("/inventory-register", "inventory_books"),
     ("/profit-loss", "profit_loss"),
     ("/group-summary", "profit_loss"),
     ("/balance-sheet", "balance_sheet"),
@@ -115,7 +121,8 @@ _REPORT_PATH_PERMISSIONS: tuple[tuple[str, str], ...] = (
 def _resolve_report_permission_for_path(path: str, default_code: str) -> str:
     clean = (path or "").lower()
     for prefix, perm_code in _REPORT_PATH_PERMISSIONS:
-        if prefix in clean:
+        # Match complete path segments so "/voucher" does not capture "/vouchers".
+        if re.search(rf"{re.escape(prefix)}(?:/|$)", clean):
             return perm_code
     return default_code
 

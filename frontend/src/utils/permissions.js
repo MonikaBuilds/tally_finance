@@ -11,7 +11,9 @@ const OPEN_PATHS = new Set([
   '/settings',
 ])
 
-const INVENTORY_PATH = /(inventory|stock|godown|location|registers)/i
+const ACCOUNT_BOOKS_LEDGER_PATH = /(?:^|\/)account-books\/ledger(?:\/|$)/i
+const ACCOUNT_BOOKS_PATH = /(?:^|\/)account-books(?:\/|$)/i
+const INVENTORY_PATH = /(?:inventory|stock|godown|location)|(?:^|\/)registers(?:\/|$)/i
 
 export const REPORT_PERMISSION_CODES = [
   'profit_loss',
@@ -29,6 +31,7 @@ export const REPORT_PERMISSION_CODES = [
 export const SENSITIVE_REPORT_PERMISSIONS = new Set([
   'profit_loss',
   'balance_sheet',
+  'cash_flow',
   'trial_balance',
   'day_book',
   'ledger',
@@ -52,8 +55,10 @@ const PATH_TO_REPORT_PERMISSION = [
   ['/group-summary', 'profit_loss'],
   ['/balance-sheet', 'balance_sheet'],
   ['/cash-flow', 'cash_flow'],
+  ['/funds-flow', 'cash_flow'],
   ['/trial-balance', 'trial_balance'],
   ['/day-book', 'day_book'],
+  ['/account-books/ledger', 'ledger'],
   ['/account-books', 'profit_loss'],
   ['/ledger', 'ledger'],
   ['/voucher', 'ledger'],
@@ -63,11 +68,37 @@ const PATH_TO_REPORT_PERMISSION = [
   ['/bill-allocations', 'pending_invoices'],
 ]
 
+function matchesPathPrefix(path, prefix) {
+  const lowerPath = path.toLowerCase()
+  const lowerPrefix = prefix.toLowerCase()
+  let startIndex = 0
+  while (startIndex < lowerPath.length) {
+    const idx = lowerPath.indexOf(lowerPrefix, startIndex)
+    if (idx === -1) return false
+    const nextChar = lowerPath[idx + lowerPrefix.length]
+    if (nextChar === undefined || nextChar === '/') return true
+    startIndex = idx + 1
+  }
+  return false
+}
+
 export function requiredPermission(pathname) {
-  const path = (pathname || '/').replace(/\/+$/, '') || '/'
+  const path = (pathname || '/').split('?')[0].replace(/\/+$/, '') || '/'
 
   if (OPEN_PATHS.has(path) || path.startsWith('/settings/')) {
     return null
+  }
+
+  // Ledger drill-down inside Account Books loads full ledger vouchers
+  // (/reports/ledger), so it must require the `ledger` permission.
+  if (ACCOUNT_BOOKS_LEDGER_PATH.test(path)) {
+    return 'ledger'
+  }
+
+  // Other Account Books sub-routes (including registers/:key/vouchers)
+  // belong to the financial Account Books module, not inventory_books.
+  if (ACCOUNT_BOOKS_PATH.test(path)) {
+    return 'profit_loss'
   }
 
   if (INVENTORY_PATH.test(path)) {
@@ -75,7 +106,7 @@ export function requiredPermission(pathname) {
   }
 
   for (const [prefix, permCode] of PATH_TO_REPORT_PERMISSION) {
-    if (path.includes(prefix)) {
+    if (matchesPathPrefix(path, prefix)) {
       return permCode
     }
   }
@@ -263,7 +294,7 @@ export function getUserPermissionNotice(user) {
       tone: 'warning',
       title: 'Sensitive Data Access required',
       message:
-        'Confidential Reports (Profit & Loss, Balance Sheet, Trial Balance, Day Book, Ledger) and confidential AI queries remain locked until Sensitive Data Access is assigned.',
+        'Confidential Reports (Profit & Loss, Balance Sheet, Cash Flow, Trial Balance, Day Book, Ledger) and confidential AI queries remain locked until Sensitive Data Access is assigned.',
     }
   }
 
@@ -272,7 +303,7 @@ export function getUserPermissionNotice(user) {
       tone: 'info',
       title: 'Report permission required',
       message:
-        'Sensitive Data Access is a confidentiality clearance and works together with Report permissions such as Profit & Loss, Balance Sheet, Trial Balance, Day Book, or Ledger.',
+        'Sensitive Data Access is a confidentiality clearance and works together with Report permissions such as Profit & Loss, Balance Sheet, Cash Flow, Trial Balance, Day Book, or Ledger.',
     }
   }
 

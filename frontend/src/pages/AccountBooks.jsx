@@ -11,6 +11,7 @@ import DataTable from '../components/common/DataTable'
 import ExportButtons from '../components/common/ExportButtons'
 import FinancialYearPresets from '../components/common/FinancialYearPresets'
 import { formatAmount } from '../utils/stockFormat'
+import { canOpen, readCurrentUser } from '../utils/permissions'
 import { useCompanyFinancialYear } from './trialBalance/useCompanyFinancialYear'
 
 function isCompleteDate(value) {
@@ -106,6 +107,7 @@ function CashBankTab() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const companyFy = useCompanyFinancialYear()
+  const canOpenLedger = canOpen(readCurrentUser(), '/reports/ledger')
   const asOf = searchParams.get('to') || companyFy?.to || ''
   const [draftAsOf, setDraftAsOf] = useState(null)
 
@@ -202,17 +204,27 @@ function CashBankTab() {
             columns={columns}
             rows={rows}
             emptyMessage="No Cash or Bank ledgers found in Tally."
-            onRowClick={(row) => {
-              if (row.is_group || !row.name) return
-              navigate(
-                `/reports/ledger${toQuery({
-                  ledger: row.name,
-                  from: companyFy?.from || undefined,
-                  to: asOf || companyFy?.to || undefined,
-                })}`
-              )
-            }}
+            isRowClickable={(row) => !row.is_group && Boolean(row.name)}
+            onRowClick={
+              canOpenLedger
+                ? (row) => {
+                    if (row.is_group || !row.name) return
+                    navigate(
+                      `/reports/ledger${toQuery({
+                        ledger: row.name,
+                        from: companyFy?.from || undefined,
+                        to: asOf || companyFy?.to || undefined,
+                      })}`
+                    )
+                  }
+                : undefined
+            }
           />
+          {!canOpenLedger && rows.some((row) => !row.is_group && row.name) && (
+            <p className="audit-muted" style={{ marginTop: 10 }}>
+              Ledger drill-down requires the Ledger and Sensitive Data permissions.
+            </p>
+          )}
           {(response.grand_total_debit || response.grand_total_credit) && (
             <p className="summary-total">
               Grand Total:{' '}
@@ -233,9 +245,18 @@ function CashBankTab() {
 
 function LedgerDirectoryTab() {
   const navigate = useNavigate()
+  const canOpenLedger = canOpen(readCurrentUser(), '/reports/ledger')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
-  const { data: response, loading, error, refresh } = useFetch('/reports/ledgers')
+  const { data: response, loading, error, refresh } = useFetch(
+    canOpenLedger ? '/reports/ledgers' : null
+  )
+
+  if (!canOpenLedger) {
+    return (
+      <ErrorMessage message="You need the 'ledger' and 'sensitive_data' permissions to view ledgers." />
+    )
+  }
 
   const filtered = useMemo(() => {
     const items = response?.ledgers || []
@@ -798,6 +819,11 @@ function VoucherClarificationTab() {
 
 function AccountBooks() {
   const [searchParams, setSearchParams] = useSearchParams()
+  const canOpenLedger = canOpen(readCurrentUser(), '/reports/ledger')
+  const visibleTabs = useMemo(
+    () => ACCOUNT_BOOK_TABS.filter((tab) => tab.key !== 'ledger' || canOpenLedger),
+    [canOpenLedger]
+  )
   const activeTab = searchParams.get('tab') || 'cash-bank'
 
   const selectTab = (key) => {
@@ -815,7 +841,7 @@ function AccountBooks() {
       />
 
       <div className="ab-tabs" role="tablist" aria-label="Account Books sections">
-        {ACCOUNT_BOOK_TABS.map((tab) => (
+        {visibleTabs.map((tab) => (
           <button
             key={tab.key}
             type="button"

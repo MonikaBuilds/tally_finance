@@ -2,8 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Bot, Send, User } from 'lucide-react'
 import PageHeader from '../components/layout/PageHeader'
 import AssistantMessage from '../components/chat/AssistantMessage'
-import { apiPost, downloadFile } from '../api/client'
+import { apiPost, downloadFile, getSelectedCompany } from '../api/client'
 import { loadChatHistory, saveChatHistory } from '../utils/chatHistory'
+import {
+  normalizeCompanyName,
+  resolveChatbotSelectedCompany,
+} from '../utils/companySelection'
 
 const SUGGESTIONS = [
   'What is my revenue this month?',
@@ -11,40 +15,6 @@ const SUGGESTIONS = [
   'Which invoices are pending?',
   'What are my outstanding receivables and payables?',
 ]
-
-function getSelectedCompany() {
-  const selectedCompany = sessionStorage.getItem('selected_company')
-
-  if (selectedCompany) {
-    return selectedCompany
-  }
-
-  try {
-    const storedUser = sessionStorage.getItem('chat_user')
-
-    if (!storedUser) {
-      return null
-    }
-
-    const user = JSON.parse(storedUser)
-
-    if (
-      Array.isArray(user.companies) &&
-      user.companies.length === 1
-    ) {
-      sessionStorage.setItem(
-        'selected_company',
-        user.companies[0],
-      )
-
-      return user.companies[0]
-    }
-  } catch {
-    return null
-  }
-
-  return null
-}
 
 const WELCOME_MESSAGE = {
   role: 'assistant',
@@ -66,12 +36,12 @@ function newSessionId() {
 }
 
 function Chatbot() {
-  const [activeCompany, setActiveCompany] = useState(() => getSelectedCompany())
+  const [activeCompany, setActiveCompany] = useState(() => resolveChatbotSelectedCompany())
 
   // Restore this tab's conversation for the selected company, so leaving
   // the page does not lose the chat or break follow-up questions.
   const [messages, setMessages] = useState(() => {
-    const stored = loadChatHistory(getSelectedCompany())
+    const stored = loadChatHistory(resolveChatbotSelectedCompany())
     return stored?.messages?.length ? stored.messages : [WELCOME_MESSAGE]
   })
 
@@ -81,7 +51,7 @@ function Chatbot() {
   const [pendingDownload, setPendingDownload] = useState(null)
   const [downloadErrors, setDownloadErrors] = useState({})
   const [sessionId, setSessionId] = useState(() => {
-    const stored = loadChatHistory(getSelectedCompany())
+    const stored = loadChatHistory(resolveChatbotSelectedCompany())
     return stored?.sessionId || newSessionId()
   })
 
@@ -92,7 +62,8 @@ function Chatbot() {
 
   useEffect(() => {
     function handleCompanyChanged(event) {
-      const nextCompany = event?.detail?.company ?? getSelectedCompany()
+      const nextCompany =
+        normalizeCompanyName(event?.detail?.company) ?? getSelectedCompany()
       if (nextCompany === activeCompany) {
         return
       }
@@ -146,7 +117,7 @@ function Chatbot() {
       return
     }
 
-    const companyName = activeCompany || getSelectedCompany()
+    const companyName = normalizeCompanyName(activeCompany) || getSelectedCompany()
 
     // A cross-company comparison does not need one active company:
     // the question names the companies itself and the backend
