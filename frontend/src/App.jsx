@@ -11,11 +11,14 @@ const ProfitLoss = lazy(() => import('./pages/ProfitLoss'))
 const GroupSummary = lazy(() => import('./pages/GroupSummary'))
 const DayBook = lazy(() => import('./pages/DayBook'))
 const AccountBooks = lazy(() => import('./pages/AccountBooks'))
+const AccountBookLedgerVouchers = lazy(() => import('./pages/AccountBookLedgerVouchers'))
+const AccountBookGroupVouchers = lazy(() => import('./pages/AccountBookGroupVouchers'))
 const AccountRegisterVouchers = lazy(() => import('./pages/AccountRegisterVouchers'))
 const Receivables = lazy(() => import('./pages/Receivables'))
 const Payables = lazy(() => import('./pages/Payables'))
 const PendingInvoices = lazy(() => import('./pages/PendingInvoices'))
 const TrialBalance = lazy(() => import('./pages/TrialBalance'))
+const TaxCenter = lazy(() => import('./pages/taxCenter'))
 const TrialBalanceGroup = lazy(() => import('./pages/trialBalance/TrialBalanceGroup'))
 const TrialBalanceOpeningStock = lazy(() => import('./pages/trialBalance/TrialBalanceOpeningStock'))
 const TrialBalancePurchaseBillsPending = lazy(() => import('./pages/trialBalance/TrialBalancePurchaseBillsPending'))
@@ -25,6 +28,14 @@ const CashFlow = lazy(() => import('./pages/cashflow/CashFlow'))
 const CashFlowSummary = lazy(() => import('./pages/cashflow/CashFlowSummary'))
 const CashFlowGroup = lazy(() => import('./pages/cashflow/CashFlowGroup'))
 const CashFlowLedger = lazy(() => import('./pages/cashflow/CashFlowLedger'))
+const FundsFlow = lazy(() => import('./pages/fundsflow/FundsFlow'))
+const FundsFlowSummary = lazy(() => import('./pages/fundsflow/FundsFlowSummary'))
+const FundsFlowGroup = lazy(() => import('./pages/fundsflow/FundsFlowGroup'))
+const FundsFlowLedger = lazy(() => import('./pages/fundsflow/FundsFlowLedger'))
+const ExceptionVoucherRegister = lazy(() => import('./pages/exception-reports/ExceptionVoucherRegister'))
+const NegativeLedgers = lazy(() => import('./pages/exception-reports/NegativeLedgers'))
+const NegativeStock = lazy(() => import('./pages/exception-reports/NegativeStock'))
+const OverdueBills = lazy(() => import('./pages/exception-reports/OverdueBills'))
 const ClosingStockSummary = lazy(() => import('./pages/ClosingStockSummary'))
 const Inventory = lazy(() => import('./pages/Inventory'))
 const StockItemMonthlySummary = lazy(() => import('./pages/StockItemMonthlySummary'))
@@ -420,6 +431,26 @@ function App() {
         />
 
         <Route
+          path="/reports/funds-flow"
+          element={<FundsFlow />}
+        />
+
+        <Route
+          path="/reports/funds-flow/summary"
+          element={<FundsFlowSummary />}
+        />
+
+        <Route
+          path="/reports/funds-flow/group"
+          element={<FundsFlowGroup />}
+        />
+
+        <Route
+          path="/reports/funds-flow/ledger"
+          element={<FundsFlowLedger />}
+        />
+
+        <Route
           path="/reports/closing-stock"
           element={<ClosingStockSummary />}
         />
@@ -427,6 +458,11 @@ function App() {
         <Route
           path="/reports/trial-balance"
           element={<TrialBalance />}
+        />
+
+        <Route
+          path="/reports/tax-center"
+          element={<TaxCenter />}
         />
 
         <Route
@@ -444,8 +480,42 @@ function App() {
           element={<TrialBalancePurchaseBillsPending />}
         />
 
-        {/* Day Book */}
+        {/* Exception Reports */}
 
+        <Route
+          path="/reports/exception-reports"
+          element={<Navigate to="/reports/exception-reports/optional-vouchers" replace />}
+        />
+        <Route
+          path="/reports/exception-reports/optional-vouchers"
+          element={<ExceptionVoucherRegister view="optional" />}
+        />
+        <Route
+          path="/reports/exception-reports/cancelled-vouchers"
+          element={<ExceptionVoucherRegister view="cancelled" />}
+        />
+        <Route
+          path="/reports/exception-reports/postdated-vouchers"
+          element={<ExceptionVoucherRegister view="postdated" />}
+        />
+        <Route
+          path="/reports/exception-reports/negative-ledgers"
+          element={<NegativeLedgers />}
+        />
+        <Route
+          path="/reports/exception-reports/negative-stock"
+          element={<NegativeStock />}
+        />
+        <Route
+          path="/reports/exception-reports/overdue-receivables"
+          element={<OverdueBills type="receivables" />}
+        />
+        <Route
+          path="/reports/exception-reports/overdue-payables"
+          element={<OverdueBills type="payables" />}
+        />
+
+        {/* Day Book */}
         <Route
           path="/reports/day-book"
           element={<DayBook />}
@@ -456,6 +526,16 @@ function App() {
         <Route
           path="/reports/account-books"
           element={<AccountBooks />}
+        />
+
+        <Route
+          path="/reports/account-books/ledger"
+          element={<AccountBookLedgerVouchers />}
+        />
+
+        <Route
+          path="/reports/account-books/group-vouchers"
+          element={<AccountBookGroupVouchers />}
         />
 
         <Route

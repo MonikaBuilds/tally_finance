@@ -849,6 +849,85 @@ def build_register_vouchers_request(
 """
 
 
+def build_account_register_vouchers_request(
+    voucher_type: str,
+    company_name: str | None = None,
+    from_date: date | None = None,
+    to_date: date | None = None,
+) -> str:
+    """
+    Lightweight Tally Collection request for one accounting register's
+    vouchers (Contra, Payment, Receipt, Sales, Purchase, Journal,
+    Debit Note, Credit Note) including ledger entries for Debit/Credit totals.
+    """
+    safe_voucher_type = tdl_string(voucher_type)
+
+    company_xml = build_company_variable(company_name)
+    from_date_xml = _date_variable("SVFROMDATE", from_date)
+    to_date_xml = _date_variable("SVTODATE", to_date)
+
+    return f"""
+<ENVELOPE>
+    <HEADER>
+        <VERSION>1</VERSION>
+        <TALLYREQUEST>Export</TALLYREQUEST>
+        <TYPE>Collection</TYPE>
+        <ID>Account Register Vouchers</ID>
+    </HEADER>
+
+    <BODY>
+        <DESC>
+
+            <STATICVARIABLES>
+                <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+
+                {company_xml}
+                {from_date_xml}
+                {to_date_xml}
+
+            </STATICVARIABLES>
+
+            <TDL>
+                <TDLMESSAGE>
+
+                    <COLLECTION NAME="Account Register Vouchers">
+                        <TYPE>Voucher</TYPE>
+
+                        <FILTER>AccountRegisterVoucherTypeFilter</FILTER>
+
+                        <FETCH>
+                            DATE,
+                            GUID,
+                            MASTERID,
+                            VOUCHERTYPENAME,
+                            VOUCHERNUMBER,
+                            REFERENCE,
+                            PARTYLEDGERNAME,
+                            PARTYNAME,
+                            NARRATION,
+                            ISCANCELLED,
+                            ISOPTIONAL,
+                            ISPOSTDATED,
+                            ALLLEDGERENTRIES.*,
+                            LEDGERENTRIES.*
+                        </FETCH>
+
+                    </COLLECTION>
+
+                    <SYSTEM TYPE="Formulae"
+                            NAME="AccountRegisterVoucherTypeFilter">
+                        $VoucherTypeName = "{safe_voucher_type}" OR $Parent:VoucherType:$VoucherTypeName = "{safe_voucher_type}"
+                    </SYSTEM>
+
+                </TDLMESSAGE>
+            </TDL>
+
+        </DESC>
+    </BODY>
+</ENVELOPE>
+"""
+
+
 # ============================================================
 # ITEM MONTHLY SUMMARY (Tally native report)
 # ============================================================

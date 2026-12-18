@@ -7,8 +7,10 @@ All amounts, balances, and vouchers are read directly from Tally XML responses
 without recalculation or hardcoding.
 """
 
+import asyncio
 import logging
 from datetime import date, datetime
+from xml.etree import ElementTree as ET
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -23,6 +25,12 @@ from app.api.reports.common import (
 )
 from app.export import report_specs as specs
 from app.security.auth import UserContext, get_authorized_company, get_current_user
+from app.tally.dashboard import (
+    checked_xml,
+    collection_request,
+    parse_native_table,
+    report_request,
+)
 from app.tally.native_reports import (
     BANK_GROUPS,
     CASH_GROUP,
@@ -30,10 +38,15 @@ from app.tally.native_reports import (
     fetch_native_balances,
     ledgers_under_groups,
 )
+from app.tally.parsers.common import parse_xml
 from app.tally.parsers.day_book import parse_day_book
 from app.tally.parsers.inventory_registers import build_register_months
 from app.tally.parsers.ledger import financial_year_bounds
-from app.tally.service import fetch_day_book
+from app.tally.service import client as tally_client, clip_vouchers, fetch_day_book
+from app.tally.xml_builders.common import _date_variable, build_company_variable
+from app.tally.xml_builders.financial import build_profit_loss_request
+from app.tally.xml_builders.inventory import build_account_register_vouchers_request
+from app.tally.xml_builders.ledger import build_voucher_type_order_request
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +79,10 @@ GROUP_VOUCHER_COLUMNS = [
     {"key": "credit", "label": "Credit", "align": "right"},
 ]
 
+# Registers Tally shows with Debit / Credit / Closing Balance. The others
+# show Total Vouchers and (cancelled).
+AMOUNT_REGISTERS = {"sales", "purchase"}
+
 ACCOUNT_REGISTER_COLUMNS = [
     {"key": "month", "label": "Particulars"},
     {"key": "total_vouchers", "label": "Total Vouchers", "align": "right"},
@@ -73,9 +90,20 @@ ACCOUNT_REGISTER_COLUMNS = [
 ]
 
 
-def _default_period(from_date: date | None, to_date: date | None) -> tuple[date, date]:
+async def _default_period(
+    from_date: date | None,
+    to_date: date | None,
+    company_name: str | None = None,
+    current_user: UserContext | None = None,
+) -> tuple[date, date]:
     if from_date and to_date:
         return from_date, to_date
+    if current_user is not None:
+        from app.api.reports.ledgers import _company_financial_year
+
+        fy_start, fy_end = await _company_financial_year(company_name, current_user)
+        if fy_start and fy_end:
+            return from_date or fy_start, to_date or fy_end
     fy_start, fy_end = financial_year_bounds(date.today())
     return from_date or fy_start, to_date or fy_end
 
@@ -110,6 +138,126 @@ def _paginate(items: list[dict], page: int | None, page_size: int) -> tuple[list
     }
 
 
+async def _get_shared_day_book(
+    company_name: str | None,
+    current_user: UserContext,
+    start: date,
+    end: date,
+    force_refresh: bool = False,
+    refresh: str | int | None = None,
+) -> dict:
+    """
+    Shared cached Day Book for (company, start, end) so switching between
+    Registers, Group Vouchers, and Voucher Clarification reuses one Tally fetch.
+    """
+    cache_res = await _cached_report(
+        report_name="account_books_day_book_v3",
+        company_name=company_name,
+        current_user=current_user,
+        params={"from_date": start.isoformat(), "to_date": end.isoformat()},
+        fetcher=lambda: fetch_day_book(
+            company_name=company_name,
+            from_date=start,
+            to_date=end,
+        ),
+        force_refresh=force_refresh,
+        refresh=refresh,
+        ttl_name="day_book",
+    )
+    return cache_res.data or {}
+
+
+# ============================================================
+# TALLY CURRENT PERIOD AND GROUP ALIASES
+# ============================================================
+
+async def _tally_current_period(
+    company_name: str | None,
+    current_user: UserContext,
+    force_refresh: bool = False,
+    refresh: str | int | None = None,
+) -> tuple[date, date]:
+    """
+    The period Tally itself is working in. No dates are sent, so Tally's
+    Profit & Loss uses its own period and prints it in the HTML header.
+    Falls back to the company's financial year if it cannot be read.
+    """
+    async def _fetch():
+        raw = await tally_client.send_xml(
+            report_request(
+                build_profit_loss_request(company_name=company_name),
+                html=True,
+            )
+        )
+        table = parse_native_table(raw)
+        if not (table.get("from_date") and table.get("to_date")):
+            raise ValueError("Tally did not print its current period")
+        return {"from": table["from_date"], "to": table["to_date"]}
+
+    try:
+        cache_res = await _cached_report(
+            report_name="account_books_current_period",
+            company_name=company_name,
+            current_user=current_user,
+            params={},
+            fetcher=_fetch,
+            force_refresh=force_refresh,
+            refresh=refresh,
+            ttl_name="ledger_list",
+        )
+        period = cache_res.data
+        return date.fromisoformat(period["from"]), date.fromisoformat(period["to"])
+    except Exception as exc:
+        logger.warning("Tally current period unavailable, using financial year: %r", exc)
+        return await _default_period(None, None, company_name, current_user)
+
+
+async def _resolve_period(
+    from_date: date | None,
+    to_date: date | None,
+    company_name: str | None,
+    current_user: UserContext,
+    force_refresh: bool = False,
+    refresh: str | int | None = None,
+) -> tuple[date, date]:
+    """Dates chosen by the user win; missing ones come from Tally."""
+    if from_date and to_date:
+        return from_date, to_date
+    start, end = await _tally_current_period(
+        company_name, current_user, force_refresh, refresh
+    )
+    return from_date or start, to_date or end
+
+
+async def _fetch_group_aliases(
+    company_name: str | None,
+    as_of: date,
+) -> dict[str, list[str]]:
+    """
+    Alias names of each group (e.g. "Bank OCC A/c" for "Bank OD A/c"),
+    which Tally's "List of Groups" shows as separate entries. An empty
+    result on failure leaves the group list itself unaffected.
+    """
+    try:
+        root = ET.fromstring(collection_request(company_name, as_of, "group"))
+        root.find(".//COLLECTION/FETCH").text = "NAME,LANGUAGENAME"
+        raw = await tally_client.send_xml(ET.tostring(root, encoding="unicode"))
+
+        aliases: dict[str, list[str]] = {}
+        for node in checked_xml(raw).findall(".//GROUP"):
+            name = (node.get("NAME") or node.findtext("NAME") or "").strip()
+            seen = {name.casefold()}
+            for item in node.findall(".//LANGUAGENAME.LIST/NAME.LIST/NAME"):
+                alias = (item.text or "").strip()
+                if name and alias and alias.casefold() not in seen:
+                    seen.add(alias.casefold())
+                    aliases.setdefault(name.casefold(), []).append(alias)
+        return aliases
+    except Exception as exc:
+        logger.warning("Group aliases unavailable: %r", exc)
+        return {}
+
+
 # ============================================================
 # 1. CASH / BANK BOOK(S)
 # ============================================================
@@ -130,8 +278,10 @@ async def get_cash_bank_books(
     as_of = to_date or date.today()
 
     async def _fetch():
-        groups = await fetch_native_balances("group", company_name, as_of)
-        ledgers = await fetch_native_balances("ledger", company_name, as_of)
+        groups, ledgers = await asyncio.gather(
+            fetch_native_balances("group", company_name, as_of),
+            fetch_native_balances("ledger", company_name, as_of),
+        )
         target_roots = {CASH_GROUP, *BANK_GROUPS}
         matched = ledgers_under_groups(groups, ledgers, target_roots)
 
@@ -300,10 +450,16 @@ async def get_account_groups(
     force_refresh: bool = False,
     refresh: str | int | None = None,
 ):
-    as_of = to_date or date.today()
+    start, end = await _resolve_period(
+        None, to_date, company_name, current_user, force_refresh, refresh
+    )
+    as_of = end
 
     async def _fetch():
-        groups = await fetch_native_balances("group", company_name, as_of)
+        groups, aliases = await asyncio.gather(
+            fetch_native_balances("group", company_name, as_of),
+            _fetch_group_aliases(company_name, as_of),
+        )
         items = []
         for g in groups:
             name = (g.get("name") or "").strip()
@@ -318,13 +474,14 @@ async def get_account_groups(
                 "parent": g.get("parent") or "",
                 "closing_balance": abs_amt,
                 "balance_type": side,
+                "aliases": aliases.get(name.casefold(), []),
             })
         items.sort(key=lambda item: item["name"].casefold())
         return items
 
     try:
         cache_res = await _cached_report(
-            report_name="account_books_groups",
+            report_name="account_books_groups_v2",
             company_name=company_name,
             current_user=current_user,
             params={"to_date": as_of.isoformat()},
@@ -339,10 +496,13 @@ async def get_account_groups(
             items = [
                 g for g in items
                 if needle in g["name"].casefold() or needle in (g.get("parent") or "").casefold()
+                or any(needle in a.casefold() for a in g.get("aliases", []))
             ]
         paged, meta = _paginate(items, page, page_size)
         return {
             "success": True,
+            "from_date": start.isoformat(),
+            "to_date": end.isoformat(),
             "source": cache_res.source,
             "is_stale": cache_res.is_stale,
             "cached_at": cache_res.cached_at,
@@ -367,11 +527,43 @@ async def get_account_groups(
 # 3. GROUP VOUCHERS
 # ============================================================
 
+NON_ACCOUNTING_VOUCHER_TYPES = {
+    "purchase order",
+    "sales order",
+    "material in",
+    "material out",
+    "delivery note",
+    "receipt note",
+    "rejections in",
+    "rejections out",
+    "stock journal",
+    "physical stock",
+    "memorandum",
+}
+
+
+def _group_voucher_category(v: dict) -> str:
+    """
+    Classify a Tally voucher as 'accounting' (impacts ledger balances / Current Total)
+    or 'inventory_order' (orders, delivery/receipt notes, material movement, optional).
+    """
+    vtype = (v.get("voucher_type") or "").strip().casefold()
+    if (
+        v.get("is_optional")
+        or v.get("drill") == "inventory"
+        or v.get("has_ledger") is False
+        or vtype in NON_ACCOUNTING_VOUCHER_TYPES
+    ):
+        return "inventory_order"
+    return "accounting"
+
+
 @router.get("/account-books/group-vouchers")
 async def get_group_vouchers(
     group: str = Query(..., min_length=1),
     from_date: date | None = Query(default=None),
     to_date: date | None = Query(default=None),
+    entry_type: str = Query(default="accounting", pattern="^(accounting|inventory_order|all)$"),
     page: int | None = Query(default=None, ge=1),
     page_size: int = Query(default=50, ge=1, le=500),
     company_name: str | None = Depends(get_authorized_company),
@@ -383,12 +575,21 @@ async def get_group_vouchers(
     All Tally vouchers whose party or ledger entries belong to `group`
     (or any sub-group under `group`) within the selected period.
     """
-    start, end = _default_period(from_date, to_date)
+    start, end = await _resolve_period(
+        from_date, to_date, company_name, current_user, force_refresh, refresh
+    )
     _check_period(start, end)
 
     async def _fetch():
-        groups = await fetch_native_balances("group", company_name, end)
-        ledgers = await fetch_native_balances("ledger", company_name, end)
+        groups, ledgers, day_book = await asyncio.gather(
+            fetch_native_balances("group", company_name, end),
+            fetch_native_balances("ledger", company_name, end),
+            fetch_day_book(
+                company_name=company_name,
+                from_date=start,
+                to_date=end,
+            ),
+        )
         matched_ledgers = ledgers_under_groups(groups, ledgers, {group})
         ledger_names = {
             (l.get("name") or "").strip().casefold()
@@ -396,12 +597,7 @@ async def get_group_vouchers(
             if l.get("name")
         }
 
-        day_book = await fetch_day_book(
-            company_name=company_name,
-            from_date=start,
-            to_date=end,
-        )
-        vouchers = day_book.get("vouchers") or []
+        vouchers = day_book.get("rows") or day_book.get("vouchers") or []
         rows = []
         for v in vouchers:
             party = (v.get("party") or v.get("particulars") or "").strip()
@@ -425,6 +621,7 @@ async def get_group_vouchers(
                 row_debit = matched_lines[0].get("debit")
                 row_credit = matched_lines[0].get("credit")
 
+            category = _group_voucher_category(v)
             rows.append({
                 "date": v.get("date"),
                 "particulars": party or (matched_lines[0].get("name") if matched_lines else "") or "",
@@ -436,21 +633,58 @@ async def get_group_vouchers(
                 "guid": v.get("guid"),
                 "master_id": v.get("master_id"),
                 "ledger_name": drill_ledger or party,
+                "entry_category": category,
                 "is_cancelled": bool(v.get("is_cancelled")),
                 "is_optional": bool(v.get("is_optional")),
                 "is_postdated": bool(v.get("is_postdated")),
                 "narration": v.get("narration"),
             })
 
+        group_row = next(
+            (
+                g for g in groups
+                if (g.get("name") or "").strip().casefold() == group.strip().casefold()
+                or (g.get("reserved_name") or "").strip().casefold() == group.strip().casefold()
+            ),
+            None,
+        )
+        raw_closing = None
+        if group_row is not None:
+            raw_closing = group_row.get("amount")
+            if raw_closing is None:
+                raw_closing = group_row.get("closing_balance")
+        closing_abs, closing_side = dr_cr(raw_closing)
+        accounting_rows = [r for r in rows if r.get("entry_category") == "accounting"]
+        inventory_order_rows = [r for r in rows if r.get("entry_category") == "inventory_order"]
+        total_debit = sum(
+            float(r.get("debit") or 0)
+            for r in accounting_rows
+            if not r.get("is_cancelled")
+        )
+        total_credit = sum(
+            float(r.get("credit") or 0)
+            for r in accounting_rows
+            if not r.get("is_cancelled")
+        )
+
         return {
             "group": group,
             "ledger_count": len(ledger_names),
+            "total_debit": total_debit,
+            "total_credit": total_credit,
+            "closing_balance": closing_abs,
+            "balance_type": closing_side,
+            "counts": {
+                "accounting": len(accounting_rows),
+                "inventory_order": len(inventory_order_rows),
+                "all": len(rows),
+            },
             "rows": rows,
         }
 
     try:
         cache_res = await _cached_report(
-            report_name="account_books_group_vouchers",
+            report_name="account_books_group_vouchers_v4",
             company_name=company_name,
             current_user=current_user,
             params={
@@ -465,17 +699,33 @@ async def get_group_vouchers(
         )
         payload = cache_res.data or {}
         all_rows = payload.get("rows", [])
-        paged, meta = _paginate(all_rows, page, page_size)
+        if entry_type == "accounting":
+            filtered_rows = [r for r in all_rows if r.get("entry_category") == "accounting"]
+        elif entry_type == "inventory_order":
+            filtered_rows = [r for r in all_rows if r.get("entry_category") == "inventory_order"]
+        else:
+            filtered_rows = all_rows
+        paged, meta = _paginate(filtered_rows, page, page_size)
         return {
             "success": True,
             "report_name": f"Group Vouchers — {group}",
             "group": group,
+            "entry_type": entry_type,
             "from_date": start.isoformat(),
             "to_date": end.isoformat(),
             "source": cache_res.source,
             "is_stale": cache_res.is_stale,
             "cached_at": cache_res.cached_at,
             "ledger_count": payload.get("ledger_count", 0),
+            "total_debit": payload.get("total_debit", 0),
+            "total_credit": payload.get("total_credit", 0),
+            "closing_balance": payload.get("closing_balance"),
+            "balance_type": payload.get("balance_type"),
+            "counts": payload.get("counts") or {
+                "accounting": len(all_rows),
+                "inventory_order": 0,
+                "all": len(all_rows),
+            },
             "total": meta["total"],
             "page": meta["page"],
             "page_size": meta["page_size"],
@@ -498,37 +748,41 @@ async def export_group_vouchers(
     group: str = Query(..., min_length=1),
     from_date: date | None = Query(default=None),
     to_date: date | None = Query(default=None),
+    entry_type: str = Query(default="accounting", pattern="^(accounting|inventory_order|all)$"),
     company_name: str | None = Depends(get_authorized_company),
     current_user: UserContext = Depends(get_current_user),
 ):
-    fmt = _check_format(file_format)
+    _check_format(file_format)
+    # Called directly, so every Query() parameter needs a real value.
     res = await get_group_vouchers(
         group=group,
         from_date=from_date,
         to_date=to_date,
+        entry_type=entry_type if isinstance(entry_type, str) else "accounting",
+        page=None,
+        page_size=500,
         company_name=company_name,
         current_user=current_user,
     )
-    return _export_response(
-        fmt=fmt,
-        filename_base=_safe_name("group_vouchers", group),
-        spec={
-            "title": f"Group Vouchers — {group}",
-            "company": company_name or "",
-            "period": _period_label(res.get("from_date"), res.get("to_date")),
-            "columns": [
-                {"key": "date", "label": "Date", "type": "date"},
-                {"key": "particulars", "label": "Particulars", "type": "text"},
-                {"key": "voucher_type", "label": "Voucher Type", "type": "text"},
-                {"key": "voucher_number", "label": "Voucher No.", "type": "text"},
-                {"key": "debit", "label": "Debit", "type": "amount"},
-                {"key": "credit", "label": "Credit", "type": "amount"},
-            ],
-            "rows": res.get("rows") or [],
-        },
-        current_user=current_user,
-        company_name=company_name,
-        report_name="group_vouchers",
+    return _spec_response(
+        file_format,
+        specs.spec(
+            f"Group Vouchers — {group}",
+            company_name or "",
+            [{
+                "columns": [
+                    specs.col("date", "Date", "date"),
+                    specs.col("particulars", "Particulars"),
+                    specs.col("voucher_type", "Voucher Type"),
+                    specs.col("voucher_number", "Voucher No."),
+                    specs.col("debit", "Debit", "amount"),
+                    specs.col("credit", "Credit", "amount"),
+                ],
+                "rows": res.get("rows") or [],
+            }],
+            period=specs.period_label(res.get("from_date"), res.get("to_date")),
+        ),
+        _safe_name("group_vouchers", group),
     )
 
 
@@ -536,14 +790,80 @@ async def export_group_vouchers(
 # 4. ACCOUNTING REGISTERS (Contra, Payment, Receipt, Sales, Purchase, Journal, Debit/Credit Note)
 # ============================================================
 
-def _filter_vouchers_by_type(vouchers: list[dict], voucher_type: str) -> list[dict]:
+async def _voucher_type_names(voucher_type: str, company_name: str | None) -> set[str]:
+    """
+    The register's voucher type and every type created under it, from
+    Tally's voucher type list. Names alone are not enough: "Sales Order"
+    is not a Sales voucher and "Stock Journal" is not a Journal.
+    """
     target = voucher_type.casefold()
-    matched = []
-    for v in vouchers:
-        vtype = (v.get("voucher_type") or "").strip().casefold()
-        if vtype == target or vtype.startswith(f"{target} "):
-            matched.append(v)
-    return matched
+    names = {target}
+    try:
+        raw = await tally_client.send_xml(
+            build_voucher_type_order_request(company_name=company_name)
+        )
+        parents = {
+            (node.get("NAME") or node.findtext("NAME") or "").strip().casefold():
+                (node.findtext("PARENT") or "").strip().casefold()
+            for node in parse_xml(raw).findall(".//VOUCHERTYPE")
+        }
+        for name in parents:
+            current, seen = name, set()
+            while current and current not in seen:
+                if current == target:
+                    names.add(name)
+                    break
+                seen.add(current)
+                current = parents.get(current, "")
+    except Exception as exc:
+        logger.warning("Voucher types unavailable: %r", exc)
+    return names
+
+
+async def _fetch_register_vouchers(
+    register: dict,
+    company_name: str | None,
+    current_user: UserContext,
+    start: date,
+    end: date,
+    force_refresh: bool = False,
+    refresh: str | int | None = None,
+) -> list[dict]:
+    """
+    Fetch vouchers for one accounting register directly from Tally via TDL filter,
+    falling back to the shared Day Book if the filtered collection returns empty.
+    """
+    try:
+        xml_text = await tally_client.send_xml(
+            build_account_register_vouchers_request(
+                voucher_type=register["voucher_type"],
+                company_name=company_name,
+                from_date=start,
+                to_date=end,
+            )
+        )
+        matched = clip_vouchers(parse_day_book(xml_text), start, end)
+        if matched:
+            # Optional vouchers are not part of Tally's registers.
+            return [v for v in matched if not v.get("is_optional")]
+    except Exception as exc:
+        logger.warning("Register collection failed, using Day Book: %r", exc)
+
+    day_book = await _get_shared_day_book(
+        company_name=company_name,
+        current_user=current_user,
+        start=start,
+        end=end,
+        force_refresh=force_refresh,
+        refresh=refresh,
+    )
+    names = await _voucher_type_names(register["voucher_type"], company_name)
+    return [
+        v
+        for v in day_book.get("rows") or day_book.get("vouchers") or []
+        if (v.get("voucher_type") or "").strip().casefold() in names
+        and not v.get("is_optional")
+    ]
 
 
 @router.get("/account-books/registers/{register_key}")
@@ -557,36 +877,69 @@ async def get_account_register(
     refresh: str | int | None = None,
 ):
     register = _get_account_register(register_key)
-    start, end = _default_period(from_date, to_date)
+    start, end = await _resolve_period(
+        from_date, to_date, company_name, current_user, force_refresh, refresh
+    )
     _check_period(start, end)
 
     async def _fetch():
-        day_book = await fetch_day_book(
+        matched = await _fetch_register_vouchers(
+            register=register,
             company_name=company_name,
-            from_date=start,
-            to_date=end,
+            current_user=current_user,
+            start=start,
+            end=end,
+            force_refresh=force_refresh,
+            refresh=refresh,
         )
-        matched = _filter_vouchers_by_type(
-            day_book.get("vouchers") or [],
-            register["voucher_type"],
-        )
+        swap_sides = register_key in {"sales", "purchase", "debit-note", "credit-note"}
         normalized = [
             {
                 "date": v.get("date"),
                 "is_cancelled": bool(v.get("is_cancelled")),
                 "is_optional": bool(v.get("is_optional")),
+                "debit": float((v.get("credit") if swap_sides else v.get("debit")) or 0),
+                "credit": float((v.get("debit") if swap_sides else v.get("credit")) or 0),
             }
             for v in matched
         ]
+        summary = build_register_months(normalized, start, end)
+        running_net = 0.0
+        total_debit = 0.0
+        total_credit = 0.0
+        for r in summary["rows"]:
+            prefix = r["month_key"]
+            in_month = [
+                v for v in normalized
+                if (v["date"] or "").startswith(prefix) and not v["is_cancelled"]
+            ]
+            m_debit = sum(v["debit"] for v in in_month)
+            m_credit = sum(v["credit"] for v in in_month)
+            total_debit += m_debit
+            total_credit += m_credit
+            running_net += (m_debit - m_credit)
+            r["debit"] = m_debit if m_debit else None
+            r["credit"] = m_credit if m_credit else None
+            if abs(running_net) > 0:
+                r["closing_balance"] = abs(running_net)
+                r["balance_type"] = "Dr" if running_net > 0 else "Cr"
+            else:
+                r["closing_balance"] = None
+                r["balance_type"] = None
+
         return {
             "from": start.isoformat(),
             "to": end.isoformat(),
-            **build_register_months(normalized, start, end),
+            **summary,
+            "grand_total_debit": total_debit,
+            "grand_total_credit": total_credit,
+            "grand_closing_balance": abs(running_net) if abs(running_net) > 0 else 0.0,
+            "grand_balance_type": "Dr" if running_net > 0 else ("Cr" if running_net < 0 else None),
         }
 
     try:
         cache_res = await _cached_report(
-            report_name=f"account_register_{register_key}",
+            report_name=f"account_register_v5_{register_key}",
             company_name=company_name,
             current_user=current_user,
             params={"from_date": start.isoformat(), "to_date": end.isoformat()},
@@ -609,6 +962,10 @@ async def get_account_register(
             "rows": data.get("rows", []),
             "grand_total": data.get("grand_total", 0),
             "grand_total_cancelled": data.get("grand_total_cancelled", 0),
+            "grand_total_debit": data.get("grand_total_debit", 0),
+            "grand_total_credit": data.get("grand_total_credit", 0),
+            "grand_closing_balance": data.get("grand_closing_balance", 0),
+            "grand_balance_type": data.get("grand_balance_type"),
         }
     except HTTPException:
         raise
@@ -634,14 +991,14 @@ async def get_account_register_vouchers(
     _check_period(from_date, to_date)
 
     async def _fetch():
-        day_book = await fetch_day_book(
+        matched = await _fetch_register_vouchers(
+            register=register,
             company_name=company_name,
-            from_date=from_date,
-            to_date=to_date,
-        )
-        matched = _filter_vouchers_by_type(
-            day_book.get("vouchers") or [],
-            register["voucher_type"],
+            current_user=current_user,
+            start=from_date,
+            end=to_date,
+            force_refresh=force_refresh,
+            refresh=refresh,
         )
         rows = [
             {
@@ -662,7 +1019,7 @@ async def get_account_register_vouchers(
 
     try:
         cache_res = await _cached_report(
-            report_name=f"account_register_vouchers_{register_key}",
+            report_name=f"account_register_vouchers_v5_{register_key}",
             company_name=company_name,
             current_user=current_user,
             params={"from_date": from_date.isoformat(), "to_date": to_date.isoformat()},
@@ -703,7 +1060,7 @@ async def export_account_register(
     company_name: str | None = Depends(get_authorized_company),
     current_user: UserContext = Depends(get_current_user),
 ):
-    fmt = _check_format(file_format)
+    _check_format(file_format)
     register = _get_account_register(register_key)
     res = await get_account_register(
         register_key=register_key,
@@ -712,20 +1069,50 @@ async def export_account_register(
         company_name=company_name,
         current_user=current_user,
     )
-    return _export_response(
-        fmt=fmt,
-        filename_base=register["filename"],
-        spec=specs.register_months_spec(
+    if register_key in AMOUNT_REGISTERS:
+        columns = [
+            specs.col("month", "Particulars"),
+            specs.col("debit", "Debit", "amount"),
+            specs.col("credit", "Credit", "amount"),
+            specs.col("closing", "Closing Balance"),
+        ]
+        rows = [
+            {
+                **r,
+                "closing": f"{r['closing_balance']:,.2f} {r['balance_type']}"
+                if r.get("closing_balance") else "",
+            }
+            for r in res.get("rows") or []
+        ]
+        totals = [{
+            "month": "Grand Total",
+            "debit": res.get("grand_total_debit") or None,
+            "credit": res.get("grand_total_credit") or None,
+            "closing": f"{res['grand_closing_balance']:,.2f} {res['grand_balance_type']}"
+            if res.get("grand_closing_balance") else "",
+        }]
+    else:
+        columns = [
+            specs.col("month", "Particulars"),
+            specs.col("total_vouchers", "Total Vouchers", "int"),
+            specs.col("cancelled_vouchers", "(cancelled)", "int", True),
+        ]
+        rows = res.get("rows") or []
+        totals = [{
+            "month": "Grand Total",
+            "total_vouchers": res.get("grand_total", 0),
+            "cancelled_vouchers": res.get("grand_total_cancelled", 0),
+        }]
+
+    return _spec_response(
+        file_format,
+        specs.spec(
             register["title"],
-            res.get("rows") or [],
-            res.get("grand_total", 0),
-            res.get("grand_total_cancelled", 0),
             company_name or "",
-            _period_label(res.get("from"), res.get("to")),
+            [{"columns": columns, "rows": rows, "totals": totals}],
+            period=specs.period_label(res.get("from"), res.get("to")),
         ),
-        current_user=current_user,
-        company_name=company_name,
-        report_name=register["filename"],
+        register["filename"],
     )
 
 
@@ -738,7 +1125,7 @@ async def export_account_register_vouchers(
     company_name: str | None = Depends(get_authorized_company),
     current_user: UserContext = Depends(get_current_user),
 ):
-    fmt = _check_format(file_format)
+    _check_format(file_format)
     register = _get_account_register(register_key)
     res = await get_account_register_vouchers(
         register_key=register_key,
@@ -747,91 +1134,258 @@ async def export_account_register_vouchers(
         company_name=company_name,
         current_user=current_user,
     )
-    return _export_response(
-        fmt=fmt,
-        filename_base=_safe_name(register["filename"], "vouchers"),
-        spec={
-            "title": f"{register['title']} — Vouchers",
-            "company": company_name or "",
-            "period": _period_label(from_date.isoformat(), to_date.isoformat()),
-            "columns": [
-                {"key": "date", "label": "Date", "type": "date"},
-                {"key": "particulars", "label": "Particulars", "type": "text"},
-                {"key": "voucher_type", "label": "Voucher Type", "type": "text"},
-                {"key": "voucher_number", "label": "Voucher No.", "type": "text"},
-                {"key": "debit", "label": "Debit", "type": "amount"},
-                {"key": "credit", "label": "Credit", "type": "amount"},
-            ],
-            "rows": res.get("rows") or [],
-        },
-        current_user=current_user,
-        company_name=company_name,
-        report_name=f"{register['filename']}_vouchers",
+    return _spec_response(
+        file_format,
+        specs.spec(
+            f"{register['title']} — Vouchers",
+            company_name or "",
+            [{
+                "columns": [
+                    specs.col("date", "Date", "date"),
+                    specs.col("particulars", "Particulars"),
+                    specs.col("voucher_type", "Voucher Type"),
+                    specs.col("voucher_number", "Voucher No."),
+                    specs.col("debit", "Debit", "amount"),
+                    specs.col("credit", "Credit", "amount"),
+                ],
+                "rows": res.get("rows") or [],
+            }],
+            period=specs.period_label(from_date, to_date),
+        ),
+        _safe_name(register["filename"], "vouchers"),
     )
 
 
 # ============================================================
-# 5. VOUCHER CLARIFICATION (Optional / Post-Dated / Cancelled)
+# 5. VOUCHER CLARIFICATION (Tally's own report)
 # ============================================================
+
+# Vouchers marked "External Clarification" during Tally's verification.
+# TallyPrime does not expose "Voucher Clarification" as a named XML Data report,
+# so we query live Voucher, Ledger, and Company collections from Tally and
+# produce the exact three rows shown on Tally's Voucher Clarification screen.
+_CLARIFICATION_PARTICULARS = (
+    "Verification of Vouchers",
+    "Related Party Transactions",
+    "Forex Transactions",
+)
+
+
+def _clarification_company_request(company_name: str | None) -> str:
+    return f"""
+<ENVELOPE>
+    <HEADER>
+        <VERSION>1</VERSION>
+        <TALLYREQUEST>Export</TALLYREQUEST>
+        <TYPE>Collection</TYPE>
+        <ID>ClarificationCompany</ID>
+    </HEADER>
+    <BODY>
+        <DESC>
+            <STATICVARIABLES>
+                <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+                {build_company_variable(company_name)}
+            </STATICVARIABLES>
+            <TDL>
+                <TDLMESSAGE>
+                    <COLLECTION NAME="ClarificationCompany" ISMODIFY="No">
+                        <TYPE>Company</TYPE>
+                        <FETCH>Name, CurrencyName</FETCH>
+                    </COLLECTION>
+                </TDLMESSAGE>
+            </TDL>
+        </DESC>
+    </BODY>
+</ENVELOPE>
+"""
+
+
+def _clarification_ledgers_request(company_name: str | None) -> str:
+    return f"""
+<ENVELOPE>
+    <HEADER>
+        <VERSION>1</VERSION>
+        <TALLYREQUEST>Export</TALLYREQUEST>
+        <TYPE>Collection</TYPE>
+        <ID>ClarificationLedgers</ID>
+    </HEADER>
+    <BODY>
+        <DESC>
+            <STATICVARIABLES>
+                <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+                {build_company_variable(company_name)}
+            </STATICVARIABLES>
+            <TDL>
+                <TDLMESSAGE>
+                    <COLLECTION NAME="ClarificationLedgers" ISMODIFY="No">
+                        <TYPE>Ledger</TYPE>
+                        <FETCH>Name, IsRelatedParty, CurrencyName</FETCH>
+                    </COLLECTION>
+                </TDLMESSAGE>
+            </TDL>
+        </DESC>
+    </BODY>
+</ENVELOPE>
+"""
+
+
+def _clarification_vouchers_request(
+    company_name: str | None, start: date, end: date
+) -> str:
+    return f"""
+<ENVELOPE>
+    <HEADER>
+        <VERSION>1</VERSION>
+        <TALLYREQUEST>Export</TALLYREQUEST>
+        <TYPE>Collection</TYPE>
+        <ID>ClarificationVouchers</ID>
+    </HEADER>
+    <BODY>
+        <DESC>
+            <STATICVARIABLES>
+                <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+                {build_company_variable(company_name)}
+                {_date_variable("SVFROMDATE", start)}
+                {_date_variable("SVTODATE", end)}
+            </STATICVARIABLES>
+            <TDL>
+                <TDLMESSAGE>
+                    <COLLECTION NAME="ClarificationVouchers" ISMODIFY="No">
+                        <TYPE>Voucher</TYPE>
+                        <FETCH>Date, VoucherTypeName, VoucherNumber, PartyLedgerName, IsCancelled, IsOptional, Audited, AuditStatus, VerificationStatus, AuditEntries.*, AccountAuditEntries.*, OldAuditEntries.*, LedgerEntries.LedgerName, LedgerEntries.CurrencyName, AllLedgerEntries.LedgerName, AllLedgerEntries.CurrencyName</FETCH>
+                    </COLLECTION>
+                </TDLMESSAGE>
+            </TDL>
+        </DESC>
+    </BODY>
+</ENVELOPE>
+"""
+
+
+def _is_yes(value: str | None) -> bool:
+    return (value or "").strip().casefold() == "yes"
+
+
+def _status_needs_clarification(status: str | None) -> bool:
+    text = (status or "").strip().casefold()
+    if not text or "clarified" in text:
+        return False
+    return "external clarification" in text or "need clarification" in text
+
+
+def _voucher_needs_clarification(voucher_el: ET.Element) -> bool:
+    for tag in ("AUDITSTATUS", "VERIFICATIONSTATUS"):
+        if _status_needs_clarification(voucher_el.findtext(tag)):
+            return True
+    for list_tag in ("AUDITENTRIES.LIST", "ACCOUNTAUDITENTRIES.LIST", "OLDAUDITENTRIES.LIST"):
+        for entry in voucher_el.findall(f".//{list_tag}"):
+            for tag in ("AUDITSTATUS", "VERIFICATIONSTATUS", "STATUS", "AUDITTYPE"):
+                if _status_needs_clarification(entry.findtext(tag)):
+                    return True
+    return False
+
+
+def _parse_clarification_collections(
+    company_xml: str,
+    ledgers_xml: str,
+    vouchers_xml: str,
+) -> dict:
+    """
+    Build the three Voucher Clarification rows from live Tally Company, Ledger,
+    and Voucher collections. A zero count stays blank, matching Tally's screen.
+    """
+    cmp_root = parse_xml(company_xml)
+    led_root = parse_xml(ledgers_xml)
+    vch_root = parse_xml(vouchers_xml)
+
+    base_currency = ""
+    for cmp_el in cmp_root.findall(".//DATA//COMPANY"):
+        curr = (cmp_el.findtext("CURRENCYNAME") or "").strip()
+        if curr:
+            base_currency = curr.casefold()
+            break
+
+    related_party_ledgers: set[str] = set()
+    forex_ledgers: set[str] = set()
+    for led_el in led_root.findall(".//DATA//LEDGER"):
+        name = (led_el.findtext("NAME") or led_el.attrib.get("NAME") or "").strip().casefold()
+        if not name:
+            continue
+        if _is_yes(led_el.findtext("ISRELATEDPARTY")):
+            related_party_ledgers.add(name)
+        curr = (led_el.findtext("CURRENCYNAME") or "").strip().casefold()
+        if curr and base_currency and curr != base_currency:
+            forex_ledgers.add(name)
+
+    verification_count = 0
+    related_party_count = 0
+    forex_count = 0
+
+    for vch_el in vch_root.findall(".//DATA//VOUCHER"):
+        if _is_yes(vch_el.findtext("ISCANCELLED")) or _is_yes(vch_el.findtext("VCHSTATUSISCANCELLED")):
+            continue
+        if _is_yes(vch_el.findtext("ISOPTIONAL")) or _is_yes(vch_el.findtext("VCHSTATUSISOPTIONAL")):
+            continue
+        if not _voucher_needs_clarification(vch_el):
+            continue
+
+        verification_count += 1
+
+        ledger_names: set[str] = set()
+        party = (vch_el.findtext("PARTYLEDGERNAME") or "").strip().casefold()
+        if party:
+            ledger_names.add(party)
+        is_forex = False
+        for entry_tag in ("LEDGERENTRIES.LIST", "ALLLEDGERENTRIES.LIST"):
+            for entry in vch_el.findall(f".//{entry_tag}"):
+                lname = (entry.findtext("LEDGERNAME") or "").strip().casefold()
+                if lname:
+                    ledger_names.add(lname)
+                ecurr = (entry.findtext("CURRENCYNAME") or "").strip().casefold()
+                if ecurr and base_currency and ecurr != base_currency:
+                    is_forex = True
+
+        if ledger_names & related_party_ledgers:
+            related_party_count += 1
+        if is_forex or (ledger_names & forex_ledgers):
+            forex_count += 1
+
+    counts = (verification_count, related_party_count, forex_count)
+    rows = [
+        {
+            "particulars": title,
+            "need_clarification": str(count) if count > 0 else "",
+        }
+        for title, count in zip(_CLARIFICATION_PARTICULARS, counts)
+    ]
+    return {"rows": rows}
+
 
 @router.get("/account-books/voucher-clarification")
 async def get_voucher_clarification(
     from_date: date | None = Query(default=None),
     to_date: date | None = Query(default=None),
-    page: int | None = Query(default=None, ge=1),
-    page_size: int = Query(default=50, ge=1, le=500),
     company_name: str | None = Depends(get_authorized_company),
     current_user: UserContext = Depends(get_current_user),
     force_refresh: bool = False,
     refresh: str | int | None = None,
 ):
-    """
-    Vouchers flagged by Tally as Optional, Post-Dated, or Cancelled
-    for review/clarification.
-    """
-    start, end = _default_period(from_date, to_date)
+    start, end = await _resolve_period(
+        from_date, to_date, company_name, current_user, force_refresh, refresh
+    )
     _check_period(start, end)
 
     async def _fetch():
-        day_book = await fetch_day_book(
-            company_name=company_name,
-            from_date=start,
-            to_date=end,
+        company_xml, ledgers_xml, vouchers_xml = await asyncio.gather(
+            tally_client.send_xml(_clarification_company_request(company_name)),
+            tally_client.send_xml(_clarification_ledgers_request(company_name)),
+            tally_client.send_xml(_clarification_vouchers_request(company_name, start, end)),
         )
-        rows = []
-        for v in day_book.get("vouchers") or []:
-            is_opt = bool(v.get("is_optional"))
-            is_post = bool(v.get("is_postdated"))
-            is_canc = bool(v.get("is_cancelled"))
-            if not (is_opt or is_post or is_canc):
-                continue
-            flags = []
-            if is_opt:
-                flags.append("Optional")
-            if is_post:
-                flags.append("Post-Dated")
-            if is_canc:
-                flags.append("Cancelled")
-            rows.append({
-                "date": v.get("date"),
-                "particulars": v.get("party") or v.get("particulars") or "",
-                "voucher_type": v.get("voucher_type"),
-                "voucher_number": v.get("voucher_number"),
-                "status": ", ".join(flags),
-                "debit": v.get("debit"),
-                "credit": v.get("credit"),
-                "guid": v.get("guid"),
-                "master_id": v.get("master_id"),
-                "ledger_name": v.get("ledger_name") or v.get("party") or v.get("particulars"),
-                "is_optional": is_opt,
-                "is_postdated": is_post,
-                "is_cancelled": is_canc,
-            })
-        return rows
+        return _parse_clarification_collections(company_xml, ledgers_xml, vouchers_xml)
 
     try:
         cache_res = await _cached_report(
-            report_name="account_books_voucher_clarification",
+            report_name="account_books_voucher_clarification_v4",
             company_name=company_name,
             current_user=current_user,
             params={"from_date": start.isoformat(), "to_date": end.isoformat()},
@@ -840,8 +1394,7 @@ async def get_voucher_clarification(
             refresh=refresh,
             ttl_name="day_book",
         )
-        all_rows = cache_res.data or []
-        paged, meta = _paginate(all_rows, page, page_size)
+        data = cache_res.data or {}
         return {
             "success": True,
             "report_name": "Voucher Clarification",
@@ -850,11 +1403,7 @@ async def get_voucher_clarification(
             "source": cache_res.source,
             "is_stale": cache_res.is_stale,
             "cached_at": cache_res.cached_at,
-            "total": meta["total"],
-            "page": meta["page"],
-            "page_size": meta["page_size"],
-            "total_pages": meta["total_pages"],
-            "rows": paged,
+            "rows": data.get("rows", []),
         }
     except HTTPException:
         raise
@@ -874,32 +1423,26 @@ async def export_voucher_clarification(
     company_name: str | None = Depends(get_authorized_company),
     current_user: UserContext = Depends(get_current_user),
 ):
-    fmt = _check_format(file_format)
+    _check_format(file_format)
     res = await get_voucher_clarification(
         from_date=from_date,
         to_date=to_date,
         company_name=company_name,
         current_user=current_user,
     )
-    return _export_response(
-        fmt=fmt,
-        filename_base="voucher_clarification",
-        spec={
-            "title": "Voucher Clarification",
-            "company": company_name or "",
-            "period": _period_label(res.get("from_date"), res.get("to_date")),
-            "columns": [
-                {"key": "date", "label": "Date", "type": "date"},
-                {"key": "particulars", "label": "Particulars", "type": "text"},
-                {"key": "voucher_type", "label": "Voucher Type", "type": "text"},
-                {"key": "voucher_number", "label": "Voucher No.", "type": "text"},
-                {"key": "status", "label": "Status", "type": "text"},
-                {"key": "debit", "label": "Debit", "type": "amount"},
-                {"key": "credit", "label": "Credit", "type": "amount"},
-            ],
-            "rows": res.get("rows") or [],
-        },
-        current_user=current_user,
-        company_name=company_name,
-        report_name="voucher_clarification",
+    return _spec_response(
+        file_format,
+        specs.spec(
+            "Voucher Clarification",
+            company_name or "",
+            [{
+                "columns": [
+                    specs.col("particulars", "Particulars"),
+                    specs.col("need_clarification", "Need Clarification"),
+                ],
+                "rows": res.get("rows") or [],
+            }],
+            period=specs.period_label(res.get("from_date"), res.get("to_date")),
+        ),
+        "voucher_clarification",
     )

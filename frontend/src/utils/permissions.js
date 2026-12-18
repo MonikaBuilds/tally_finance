@@ -6,6 +6,7 @@ const OPEN_PATHS = new Set([
   '/chatbot',
   '/tally-status',
   '/reports',
+  '/reports/exception-reports',
   '/admin/users',
   '/audit-trail',
   '/settings',
@@ -49,11 +50,20 @@ export const REPORT_LEGACY_FALLBACK = {
 }
 
 const PATH_TO_REPORT_PERMISSION = [
+  ['/exception-reports/optional-vouchers', 'day_book'],
+  ['/exception-reports/cancelled-vouchers', 'day_book'],
+  ['/exception-reports/postdated-vouchers', 'day_book'],
+  ['/exception-reports/negative-ledgers', 'ledger'],
+  ['/exception-reports/negative-stock', 'inventory_books'],
+  ['/exception-reports/overdue-receivables', 'receivables'],
+  ['/exception-reports/overdue-payables', 'payables'],
   ['/profit-loss', 'profit_loss'],
   ['/group-summary', 'profit_loss'],
   ['/balance-sheet', 'balance_sheet'],
   ['/cash-flow', 'cash_flow'],
+  ['/funds-flow', 'cash_flow'],
   ['/trial-balance', 'trial_balance'],
+  ['/tax-center', 'trial_balance'],
   ['/day-book', 'day_book'],
   ['/account-books', 'profit_loss'],
   ['/ledger', 'ledger'],

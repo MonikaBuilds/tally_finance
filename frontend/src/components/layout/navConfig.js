@@ -1,5 +1,6 @@
 import {
   Activity,
+  AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
   BookOpen,
@@ -13,6 +14,7 @@ import {
   Sparkles,
   TrendingUp,
   Waves,
+  Workflow,
 } from 'lucide-react'
 
 import { ALL_REPORTS } from '../../reportsConfig'
@@ -23,9 +25,11 @@ export const REPORT_ICONS = {
   '/reports/profit-loss': TrendingUp,
   '/reports/balance-sheet': Scale,
   '/reports/cash-flow': Waves,
+  '/reports/funds-flow': Workflow,
   '/reports/trial-balance': ListChecks,
   '/reports/ledger': BookOpen,
   '/reports/account-books': Landmark,
+  '/reports/exception-reports': AlertTriangle,
   '/reports/day-book': CalendarDays,
   '/reports/receivables': ArrowDownLeft,
   '/reports/payables': ArrowUpRight,

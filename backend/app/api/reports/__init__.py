@@ -85,10 +85,13 @@ from app.tally.service import (
 # Import sub-routers
 from app.api.reports.financial import router as financial_router
 from app.api.reports.cash_flow import router as cash_flow_router
+from app.api.reports.exceptions import router as exceptions_router
+from app.api.reports.funds_flow import router as funds_flow_router
 from app.api.reports.ledgers import router as ledgers_router
 from app.api.reports.outstandings import router as outstandings_router
 from app.api.reports.inventory import router as inventory_router
 from app.api.reports.account_books import router as account_books_router
+from app.api.reports.tax_center import router as tax_center_router
 
 # Unified reports router for main application inclusion
 # Every report also needs the matching permission category, not only
@@ -101,10 +104,13 @@ _REPORT_PATH_PERMISSIONS: tuple[tuple[str, str], ...] = (
     ("/cash-flow", "cash_flow"),
     ("/account-books", "profit_loss"),
     ("/inventory-register", "inventory_books"),
+    ("/negative-ledgers", "ledger"),
+    ("/funds-flow", "cash_flow"),
     ("/profit-loss", "profit_loss"),
     ("/group-summary", "profit_loss"),
     ("/balance-sheet", "balance_sheet"),
     ("/trial-balance", "trial_balance"),
+    ("/tax-center", "trial_balance"),
     ("/day-book", "day_book"),
     ("/ledgers", "ledger"),
     ("/ledger", "ledger"),
@@ -186,8 +192,11 @@ _inventory = [
 router = APIRouter()
 router.include_router(financial_router, dependencies=_financial)
 router.include_router(cash_flow_router, dependencies=_financial)
+router.include_router(exceptions_router, dependencies=_financial)
+router.include_router(funds_flow_router, dependencies=_financial)
 router.include_router(ledgers_router, dependencies=_financial)
 router.include_router(account_books_router, dependencies=_financial)
+router.include_router(tax_center_router, dependencies=_financial)
 router.include_router(outstandings_router, dependencies=_outstandings)
 router.include_router(inventory_router, dependencies=_inventory)
 
@@ -198,6 +207,7 @@ __all__ = [
     "outstandings_router",
     "inventory_router",
     "account_books_router",
+    "tax_center_router",
     "_resolve_org_id",
     "_cached_report",
     "_period_label",
@@ -256,3 +266,4 @@ __all__ = [
     "fetch_register_voucher_list",
     "fetch_godown_item_monthly",
 ]
+

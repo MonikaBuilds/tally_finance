@@ -1,0 +1,206 @@
+/* ==========================================================================
+   Sidebar Grouped Report Dropdowns & Collapsed Popover
+   Uses existing theme tokens and 10px / 15px border-radius consistency.
+   ========================================================================== */
+
+.sidebar-report-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sidebar-report-group {
+  border-radius: 10px;
+  transition: background 0.16s var(--ease);
+}
+
+.sidebar-report-group.is-open {
+  background: color-mix(in srgb, var(--sidebar-hover-bg) 48%, transparent);
+  padding-bottom: 4px;
+}
+
+.sidebar-report-group-trigger {
+  width: 100%;
+  height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 15px;
+  background: transparent;
+  color: var(--sidebar-text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s var(--ease), color 0.16s var(--ease);
+}
+
+.sidebar-report-group-trigger:hover {
+  background: var(--sidebar-hover-bg);
+  color: var(--sidebar-strong);
+}
+
+.sidebar-report-group.is-active > .sidebar-report-group-trigger {
+  color: var(--sidebar-strong);
+}
+
+.sidebar-report-group-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sidebar-report-group-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--sidebar-icon-bg);
+  color: var(--sidebar-icon-color);
+  transition: background 0.16s var(--ease), color 0.16s var(--ease);
+}
+
+.sidebar-report-group.is-active > .sidebar-report-group-trigger .sidebar-report-group-icon,
+.sidebar-report-group-trigger:hover .sidebar-report-group-icon {
+  background: color-mix(in srgb, var(--accent) 16%, var(--sidebar-icon-bg));
+  color: var(--accent-text);
+}
+
+.sidebar-report-group-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-report-group-chevron {
+  flex-shrink: 0;
+  color: var(--sidebar-muted);
+  transition: transform 0.18s var(--ease), color 0.16s var(--ease);
+}
+
+.sidebar-report-group.is-open .sidebar-report-group-chevron {
+  transform: rotate(180deg);
+  color: var(--sidebar-strong);
+}
+
+.sidebar-report-group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 6px 2px 18px;
+  margin-left: 14px;
+  border-left: 1px solid var(--sidebar-border);
+}
+
+.sidebar-sublink {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 15px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--sidebar-text);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background 0.15s var(--ease), color 0.15s var(--ease);
+}
+
+.sidebar-sublink svg,
+.sidebar-report-popover-item svg {
+  flex-shrink: 0;
+}
+
+.sidebar-sublink:hover {
+  background: var(--sidebar-hover-bg);
+  color: var(--sidebar-strong);
+  text-decoration: none;
+}
+
+.sidebar-sublink--active,
+.sidebar-sublink--active:hover {
+  background: var(--sidebar-active-bg);
+  color: var(--sidebar-active-text);
+  font-weight: 600;
+  box-shadow: 0 8px 18px -12px rgba(11, 70, 70, 0.55);
+}
+
+/* Collapsed sidebar category trigger & flyout popover */
+.sidebar-report-groups--collapsed {
+  align-items: center;
+}
+
+.sidebar-group-collapsed-btn {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.sidebar-group-collapsed-btn--active,
+.sidebar-group-collapsed-btn.is-open {
+  background: var(--sidebar-hover-bg);
+  color: var(--sidebar-strong);
+}
+
+.sidebar-group-collapsed-btn--active svg {
+  background: color-mix(in srgb, var(--accent) 18%, var(--sidebar-icon-bg));
+  color: var(--accent-text);
+}
+
+.sidebar-report-popover {
+  z-index: 60;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.sidebar-report-popover-title {
+  padding: 6px 10px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 6px;
+}
+
+.sidebar-report-popover-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sidebar-report-popover-item {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 15px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text-h);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background 0.14s var(--ease), color 0.14s var(--ease);
+}
+
+.sidebar-report-popover-item:hover {
+  background: var(--surface-hover);
+  text-decoration: none;
+}
+
+.sidebar-report-popover-item.is-active {
+  background: var(--accent-gradient);
+  color: #ffffff;
+  font-weight: 600;
+}

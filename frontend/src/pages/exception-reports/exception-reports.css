@@ -1,0 +1,13 @@
+.exception-tabs {
+  margin-bottom: 14px;
+}
+
+a.ab-tab {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+a.ab-tab:hover {
+  text-decoration: none;
+}
