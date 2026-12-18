@@ -109,6 +109,43 @@ def build_group_summary_request(
 
 
 # ============================================================
+# NEGATIVE LEDGERS (Exception Report)
+# ============================================================
+
+def build_negative_ledgers_request(
+    from_date: date | None = None,
+    to_date: date | None = None,
+    company_name: str | None = None,
+) -> str:
+
+    company_xml = build_company_variable(company_name)
+    from_date_xml = _date_variable("SVFROMDATE", from_date)
+    to_date_xml = _date_variable("SVTODATE", to_date)
+
+    return f"""
+<ENVELOPE>
+    <HEADER>
+        <VERSION>1</VERSION>
+        <TALLYREQUEST>Export</TALLYREQUEST>
+        <TYPE>Data</TYPE>
+        <ID>Negative Ledgers</ID>
+    </HEADER>
+
+    <BODY>
+        <DESC>
+            <STATICVARIABLES>
+                <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+                {company_xml}
+                {from_date_xml}
+                {to_date_xml}
+            </STATICVARIABLES>
+        </DESC>
+    </BODY>
+</ENVELOPE>
+"""
+
+
+# ============================================================
 # GROUP LIST (parent hierarchy for Cash Flow Summary groups)
 # ============================================================
 

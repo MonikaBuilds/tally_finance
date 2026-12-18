@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { NavLink, useLocation } from 'react-router'
 import { ChevronDown } from 'lucide-react'
 
@@ -49,24 +49,27 @@ function SidebarReportGroups({
     return readExpandedGroups(REPORT_GROUPS_STORAGE_KEY, defaultKeys)
   })
 
-  // Popover anchor for collapsed sidebar mode: { key, anchorEl }
+  // Popover anchor for collapsed sidebar mode: { key, anchorEl, path }
   const [popoverState, setPopoverState] = useState(null)
 
-  // Auto-expand the category containing the current route when navigating.
-  useEffect(() => {
-    if (!activeCategoryKey) return
-    setOpenKeys((prev) => {
-      if (prev.includes(activeCategoryKey)) return prev
-      const next = [...prev, activeCategoryKey]
+  // Sync the expanded group with navigation without a setState effect.
+  const [syncedPath, setSyncedPath] = useState(location.pathname)
+  if (syncedPath !== location.pathname) {
+    setSyncedPath(location.pathname)
+    if (activeCategoryKey && !openKeys.includes(activeCategoryKey)) {
+      const next = [...openKeys, activeCategoryKey]
       writeExpandedGroups(REPORT_GROUPS_STORAGE_KEY, next)
-      return next
-    })
-  }, [activeCategoryKey])
+      setOpenKeys(next)
+    }
+  }
 
-  // Close collapsed popover whenever sidebar expands or route changes.
-  useEffect(() => {
-    setPopoverState(null)
-  }, [collapsed, location.pathname])
+  // A popover is only valid for the route and sidebar state it was opened in.
+  const activePopoverState =
+    popoverState &&
+    popoverState.path === location.pathname &&
+    popoverState.collapsed === collapsed
+      ? popoverState
+      : null
 
   const handleToggleGroup = (key) => {
     setOpenKeys((prev) => {
@@ -77,8 +80,8 @@ function SidebarReportGroups({
   }
 
   const activePopoverGroup = useMemo(
-    () => groups.find((g) => g.key === popoverState?.key) || null,
-    [groups, popoverState?.key]
+    () => groups.find((g) => g.key === activePopoverState?.key) || null,
+    [groups, activePopoverState?.key]
   )
 
   if (collapsed) {
@@ -88,7 +91,7 @@ function SidebarReportGroups({
           {groups.map((group) => {
             const GroupIcon = group.icon
             const isActiveGroup = isPathInGroup(group, location.pathname)
-            const isPopoverOpen = popoverState?.key === group.key
+            const isPopoverOpen = activePopoverState?.key === group.key
 
             return (
               <button
@@ -102,7 +105,14 @@ function SidebarReportGroups({
                 onClick={(event) => {
                   const anchorEl = event.currentTarget
                   setPopoverState((prev) =>
-                    prev?.key === group.key ? null : { key: group.key, anchorEl }
+                    prev?.key === group.key
+                      ? null
+                      : {
+                          key: group.key,
+                          anchorEl,
+                          path: location.pathname,
+                          collapsed,
+                        }
                   )
                 }}
               >
@@ -113,7 +123,7 @@ function SidebarReportGroups({
         </div>
 
         <SidebarReportPopover
-          anchorEl={popoverState?.anchorEl}
+          anchorEl={activePopoverState?.anchorEl}
           group={activePopoverGroup}
           open={Boolean(activePopoverGroup)}
           onClose={() => setPopoverState(null)}

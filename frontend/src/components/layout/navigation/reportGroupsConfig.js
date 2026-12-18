@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   BookOpen,
   FileClock,
   Package,
@@ -58,6 +59,17 @@ export const REPORT_CATEGORIES = [
       '/reports/pending-invoices',
     ],
     matchPrefixes: [],
+  },
+  {
+    key: 'exception-reports',
+    label: 'Exception Reports',
+    icon: AlertTriangle,
+    routes: [
+      '/reports/exception-reports',
+    ],
+    matchPrefixes: [
+      '/reports/exception-reports/',
+    ],
   },
   {
     key: 'inventory',

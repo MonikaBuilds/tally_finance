@@ -23,6 +23,7 @@ from .financial import (
     build_bills_receivable_request,
     build_bills_payable_request,
     build_group_list_request,
+    build_negative_ledgers_request,
 )
 
 # Ledger / Voucher
@@ -70,6 +71,7 @@ __all__ = [
     "build_bills_receivable_request",
     "build_bills_payable_request",
     "build_group_list_request",
+    "build_negative_ledgers_request",
 
     # Ledger / Voucher
     "build_ledger_list_request",

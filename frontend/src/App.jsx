@@ -31,6 +31,10 @@ const FundsFlow = lazy(() => import('./pages/fundsflow/FundsFlow'))
 const FundsFlowSummary = lazy(() => import('./pages/fundsflow/FundsFlowSummary'))
 const FundsFlowGroup = lazy(() => import('./pages/fundsflow/FundsFlowGroup'))
 const FundsFlowLedger = lazy(() => import('./pages/fundsflow/FundsFlowLedger'))
+const ExceptionVoucherRegister = lazy(() => import('./pages/exception-reports/ExceptionVoucherRegister'))
+const NegativeLedgers = lazy(() => import('./pages/exception-reports/NegativeLedgers'))
+const NegativeStock = lazy(() => import('./pages/exception-reports/NegativeStock'))
+const OverdueBills = lazy(() => import('./pages/exception-reports/OverdueBills'))
 const ClosingStockSummary = lazy(() => import('./pages/ClosingStockSummary'))
 const Inventory = lazy(() => import('./pages/Inventory'))
 const StockItemMonthlySummary = lazy(() => import('./pages/StockItemMonthlySummary'))
@@ -470,8 +474,42 @@ function App() {
           element={<TrialBalancePurchaseBillsPending />}
         />
 
-        {/* Day Book */}
+        {/* Exception Reports */}
 
+        <Route
+          path="/reports/exception-reports"
+          element={<Navigate to="/reports/exception-reports/optional-vouchers" replace />}
+        />
+        <Route
+          path="/reports/exception-reports/optional-vouchers"
+          element={<ExceptionVoucherRegister view="optional" />}
+        />
+        <Route
+          path="/reports/exception-reports/cancelled-vouchers"
+          element={<ExceptionVoucherRegister view="cancelled" />}
+        />
+        <Route
+          path="/reports/exception-reports/postdated-vouchers"
+          element={<ExceptionVoucherRegister view="postdated" />}
+        />
+        <Route
+          path="/reports/exception-reports/negative-ledgers"
+          element={<NegativeLedgers />}
+        />
+        <Route
+          path="/reports/exception-reports/negative-stock"
+          element={<NegativeStock />}
+        />
+        <Route
+          path="/reports/exception-reports/overdue-receivables"
+          element={<OverdueBills type="receivables" />}
+        />
+        <Route
+          path="/reports/exception-reports/overdue-payables"
+          element={<OverdueBills type="payables" />}
+        />
+
+        {/* Day Book */}
         <Route
           path="/reports/day-book"
           element={<DayBook />}

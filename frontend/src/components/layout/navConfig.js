@@ -1,5 +1,6 @@
 import {
   Activity,
+  AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
   BookOpen,
@@ -28,6 +29,7 @@ export const REPORT_ICONS = {
   '/reports/trial-balance': ListChecks,
   '/reports/ledger': BookOpen,
   '/reports/account-books': Landmark,
+  '/reports/exception-reports': AlertTriangle,
   '/reports/day-book': CalendarDays,
   '/reports/receivables': ArrowDownLeft,
   '/reports/payables': ArrowUpRight,

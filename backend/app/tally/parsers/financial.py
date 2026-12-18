@@ -773,6 +773,34 @@ def parse_profit_loss(xml_text: str):
 
 
 # ============================================================
+# NEGATIVE LEDGERS
+# ============================================================
+
+def parse_negative_ledgers(xml_text: str):
+    """Parse Tally's Negative Ledgers exception report."""
+    root = parse_xml(xml_text)
+    rows = _parse_dspacc_rows(root, preserve_sign=True)
+
+    normalized = []
+    for row in rows:
+        debit = float(row.get("debit") or 0)
+        credit = float(row.get("credit") or 0)
+        normalized.append(
+            {
+                "name": row.get("name") or "",
+                "debit": round(abs(debit), 2) if abs(debit) >= 0.005 else 0.0,
+                "credit": round(abs(credit), 2) if abs(credit) >= 0.005 else 0.0,
+            }
+        )
+
+    return {
+        "success": True,
+        "rows": normalized,
+        "count": len(normalized),
+    }
+
+
+# ============================================================
 # GROUP LIST
 # ============================================================
 
