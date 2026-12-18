@@ -101,7 +101,7 @@ async def get_profit_loss_report(
 
     try:
         cache_res = await _cached_report(
-            report_name="profit_loss",
+            report_name="profit_loss_v2",
             company_name=company_name,
             current_user=current_user,
             params={
@@ -164,7 +164,7 @@ async def export_profit_loss_report(
 
     try:
         cache_res = await _cached_report(
-            report_name="profit_loss",
+            report_name="profit_loss_v2",
             company_name=company_name,
             current_user=current_user,
             params={
@@ -225,7 +225,7 @@ async def _closing_stock_value(*, company_name, current_user, from_date, to_date
 
     try:
         cache_res = await _cached_report(
-            report_name="profit_loss",
+            report_name="profit_loss_v2",
             company_name=company_name,
             current_user=current_user,
             params={

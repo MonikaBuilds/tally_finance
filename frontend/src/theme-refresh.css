@@ -218,25 +218,25 @@ body {
 /* ---------- Top bar ---------- */
 .topbar,
 .mobile-topbar {
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-  -webkit-backdrop-filter: saturate(180%) blur(14px);
-  backdrop-filter: saturate(180%) blur(14px);
-  border-bottom: 1px solid var(--border);
-  box-shadow: 0 12px 32px -34px rgba(11, 70, 70, 0.35);
+  background: transparent;
+  -webkit-backdrop-filter: saturate(180%) blur(12px);
+  backdrop-filter: saturate(180%) blur(12px);
+  border-bottom: 0;
+  box-shadow: none;
 }
 
 /* ==========================================================
-   Sidebar - light by default, dark variant via tokens
+   Sidebar - seamless with app background
    ========================================================== */
 .sidebar {
-  background: var(--sidebar-bg);
-  border-right: 1px solid var(--sidebar-border);
-  box-shadow: 12px 0 34px -30px rgba(11, 70, 70, 0.24);
+  background: transparent;
+  border-right: 0;
+  box-shadow: none;
   color: var(--sidebar-text);
   user-select: none;
 }
 
-.sidebar-brand { border-bottom: 1px solid var(--sidebar-border); }
+.sidebar-brand { border-bottom: 0; }
 
 .sidebar-brand-logo {
   background: var(--accent-gradient);
@@ -470,11 +470,11 @@ body {
   box-shadow: var(--focus-ring);
 }
 
-/* Cards: hairline on hover + entrance animation. No overflow:hidden so
+/* Cards: entrance animation. No overflow:hidden so
    in-card dropdowns (Day Book saved filters) are not clipped. */
 .card {
   position: relative;
-  border-radius: var(--radius-lg);
+  border-radius: 10px;
   border-color: var(--border);
   background: var(--surface);
   box-shadow: var(--shadow-md);
@@ -484,21 +484,7 @@ body {
   transition: box-shadow 0.2s var(--ease), transform 0.2s var(--ease);
 }
 
-.card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 18px;
-  right: 18px;
-  height: 3px;
-  border-radius: 0 0 3px 3px;
-  background: linear-gradient(90deg, #52796f, #0b4646, #10b981);
-  opacity: 0;
-  transition: opacity 0.2s var(--ease);
-}
-
 .card:hover { box-shadow: var(--shadow-lg); }
-.card:hover::before { opacity: 1; }
 .card:focus-within { z-index: 30; }
 .card:has(.select--open, [aria-expanded='true']) { z-index: 40; }
 

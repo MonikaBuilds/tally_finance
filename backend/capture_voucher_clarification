@@ -1,0 +1,26 @@
+"""
+Saves Tally's raw reply for the Voucher Clarification report, to check it
+when the page shows an error. Run from the backend folder:
+
+    python capture_voucher_clarification.py "ABC Pvt Ltd"
+"""
+
+import asyncio
+import sys
+from datetime import date
+
+from app.api.reports.account_books import _clarification_request
+from app.tally.service import client
+
+
+async def main() -> None:
+    company = sys.argv[1] if len(sys.argv) > 1 else None
+    raw = await client.send_xml(
+        _clarification_request(company, date(2025, 4, 1), date(2026, 3, 31))
+    )
+    with open("voucher_clarification_raw.html", "w", encoding="utf-8") as handle:
+        handle.write(raw)
+    print("Saved voucher_clarification_raw.html")
+
+
+asyncio.run(main())

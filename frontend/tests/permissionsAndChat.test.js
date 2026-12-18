@@ -60,6 +60,9 @@ test('pages map to the permission the backend enforces', () => {
   assert.equal(
     requiredPermission('/reports/account-books/ledger?ledger=HDFC+Bank&from=2025-04-01&to=2026-03-31'),
     'ledger'
+  assert.equal(
+    requiredPermission('/reports/account-books/registers/sales/vouchers?from=2025-05-01&to=2025-05-31'),
+    'profit_loss'
   )
   assert.equal(requiredPermission('/reports/voucher'), 'ledger')
   assert.equal(requiredPermission('/chatbot'), null)
@@ -116,6 +119,20 @@ test('cash flow and funds flow require sensitive_data on routes and sidebar', ()
     getVisibleNavSections(navSections, cashFlowWithSensitive)[0].links.map((l) => l.to),
     ['/reports/cash-flow', '/reports/funds-flow']
   )
+})
+
+test('account books register vouchers require profit_loss + sensitive_data, not inventory_books', () => {
+  const financeUser = { roles: ['user'], permissions: ['profit_loss', 'sensitive_data'] }
+  assert.equal(canOpen(financeUser, '/reports/account-books'), true)
+  assert.equal(canOpen(financeUser, '/reports/account-books/registers/contra/vouchers'), true)
+  assert.equal(canOpen(financeUser, '/reports/registers/stock-journal/vouchers'), false)
+
+  const financeWithoutSensitive = { roles: ['user'], permissions: ['profit_loss'] }
+  assert.equal(canOpen(financeWithoutSensitive, '/reports/account-books/registers/contra/vouchers'), false)
+
+  const inventoryClerk = { roles: ['user'], permissions: ['inventory_books'] }
+  assert.equal(canOpen(inventoryClerk, '/reports/account-books/registers/contra/vouchers'), false)
+  assert.equal(canOpen(inventoryClerk, '/reports/registers/stock-journal/vouchers'), true)
 })
 
 test('inventory-only users cannot open financial pages', () => {

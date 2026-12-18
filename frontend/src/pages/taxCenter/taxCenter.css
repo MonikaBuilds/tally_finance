@@ -1,0 +1,52 @@
+.tax-center-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tax-center-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.tax-center-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tax-center-section-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.tax-center-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.tax-center-status.is-nil {
+  border-color: color-mix(in srgb, var(--warning) 35%, var(--border));
+  background: color-mix(in srgb, var(--warning-soft) 55%, var(--surface));
+}
+
+.tax-center-status.is-active {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface));
+}
+
+@media (max-width: 820px) {
+  .tax-center-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

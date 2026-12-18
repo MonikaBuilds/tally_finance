@@ -170,6 +170,7 @@ def test_financial_only_user_is_refused_inventory_data(as_user):
 
 
 def test_account_books_permission_resolution_matches_ledger_and_registers(as_user, monkeypatch):
+def test_account_books_register_vouchers_requires_profit_loss_not_inventory_or_ledger(as_user, monkeypatch):
     from app.api import reports
     from app.api.reports import account_books as account_books_api
     from app.cache.config import cache_settings
@@ -219,6 +220,11 @@ def test_account_books_permission_resolution_matches_ledger_and_registers(as_use
     # and is cleanly refused ledger drill-downs.
     as_user("profit_loss", "sensitive_data")
     reg_ok = TestClient(app).get(
+    monkeypatch.setattr(account_books_api, "fetch_day_book", fake_day_book)
+
+    # Accountant with profit_loss + sensitive_data (no inventory_books, no ledger) must succeed.
+    as_user("profit_loss", "sensitive_data")
+    ok_res = TestClient(app).get(
         "/api/v1/reports/account-books/registers/contra/vouchers",
         params={
             "company_name": "ABC Pvt Ltd",
@@ -244,6 +250,29 @@ def test_account_books_permission_resolution_matches_ledger_and_registers(as_use
     assert ledger_ok.status_code == 200
 
     # Inventory clerk is refused Account Books registers.
+    assert ok_res.status_code == 200
+    assert len(ok_res.json()["rows"]) == 1
+
+    # Same accountant must still be refused inventory register vouchers and single-voucher endpoint.
+    inv_denied = TestClient(app).get(
+        "/api/v1/reports/inventory-register/stock-journal/vouchers",
+        params={
+            "company_name": "ABC Pvt Ltd",
+            "from_date": "2025-05-01",
+            "to_date": "2025-05-31",
+        },
+    )
+    assert inv_denied.status_code == 403
+    assert "inventory_books" in inv_denied.json()["detail"]
+
+    voucher_denied = TestClient(app).get(
+        "/api/v1/reports/voucher",
+        params={"company_name": "ABC Pvt Ltd", "voucher_number": "1"},
+    )
+    assert voucher_denied.status_code == 403
+    assert "ledger" in voucher_denied.json()["detail"]
+
+    # Inventory clerk with inventory_books only must be refused Account Books register vouchers.
     as_user("inventory_books")
     ab_denied = TestClient(app).get(
         "/api/v1/reports/account-books/registers/contra/vouchers",
@@ -293,6 +322,28 @@ def test_cash_flow_and_funds_flow_require_sensitive_data(as_user, monkeypatch):
         params={"company_name": "ABC Pvt Ltd"},
     )
     assert allowed.status_code == 200
+def test_inventory_register_vouchers_allows_inventory_user_without_ledger(as_user, monkeypatch):
+    from app.api import reports
+    from app.cache.config import cache_settings
+
+    monkeypatch.setattr(cache_settings, "REDIS_CACHE_ENABLED", False)
+    monkeypatch.setattr(reports, "_resolve_org_id", lambda user: "qa-org")
+
+    async def fake_register_vouchers(**kwargs):
+        return {"kind": "count", "rows": [], "totals": {}}
+
+    monkeypatch.setattr(reports, "fetch_register_voucher_list", fake_register_vouchers)
+
+    as_user("inventory_books")
+    response = TestClient(app).get(
+        "/api/v1/reports/inventory-register/stock-journal/vouchers",
+        params={
+            "company_name": "ABC Pvt Ltd",
+            "from_date": "2025-05-01",
+            "to_date": "2025-05-31",
+        },
+    )
+    assert response.status_code == 200
 
 
 def test_permitted_user_reaches_the_report(as_user, monkeypatch):

@@ -78,26 +78,39 @@ function AccountRegisterVouchers() {
         {!loading && !error && !response?.success && (
           <ErrorMessage message={response?.error || response?.message} />
         )}
-        {!loading && !error && response?.success && (
-          <DataTable
-            columns={columns}
-            rows={response.rows || []}
-            emptyMessage="No vouchers found for this month."
-            onRowClick={(row) => {
-              if (!row.voucher_number && !row.guid && !row.master_id) return
-              navigate(
-                `/reports/voucher${toQuery({
-                  guid: row.guid || undefined,
-                  master_id: row.master_id || undefined,
-                  ledger: row.ledger_name || undefined,
-                  voucher_number: row.voucher_number || undefined,
-                  voucher_type: row.voucher_type || undefined,
-                  date: row.date || undefined,
-                })}`
-              )
-            }}
-          />
-        )}
+        {!loading && !error && response?.success && (() => {
+          const rows = response.rows || []
+          const totalDebit = rows.reduce((sum, r) => sum + (Number(r.debit) || 0), 0)
+          const totalCredit = rows.reduce((sum, r) => sum + (Number(r.credit) || 0), 0)
+          return (
+            <>
+              <DataTable
+                columns={columns}
+                rows={rows}
+                emptyMessage="No vouchers found for this month."
+                onRowClick={(row) => {
+                  if (!row.voucher_number && !row.guid && !row.master_id) return
+                  navigate(
+                    `/reports/voucher${toQuery({
+                      guid: row.guid || undefined,
+                      master_id: row.master_id || undefined,
+                      ledger: row.ledger_name || undefined,
+                      voucher_number: row.voucher_number || undefined,
+                      voucher_type: row.voucher_type || undefined,
+                      date: row.date || undefined,
+                    })}`
+                  )
+                }}
+              />
+              {rows.length > 0 && (
+                <div className="table-footer">
+                  {totalDebit > 0 && <span>Total Debit: {formatAmount(totalDebit)}</span>}
+                  {totalCredit > 0 && <span>Total Credit: {formatAmount(totalCredit)}</span>}
+                </div>
+              )}
+            </>
+          )
+        })()}
       </Card>
     </div>
   )
