@@ -1077,8 +1077,7 @@ async def export_account_register(
             register["title"],
             res,
             company_name or "",
-            [{"columns": columns, "rows": rows, "totals": totals}],
-            period=specs.period_label(res.get("from"), res.get("to")),
+            specs.period_label(res.get("from"), res.get("to")),
         ),
         register["filename"],
     )
@@ -1395,8 +1394,6 @@ async def export_voucher_clarification(
     res = await get_voucher_clarification(
         from_date=from_date,
         to_date=to_date,
-        page=None,
-        page_size=50,
         company_name=company_name,
         current_user=current_user,
     )

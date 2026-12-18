@@ -261,8 +261,8 @@ def _period_mismatch_message(summary: dict) -> str:
     to_label = _fmt_human_date(summary.get("requested_to_date"))
     requested = f"{from_label} – {to_label}" if from_label and to_label else "that period"
     return (
-        f"No Profit & Loss entries were recorded in Tally for {requested}. "
-        "Please try another period such as This FY, Last FY, or Last Month."
+        f"Tally did not return Profit & Loss figures for {requested}. "
+        "No figures are shown for that range—please try another period such as This FY, Last FY, or Last Month."
     )
 
 

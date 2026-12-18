@@ -28,12 +28,14 @@ export const REPORT_CATEGORIES = [
       '/reports/balance-sheet',
       '/reports/cash-flow',
       '/reports/funds-flow',
+      '/reports/ratio-analysis',
       '/reports/trial-balance',
     ],
     // Drill-down route prefixes that belong to this category
     matchPrefixes: [
       '/reports/group-summary',
       '/reports/closing-stock',
+      '/reports/ratio-analysis/',
     ],
   },
   {

@@ -66,6 +66,9 @@ def test_account_books_cash_bank_and_groups_and_registers():
     async def fake_balances(kind, company_name=None, as_of=None):
         return mock_groups if kind == "group" else mock_ledgers
 
+    async def fake_empty_clarification(xml_body, *args, **kwargs):
+        return "<ENVELOPE><BODY><DATA></DATA></BODY></ENVELOPE>"
+
     try:
         with (
             patch.object(cache_settings, "REDIS_CACHE_ENABLED", False),
@@ -75,6 +78,7 @@ def test_account_books_cash_bank_and_groups_and_registers():
             patch("app.security.user_store.get_user_organization_id", return_value="default"),
             patch("app.api.reports.account_books.fetch_native_balances", side_effect=fake_balances),
             patch("app.api.reports.account_books.fetch_day_book", new=AsyncMock(return_value=mock_day_book)),
+            patch("app.api.reports.account_books.tally_client.send_xml", side_effect=fake_empty_clarification),
         ):
             client = TestClient(app)
 
@@ -114,15 +118,16 @@ def test_account_books_cash_bank_and_groups_and_registers():
             assert r_reg_v.json()["rows"][0]["voucher_type"] == "Contra"
 
             r_vc = client.get(
-                "/api/v1/reports/account-books/voucher-clarification?from_date=2025-04-01&to_date=2026-03-31&page=1&page_size=10"
+                "/api/v1/reports/account-books/voucher-clarification?from_date=2025-04-01&to_date=2026-03-31"
             )
             assert r_vc.status_code == 200
             body_vc = r_vc.json()
-            assert body_vc["total"] == 0
-            assert body_vc["page"] == 1
-            assert body_vc["page_size"] == 10
-            assert body_vc["total_pages"] == 1
-            assert body_vc["rows"] == []
+            assert body_vc["report_name"] == "Voucher Clarification"
+            assert body_vc["rows"] == [
+                {"particulars": "Verification of Vouchers", "need_clarification": ""},
+                {"particulars": "Related Party Transactions", "need_clarification": ""},
+                {"particulars": "Forex Transactions", "need_clarification": ""},
+            ]
 
             r_cb_export = client.get(
                 "/api/v1/reports/account-books/cash-bank/export/xlsx?to_date=2026-03-31"
@@ -152,66 +157,50 @@ def test_account_books_cash_bank_and_groups_and_registers():
         app.dependency_overrides.clear()
 
 
-def test_voucher_clarification_pagination_and_status_flags():
+def test_voucher_clarification_summary_counts_from_tally_collections():
     app.dependency_overrides[get_current_user] = _mock_user
     app.dependency_overrides[get_authorized_company] = lambda: "ABC Pvt Ltd"
 
-    mock_day_book = {
-        "vouchers": [
-            {
-                "date": "2025-05-01",
-                "party": "Vendor A",
-                "particulars": "Vendor A",
-                "voucher_type": "Purchase",
-                "voucher_number": "P-1",
-                "debit": None,
-                "credit": 12000.0,
-                "guid": "guid-1",
-                "is_optional": True,
-                "is_postdated": False,
-                "is_cancelled": False,
-            },
-            {
-                "date": "2025-05-02",
-                "party": "Customer B",
-                "particulars": "Customer B",
-                "voucher_type": "Receipt",
-                "voucher_number": "R-2",
-                "debit": 8000.0,
-                "credit": None,
-                "guid": "guid-2",
-                "is_optional": False,
-                "is_postdated": True,
-                "is_cancelled": False,
-            },
-            {
-                "date": "2025-05-03",
-                "party": "Cash",
-                "particulars": "Cash",
-                "voucher_type": "Payment",
-                "voucher_number": "PAY-3",
-                "debit": None,
-                "credit": 500.0,
-                "guid": "guid-3",
-                "is_optional": False,
-                "is_postdated": False,
-                "is_cancelled": True,
-            },
-            {
-                "date": "2025-05-04",
-                "party": "Regular Party",
-                "particulars": "Regular Party",
-                "voucher_type": "Sales",
-                "voucher_number": "S-4",
-                "debit": 1000.0,
-                "credit": None,
-                "guid": "guid-4",
-                "is_optional": False,
-                "is_postdated": False,
-                "is_cancelled": False,
-            },
-        ]
-    }
+    company_xml = """
+    <ENVELOPE><BODY><DATA>
+      <COMPANY><NAME>ABC Pvt Ltd</NAME><CURRENCYNAME>INR</CURRENCYNAME></COMPANY>
+    </DATA></BODY></ENVELOPE>
+    """
+    ledgers_xml = """
+    <ENVELOPE><BODY><DATA>
+      <LEDGER NAME="Director Loan"><ISRELATEDPARTY>Yes</ISRELATEDPARTY><CURRENCYNAME>INR</CURRENCYNAME></LEDGER>
+      <LEDGER NAME="USD Vendor"><ISRELATEDPARTY>No</ISRELATEDPARTY><CURRENCYNAME>USD</CURRENCYNAME></LEDGER>
+    </DATA></BODY></ENVELOPE>
+    """
+    vouchers_xml = """
+    <ENVELOPE><BODY><DATA>
+      <VOUCHER>
+        <PARTYLEDGERNAME>Director Loan</PARTYLEDGERNAME>
+        <AUDITSTATUS>External Clarification</AUDITSTATUS>
+        <ISCANCELLED>No</ISCANCELLED>
+        <ISOPTIONAL>No</ISOPTIONAL>
+      </VOUCHER>
+      <VOUCHER>
+        <PARTYLEDGERNAME>USD Vendor</PARTYLEDGERNAME>
+        <VERIFICATIONSTATUS>Need Clarification</VERIFICATIONSTATUS>
+        <ISCANCELLED>No</ISCANCELLED>
+        <ISOPTIONAL>No</ISOPTIONAL>
+      </VOUCHER>
+      <VOUCHER>
+        <PARTYLEDGERNAME>Director Loan</PARTYLEDGERNAME>
+        <AUDITSTATUS>External Clarification</AUDITSTATUS>
+        <ISCANCELLED>Yes</ISCANCELLED>
+        <ISOPTIONAL>No</ISOPTIONAL>
+      </VOUCHER>
+    </DATA></BODY></ENVELOPE>
+    """
+
+    async def fake_send_xml(xml_body, *args, **kwargs):
+        if "ClarificationCompany" in xml_body:
+            return company_xml
+        if "ClarificationLedgers" in xml_body:
+            return ledgers_xml
+        return vouchers_xml
 
     try:
         with (
@@ -219,29 +208,17 @@ def test_voucher_clarification_pagination_and_status_flags():
             patch("app.security.permissions.user_has_permission", return_value=True),
             patch("app.security.permissions.user_has_explicit_permission", return_value=True),
             patch("app.security.user_store.get_user_organization_id", return_value="default"),
-            patch("app.api.reports.account_books.fetch_day_book", new=AsyncMock(return_value=mock_day_book)),
+            patch("app.api.reports.account_books.tally_client.send_xml", side_effect=fake_send_xml),
         ):
             client = TestClient(app)
-
-            p1 = client.get(
-                "/api/v1/reports/account-books/voucher-clarification?from_date=2025-04-01&to_date=2026-03-31&page=1&page_size=2"
+            res = client.get(
+                "/api/v1/reports/account-books/voucher-clarification?from_date=2025-04-01&to_date=2026-03-31"
             )
-            assert p1.status_code == 200
-            b1 = p1.json()
-            assert b1["total"] == 3
-            assert b1["page"] == 1
-            assert b1["page_size"] == 2
-            assert b1["total_pages"] == 2
-            assert [r["status"] for r in b1["rows"]] == ["Optional", "Post-Dated"]
-
-            p2 = client.get(
-                "/api/v1/reports/account-books/voucher-clarification?from_date=2025-04-01&to_date=2026-03-31&page=2&page_size=2"
-            )
-            assert p2.status_code == 200
-            b2 = p2.json()
-            assert b2["total"] == 3
-            assert b2["page"] == 2
-            assert b2["total_pages"] == 2
-            assert [r["status"] for r in b2["rows"]] == ["Cancelled"]
+            assert res.status_code == 200
+            assert res.json()["rows"] == [
+                {"particulars": "Verification of Vouchers", "need_clarification": "2"},
+                {"particulars": "Related Party Transactions", "need_clarification": "1"},
+                {"particulars": "Forex Transactions", "need_clarification": "1"},
+            ]
     finally:
         app.dependency_overrides.clear()

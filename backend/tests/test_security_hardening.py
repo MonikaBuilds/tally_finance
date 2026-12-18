@@ -170,7 +170,6 @@ def test_financial_only_user_is_refused_inventory_data(as_user):
 
 
 def test_account_books_permission_resolution_matches_ledger_and_registers(as_user, monkeypatch):
-def test_account_books_register_vouchers_requires_profit_loss_not_inventory_or_ledger(as_user, monkeypatch):
     from app.api import reports
     from app.api.reports import account_books as account_books_api
     from app.cache.config import cache_settings
@@ -216,15 +215,10 @@ def test_account_books_register_vouchers_requires_profit_loss_not_inventory_or_l
     monkeypatch.setattr(account_books_api, "fetch_day_book", fake_day_book)
     monkeypatch.setattr(reports, "fetch_ledger_report", fake_ledger_report)
 
-    # User with profit_loss + sensitive_data (no ledger) can open Account Books registers,
-    # and is cleanly refused ledger drill-downs.
+    # User with profit_loss + sensitive_data (no inventory_books, no ledger) can open
+    # Account Books registers, and is cleanly refused ledger, inventory-register, and voucher routes.
     as_user("profit_loss", "sensitive_data")
     reg_ok = TestClient(app).get(
-    monkeypatch.setattr(account_books_api, "fetch_day_book", fake_day_book)
-
-    # Accountant with profit_loss + sensitive_data (no inventory_books, no ledger) must succeed.
-    as_user("profit_loss", "sensitive_data")
-    ok_res = TestClient(app).get(
         "/api/v1/reports/account-books/registers/contra/vouchers",
         params={
             "company_name": "ABC Pvt Ltd",
@@ -233,6 +227,7 @@ def test_account_books_register_vouchers_requires_profit_loss_not_inventory_or_l
         },
     )
     assert reg_ok.status_code == 200
+    assert len(reg_ok.json()["rows"]) == 1
 
     ledger_denied = TestClient(app).get(
         "/api/v1/reports/ledger",
@@ -241,19 +236,6 @@ def test_account_books_register_vouchers_requires_profit_loss_not_inventory_or_l
     assert ledger_denied.status_code == 403
     assert "ledger" in ledger_denied.json()["detail"]
 
-    # Adding ledger unlocks ledger drill-down.
-    as_user("profit_loss", "ledger", "sensitive_data")
-    ledger_ok = TestClient(app).get(
-        "/api/v1/reports/ledger",
-        params={"company_name": "ABC Pvt Ltd", "ledger_name": "HDFC Bank"},
-    )
-    assert ledger_ok.status_code == 200
-
-    # Inventory clerk is refused Account Books registers.
-    assert ok_res.status_code == 200
-    assert len(ok_res.json()["rows"]) == 1
-
-    # Same accountant must still be refused inventory register vouchers and single-voucher endpoint.
     inv_denied = TestClient(app).get(
         "/api/v1/reports/inventory-register/stock-journal/vouchers",
         params={
@@ -272,7 +254,15 @@ def test_account_books_register_vouchers_requires_profit_loss_not_inventory_or_l
     assert voucher_denied.status_code == 403
     assert "ledger" in voucher_denied.json()["detail"]
 
-    # Inventory clerk with inventory_books only must be refused Account Books register vouchers.
+    # Adding ledger unlocks ledger drill-down.
+    as_user("profit_loss", "ledger", "sensitive_data")
+    ledger_ok = TestClient(app).get(
+        "/api/v1/reports/ledger",
+        params={"company_name": "ABC Pvt Ltd", "ledger_name": "HDFC Bank"},
+    )
+    assert ledger_ok.status_code == 200
+
+    # Inventory clerk is refused Account Books registers.
     as_user("inventory_books")
     ab_denied = TestClient(app).get(
         "/api/v1/reports/account-books/registers/contra/vouchers",
