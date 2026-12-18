@@ -47,8 +47,30 @@ test('pages map to the permission the backend enforces', () => {
   assert.equal(requiredPermission('/reports/stock-item-vouchers'), 'inventory_books')
   assert.equal(requiredPermission('/reports/godowns/Main'), 'inventory_books')
   assert.equal(requiredPermission('/reports/trial-balance/opening-stock'), 'inventory_books')
+  assert.equal(requiredPermission('/reports/registers/stock-journal/vouchers'), 'inventory_books')
+  assert.equal(requiredPermission('/reports/account-books'), 'profit_loss')
+  assert.equal(requiredPermission('/reports/account-books/registers/contra/vouchers'), 'profit_loss')
+  assert.equal(
+    requiredPermission('/reports/account-books/registers/sales/vouchers?from=2025-05-01&to=2025-05-31'),
+    'profit_loss'
+  )
+  assert.equal(requiredPermission('/reports/voucher'), 'ledger')
   assert.equal(requiredPermission('/chatbot'), null)
   assert.equal(requiredPermission('/reports/'), null)
+})
+
+test('account books register vouchers require profit_loss + sensitive_data, not inventory_books', () => {
+  const financeUser = { roles: ['user'], permissions: ['profit_loss', 'sensitive_data'] }
+  assert.equal(canOpen(financeUser, '/reports/account-books'), true)
+  assert.equal(canOpen(financeUser, '/reports/account-books/registers/contra/vouchers'), true)
+  assert.equal(canOpen(financeUser, '/reports/registers/stock-journal/vouchers'), false)
+
+  const financeWithoutSensitive = { roles: ['user'], permissions: ['profit_loss'] }
+  assert.equal(canOpen(financeWithoutSensitive, '/reports/account-books/registers/contra/vouchers'), false)
+
+  const inventoryClerk = { roles: ['user'], permissions: ['inventory_books'] }
+  assert.equal(canOpen(inventoryClerk, '/reports/account-books/registers/contra/vouchers'), false)
+  assert.equal(canOpen(inventoryClerk, '/reports/registers/stock-journal/vouchers'), true)
 })
 
 test('inventory-only users cannot open financial pages', () => {

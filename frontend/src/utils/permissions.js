@@ -11,7 +11,8 @@ const OPEN_PATHS = new Set([
   '/settings',
 ])
 
-const INVENTORY_PATH = /(inventory|stock|godown|location|registers)/i
+const ACCOUNT_BOOKS_PATH = /(?:^|\/)account-books(?:\/|$)/i
+const INVENTORY_PATH = /(?:inventory|stock|godown|location)|(?:^|\/)registers(?:\/|$)/i
 
 export const REPORT_PERMISSION_CODES = [
   'profit_loss',
@@ -63,11 +64,31 @@ const PATH_TO_REPORT_PERMISSION = [
   ['/bill-allocations', 'pending_invoices'],
 ]
 
+function matchesPathPrefix(path, prefix) {
+  const lowerPath = path.toLowerCase()
+  const lowerPrefix = prefix.toLowerCase()
+  let startIndex = 0
+  while (startIndex < lowerPath.length) {
+    const idx = lowerPath.indexOf(lowerPrefix, startIndex)
+    if (idx === -1) return false
+    const nextChar = lowerPath[idx + lowerPrefix.length]
+    if (nextChar === undefined || nextChar === '/') return true
+    startIndex = idx + 1
+  }
+  return false
+}
+
 export function requiredPermission(pathname) {
-  const path = (pathname || '/').replace(/\/+$/, '') || '/'
+  const path = (pathname || '/').split('?')[0].replace(/\/+$/, '') || '/'
 
   if (OPEN_PATHS.has(path) || path.startsWith('/settings/')) {
     return null
+  }
+
+  // Account Books (including /reports/account-books/registers/:key/vouchers)
+  // is a financial module, so match it before INVENTORY_PATH's /registers rule.
+  if (ACCOUNT_BOOKS_PATH.test(path)) {
+    return 'profit_loss'
   }
 
   if (INVENTORY_PATH.test(path)) {
@@ -75,7 +96,7 @@ export function requiredPermission(pathname) {
   }
 
   for (const [prefix, permCode] of PATH_TO_REPORT_PERMISSION) {
-    if (path.includes(prefix)) {
+    if (matchesPathPrefix(path, prefix)) {
       return permCode
     }
   }
