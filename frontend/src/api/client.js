@@ -33,8 +33,6 @@ import {
   setStoredSelectedCompany,
 } from "../utils/companySelection";
 
-const SELECTED_COMPANY_KEY = "selected_company";
-
 const DOWNLOAD_URL_LIFETIME_MS = 60_000;
 
 

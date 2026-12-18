@@ -268,20 +268,12 @@ function LedgerDirectoryTab() {
   const navigate = useNavigate()
   const canOpenLedger = canOpen(readCurrentUser(), '/reports/ledger')
   const [query, setQuery] = useState('')
-  const [page, setPage] = useState(1)
-  const { data: response, loading, error, refresh } = useFetch(
-    canOpenLedger ? '/reports/ledgers' : null
-  )
-
-  if (!canOpenLedger) {
-    return (
-      <ErrorMessage message="You need the 'ledger' and 'sensitive_data' permissions to view ledgers." />
-    )
-  }
   const companyFy = useCompanyFinancialYear()
   const fromDate = companyFy?.from || ''
   const toDate = companyFy?.to || ''
-  const { data: response, loading, error, refresh } = useFetch('/reports/ledgers')
+  const { data: response, loading, error, refresh } = useFetch(
+    canOpenLedger ? '/reports/ledgers' : null
+  )
 
   const filtered = useMemo(() => {
     const items = [...(response?.ledgers || [])].sort((a, b) =>
@@ -295,6 +287,12 @@ function LedgerDirectoryTab() {
         (item.parent || '').toLowerCase().includes(needle)
     )
   }, [response, query])
+
+  if (!canOpenLedger) {
+    return (
+      <ErrorMessage message="You need the 'ledger' and 'sensitive_data' permissions to view ledgers." />
+    )
+  }
 
   return (
     <>

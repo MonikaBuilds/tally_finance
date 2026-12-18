@@ -60,6 +60,7 @@ test('pages map to the permission the backend enforces', () => {
   assert.equal(
     requiredPermission('/reports/account-books/ledger?ledger=HDFC+Bank&from=2025-04-01&to=2026-03-31'),
     'ledger'
+  )
   assert.equal(
     requiredPermission('/reports/account-books/registers/sales/vouchers?from=2025-05-01&to=2025-05-31'),
     'profit_loss'
