@@ -979,16 +979,18 @@ async def export_trial_balance_opening_stock(
     to_date: date | None = Query(default=None),
     current_user: UserContext = Depends(get_current_user),
 ):
-    """Same arithmetic as the Trial Balance > Opening Stock page: the
-    stock as at the day before the period starts (or each item's
-    opening balance when no From Date is in play)."""
+    """Same data as the Trial Balance > Opening Stock page: each item's
+    opening quantity, rate and value from Tally's stock item master.
+
+    The Stock Item collection ignores SVTODATE for CLOSINGBALANCE, so the
+    closing fields cannot be used to derive an older period's opening.
+    OPENINGBALANCE is exactly what Tally's Opening Stock Summary prints.
+    """
     _check_format(file_format)
-    as_on = from_date - timedelta(days=1) if from_date else None
     from app.api.reports.inventory import get_stock_summary_report
     resp = await invoke_endpoint(
         get_stock_summary_report,
         company_name=company_name,
-        to_date=as_on,
         current_user=current_user,
     )
 
@@ -1000,12 +1002,11 @@ async def export_trial_balance_opening_stock(
 
     rows = []
     for item in resp.get("report", []):
-        quantity = number(item.get("closing_quantity" if as_on else "opening_quantity"))
-        value = number(item.get("closing_value" if as_on else "opening_value"))
-        if as_on:
-            rate = number(item.get("closing_rate"))
-        else:
-            rate = abs(value / quantity) if quantity else 0.0
+        quantity = number(item.get("opening_quantity"))
+        value = number(item.get("opening_value"))
+        rate = number(item.get("opening_rate"))
+        if not rate and quantity:
+            rate = abs(value / quantity)
         if quantity != 0 or value != 0:
             rows.append({
                 "stock_item": item.get("stock_item"), "unit": item.get("unit"),

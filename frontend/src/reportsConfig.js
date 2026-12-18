@@ -8,6 +8,7 @@ export const ALL_REPORTS = [
   { to: '/reports/balance-sheet', label: 'Balance Sheet', description: 'Assets and liabilities as on a given date.' },
   { to: '/reports/cash-flow', label: 'Cash Flow', description: 'Monthly cash inflow, outflow and net flow, as in Tally.' },
   { to: '/reports/funds-flow', label: 'Funds Flow', description: 'Monthly working capital and the sources and applications behind it, as in Tally.' },
+  { to: '/reports/ratio-analysis', label: 'Ratio Analysis', description: 'Working capital, principal groups and the ratios Tally derives from them.' },
   { to: '/reports/trial-balance', label: 'Trial Balance', description: 'Ledger-wise debit and credit closing balances.' },
   { to: '/reports/day-book', label: 'Day Book', description: 'Every voucher of a period, day by day.' },
   { to: '/reports/account-books', label: 'Account Books', description: 'Cash/Bank books, ledgers, group summary, group vouchers, and registers.' },

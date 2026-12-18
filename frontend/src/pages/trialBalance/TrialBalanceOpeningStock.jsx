@@ -6,8 +6,9 @@ import Loader from '../../components/common/Loader'
 import ErrorMessage from '../../components/common/ErrorMessage'
 import Card from '../../components/common/Card'
 import DataTable from '../../components/common/DataTable'
+import { formatDate } from '../../utils/format'
 import { formatAmount, formatQuantityWithUnit } from '../../utils/stockFormat'
-import { buildQuery, dayBefore, tbPath } from './tbRouting'
+import { buildQuery, tbPath } from './tbRouting'
 
 // Tally's Opening Stock Summary: Particulars, then the Opening Balance
 // as Quantity, Rate and Value. The unit is printed after the quantity
@@ -37,12 +38,12 @@ const COLUMNS = [
 /*
  * Trial Balance -> Opening Stock (Tally's F4 on Opening Stock).
  *
- * Opening stock for a period is the closing stock on the day before
- * From Date. We reuse the existing /reports/stock-summary API with
- * ?to_date=<day before From Date>, which matches Tally and matches
- * how the existing Stock Item Monthly Summary computes its own Opening
- * Balance row - so the two screens agree. If no From Date is in play,
- * the items' opening balances as held in Tally are used instead.
+ * Tally's Opening Stock Summary prints each item's Opening Balance
+ * (quantity, rate, value) from the stock item master. The Stock Item
+ * collection's OPENINGBALANCE fields carry exactly those figures; its
+ * CLOSINGBALANCE fields always describe the latest stock and ignore
+ * SVTODATE (verified against the live server), which is why reading the
+ * closing fields here showed the closing stock instead of the opening.
  *
  * Clicking an item opens the existing Stock Item Monthly Summary (and
  * from there Stock Item Vouchers), for the same period.
@@ -55,11 +56,10 @@ function TrialBalanceOpeningStock() {
   const toDate = searchParams.get('to_date') || ''
 
   const dates = { from_date: fromDate, to_date: toDate }
-  const asOn = dayBefore(fromDate)
 
-  const { data: response, loading, error } = useFetch(
-    `/reports/stock-summary${buildQuery({ to_date: asOn })}`
-  )
+  // The opening fields are the company's opening stock, which is what
+  // Tally's Opening Stock Summary shows for this period.
+  const { data: response, loading, error } = useFetch('/reports/stock-summary')
 
   const exportActions = (
     <ExportButtons
@@ -72,7 +72,7 @@ function TrialBalanceOpeningStock() {
   const header = (
     <PageHeader
       title="Opening Stock Summary"
-      subtitle={fromDate && toDate ? `${fromDate} to ${toDate}` : undefined}
+      subtitle={fromDate && toDate ? `${formatDate(fromDate)} to ${formatDate(toDate)}` : undefined}
       backFallback={tbPath('', dates)}
       actions={exportActions}
     />
@@ -84,16 +84,14 @@ function TrialBalanceOpeningStock() {
     return <>{header}<ErrorMessage message={response?.error || response?.message} /></>
   }
 
-  const useClosingAsOn = Boolean(asOn)
-
   const rows = (response.report || [])
     .map((item) => {
-      const quantity = Number(useClosingAsOn ? item.closing_quantity : item.opening_quantity) || 0
-      const value = Number(useClosingAsOn ? item.closing_value : item.opening_value) || 0
+      const quantity = Number(item.opening_quantity) || 0
+      const value = Number(item.opening_value) || 0
 
-      // Rate as Tally prints it: the item's closing rate on the day
-      // before the period, or the opening value per unit.
-      const tallyRate = useClosingAsOn ? Number(item.closing_rate) : 0
+      // Tally's Opening Rate, or the opening value per unit when it is
+      // not supplied.
+      const tallyRate = Number(item.opening_rate) || 0
       const rate = Number.isFinite(tallyRate) && tallyRate
         ? Math.abs(tallyRate)
         : quantity ? Math.abs(value / quantity) : 0

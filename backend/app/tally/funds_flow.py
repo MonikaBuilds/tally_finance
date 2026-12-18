@@ -630,6 +630,7 @@ async def fetch_opening_closing_balances(
                 continue
             rows[_norm(name)] = {
                 "name": name,
+                "parent": (node.findtext("PARENT") or "").strip(),
                 "opening": to_optional_float(node.findtext("OPENINGBALANCE")),
                 "closing": to_optional_float(node.findtext("CLOSINGBALANCE")),
             }
