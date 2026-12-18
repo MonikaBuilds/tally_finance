@@ -203,15 +203,34 @@ PENDING_INVOICES_COLUMNS = [
 # EXPORT HELPERS
 # ============================================================
 
+def _coerce_label_date(value):
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            return date.fromisoformat(text)
+        except ValueError:
+            return text
+    return value
+
+
+def _format_label_date(value) -> str:
+    coerced = _coerce_label_date(value)
+    if hasattr(coerced, "strftime"):
+        return coerced.strftime("%d-%b-%Y")
+    return str(coerced)
+
+
 def _period_label(from_date=None, to_date=None, as_on=None) -> str | None:
     """Tally-style period line for a report header, e.g.
     '1-Apr-2024 to 31-Mar-2025' or 'as on 31-Mar-2025'."""
     if as_on:
-        return f"as on {as_on.strftime('%d-%b-%Y')}"
+        return f"as on {_format_label_date(as_on)}"
     if from_date and to_date:
-        return f"{from_date.strftime('%d-%b-%Y')} to {to_date.strftime('%d-%b-%Y')}"
+        return f"{_format_label_date(from_date)} to {_format_label_date(to_date)}"
     if to_date:
-        return f"as on {to_date.strftime('%d-%b-%Y')}"
+        return f"as on {_format_label_date(to_date)}"
     return None
 
 

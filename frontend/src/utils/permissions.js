@@ -12,6 +12,7 @@ const OPEN_PATHS = new Set([
   '/settings',
 ])
 
+const ACCOUNT_BOOKS_LEDGER_PATH = /(?:^|\/)account-books\/ledger(?:\/|$)/i
 const ACCOUNT_BOOKS_PATH = /(?:^|\/)account-books(?:\/|$)/i
 const INVENTORY_PATH = /(?:inventory|stock|godown|location)|(?:^|\/)registers(?:\/|$)/i
 
@@ -31,6 +32,7 @@ export const REPORT_PERMISSION_CODES = [
 export const SENSITIVE_REPORT_PERMISSIONS = new Set([
   'profit_loss',
   'balance_sheet',
+  'cash_flow',
   'trial_balance',
   'day_book',
   'ledger',
@@ -65,6 +67,7 @@ const PATH_TO_REPORT_PERMISSION = [
   ['/trial-balance', 'trial_balance'],
   ['/tax-center', 'trial_balance'],
   ['/day-book', 'day_book'],
+  ['/account-books/ledger', 'ledger'],
   ['/account-books', 'profit_loss'],
   ['/ledger', 'ledger'],
   ['/voucher', 'ledger'],
@@ -95,6 +98,14 @@ export function requiredPermission(pathname) {
     return null
   }
 
+  // Ledger drill-down inside Account Books loads full ledger vouchers
+  // (/reports/ledger), so it must require the `ledger` permission.
+  if (ACCOUNT_BOOKS_LEDGER_PATH.test(path)) {
+    return 'ledger'
+  }
+
+  // Other Account Books sub-routes (including registers/:key/vouchers)
+  // belong to the financial Account Books module, not inventory_books.
   // Account Books (including /reports/account-books/registers/:key/vouchers)
   // is a financial module, so match it before INVENTORY_PATH's /registers rule.
   if (ACCOUNT_BOOKS_PATH.test(path)) {
@@ -294,7 +305,7 @@ export function getUserPermissionNotice(user) {
       tone: 'warning',
       title: 'Sensitive Data Access required',
       message:
-        'Confidential Reports (Profit & Loss, Balance Sheet, Trial Balance, Day Book, Ledger) and confidential AI queries remain locked until Sensitive Data Access is assigned.',
+        'Confidential Reports (Profit & Loss, Balance Sheet, Cash Flow, Trial Balance, Day Book, Ledger) and confidential AI queries remain locked until Sensitive Data Access is assigned.',
     }
   }
 
@@ -303,7 +314,7 @@ export function getUserPermissionNotice(user) {
       tone: 'info',
       title: 'Report permission required',
       message:
-        'Sensitive Data Access is a confidentiality clearance and works together with Report permissions such as Profit & Loss, Balance Sheet, Trial Balance, Day Book, or Ledger.',
+        'Sensitive Data Access is a confidentiality clearance and works together with Report permissions such as Profit & Loss, Balance Sheet, Cash Flow, Trial Balance, Day Book, or Ledger.',
     }
   }
 

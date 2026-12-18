@@ -98,10 +98,14 @@ from app.api.reports.tax_center import router as tax_center_router
 # access to the company (RBAC was previously enforced only in the chatbot).
 # The export guard is listed LAST so a user lacking the category (e.g. an
 # inventory-only user on a financial report) is refused with the category
-# message first; only users who pass the category check reach the export
+# message fhttps://github.com/MonikaBuilds/tally_finance/pull/55/conflict?name=backend%252Fapp%252Fapi%252Freports%252F__init__.py&ancestor_oid=8957110c1a8b0a276cf767f7bfc20cde599cabd8&base_oid=4b3fd1161b437fbca651251bf320c6c750fdff7e&head_oid=99702d817866c4035b1cbb2b2b4b4a304e4ce088irst; only users who pass the category check reach the export
 # permission / daily-limit gate.
 _REPORT_PATH_PERMISSIONS: tuple[tuple[str, str], ...] = (
     ("/cash-flow", "cash_flow"),
+    ("/funds-flow", "cash_flow"),
+    ("/account-books/ledger", "ledger"),
+    ("/account-books", "profit_loss"),
+    ("/inventory-register", "inventory_books"),
     ("/account-books", "profit_loss"),
     ("/inventory-register", "inventory_books"),
     ("/negative-ledgers", "ledger"),

@@ -124,11 +124,14 @@ def _get_account_register(register_key: str) -> dict:
 
 def _paginate(items: list[dict], page: int | None, page_size: int) -> tuple[list[dict], dict]:
     total = len(items)
-    if page is None:
-        return items, {"total": total, "page": 1, "page_size": total or page_size, "total_pages": 1}
-    safe_size = max(1, min(page_size, 500))
+    # Guard against FastAPI Query(...) defaults when endpoint functions are awaited directly (e.g. export routes).
+    clean_size = page_size if isinstance(page_size, int) and not isinstance(page_size, bool) else 50
+    clean_page = page if isinstance(page, int) and not isinstance(page, bool) else None
+    if clean_page is None:
+        return items, {"total": total, "page": 1, "page_size": total or clean_size, "total_pages": 1}
+    safe_size = max(1, min(clean_size, 500))
     total_pages = max(1, (total + safe_size - 1) // safe_size)
-    safe_page = max(1, min(page, total_pages))
+    safe_page = max(1, min(clean_page, total_pages))
     start_idx = (safe_page - 1) * safe_size
     return items[start_idx : start_idx + safe_size], {
         "total": total,
@@ -407,31 +410,30 @@ async def export_cash_bank_books(
     company_name: str | None = Depends(get_authorized_company),
     current_user: UserContext = Depends(get_current_user),
 ):
-    fmt = _check_format(file_format)
+    _check_format(file_format)
     res = await get_cash_bank_books(
         to_date=to_date,
         company_name=company_name,
         current_user=current_user,
     )
     rows = res.get("rows") or []
-    return _export_response(
-        fmt=fmt,
-        filename_base="cash_bank_summary",
-        spec={
-            "title": "Cash/Bank Summary",
-            "company": company_name or "",
-            "period": f"As on {res.get('as_of')}",
-            "columns": [
-                {"key": "particulars", "label": "Particulars", "type": "text"},
-                {"key": "group", "label": "Group", "type": "text"},
-                {"key": "debit", "label": "Debit", "type": "amount"},
-                {"key": "credit", "label": "Credit", "type": "amount"},
-            ],
-            "rows": rows,
-        },
-        current_user=current_user,
-        company_name=company_name,
-        report_name="cash_bank_summary",
+    return _spec_response(
+        file_format,
+        specs.spec(
+            "Cash/Bank Summary",
+            company_name or "",
+            [{
+                "columns": [
+                    specs.col("particulars", "Particulars"),
+                    specs.col("group", "Group"),
+                    specs.col("debit", "Debit", "amount", blank_zero=True),
+                    specs.col("credit", "Credit", "amount", blank_zero=True),
+                ],
+                "rows": rows,
+            }],
+            period=specs.period_label(as_on=res.get("as_of")),
+        ),
+        "cash_bank_summary",
     )
 
 
@@ -758,6 +760,8 @@ async def export_group_vouchers(
         group=group,
         from_date=from_date,
         to_date=to_date,
+        page=None,
+        page_size=50,
         entry_type=entry_type if isinstance(entry_type, str) else "accounting",
         page=None,
         page_size=500,
@@ -775,12 +779,12 @@ async def export_group_vouchers(
                     specs.col("particulars", "Particulars"),
                     specs.col("voucher_type", "Voucher Type"),
                     specs.col("voucher_number", "Voucher No."),
-                    specs.col("debit", "Debit", "amount"),
-                    specs.col("credit", "Credit", "amount"),
+                    specs.col("debit", "Debit", "amount", blank_zero=True),
+                    specs.col("credit", "Credit", "amount", blank_zero=True),
                 ],
                 "rows": res.get("rows") or [],
             }],
-            period=specs.period_label(res.get("from_date"), res.get("to_date")),
+            period=_period_label(res.get("from_date"), res.get("to_date")),
         ),
         _safe_name("group_vouchers", group),
     )
@@ -1069,45 +1073,11 @@ async def export_account_register(
         company_name=company_name,
         current_user=current_user,
     )
-    if register_key in AMOUNT_REGISTERS:
-        columns = [
-            specs.col("month", "Particulars"),
-            specs.col("debit", "Debit", "amount"),
-            specs.col("credit", "Credit", "amount"),
-            specs.col("closing", "Closing Balance"),
-        ]
-        rows = [
-            {
-                **r,
-                "closing": f"{r['closing_balance']:,.2f} {r['balance_type']}"
-                if r.get("closing_balance") else "",
-            }
-            for r in res.get("rows") or []
-        ]
-        totals = [{
-            "month": "Grand Total",
-            "debit": res.get("grand_total_debit") or None,
-            "credit": res.get("grand_total_credit") or None,
-            "closing": f"{res['grand_closing_balance']:,.2f} {res['grand_balance_type']}"
-            if res.get("grand_closing_balance") else "",
-        }]
-    else:
-        columns = [
-            specs.col("month", "Particulars"),
-            specs.col("total_vouchers", "Total Vouchers", "int"),
-            specs.col("cancelled_vouchers", "(cancelled)", "int", True),
-        ]
-        rows = res.get("rows") or []
-        totals = [{
-            "month": "Grand Total",
-            "total_vouchers": res.get("grand_total", 0),
-            "cancelled_vouchers": res.get("grand_total_cancelled", 0),
-        }]
-
     return _spec_response(
         file_format,
-        specs.spec(
+        specs.register_months_spec(
             register["title"],
+            res,
             company_name or "",
             [{"columns": columns, "rows": rows, "totals": totals}],
             period=specs.period_label(res.get("from"), res.get("to")),
@@ -1145,12 +1115,12 @@ async def export_account_register_vouchers(
                     specs.col("particulars", "Particulars"),
                     specs.col("voucher_type", "Voucher Type"),
                     specs.col("voucher_number", "Voucher No."),
-                    specs.col("debit", "Debit", "amount"),
-                    specs.col("credit", "Credit", "amount"),
+                    specs.col("debit", "Debit", "amount", blank_zero=True),
+                    specs.col("credit", "Credit", "amount", blank_zero=True),
                 ],
                 "rows": res.get("rows") or [],
             }],
-            period=specs.period_label(from_date, to_date),
+            period=_period_label(from_date.isoformat(), to_date.isoformat()),
         ),
         _safe_name(register["filename"], "vouchers"),
     )
@@ -1427,6 +1397,8 @@ async def export_voucher_clarification(
     res = await get_voucher_clarification(
         from_date=from_date,
         to_date=to_date,
+        page=None,
+        page_size=50,
         company_name=company_name,
         current_user=current_user,
     )
@@ -1437,6 +1409,17 @@ async def export_voucher_clarification(
             company_name or "",
             [{
                 "columns": [
+                    specs.col("date", "Date", "date"),
+                    specs.col("particulars", "Particulars"),
+                    specs.col("voucher_type", "Voucher Type"),
+                    specs.col("voucher_number", "Voucher No."),
+                    specs.col("status", "Status"),
+                    specs.col("debit", "Debit", "amount", blank_zero=True),
+                    specs.col("credit", "Credit", "amount", blank_zero=True),
+                ],
+                "rows": res.get("rows") or [],
+            }],
+            period=_period_label(res.get("from_date"), res.get("to_date")),
                     specs.col("particulars", "Particulars"),
                     specs.col("need_clarification", "Need Clarification"),
                 ],
