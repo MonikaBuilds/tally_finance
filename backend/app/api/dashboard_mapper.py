@@ -9,6 +9,9 @@ UNAVAILABLE = (
     "Direct authoritative Tally value not currently available "
     "through the verified request."
 )
+_PL_REPORT = "Profit and Loss"
+_PL_HTML_REPORT = "Profit and Loss (native HTML)"
+_TAX_LEDGERS_REPORT = "Duties & Taxes Ledgers"
 
 
 def exact_row(rows, *names):
@@ -202,11 +205,6 @@ def map_dashboard_summary(reports, start, end, company):
     # Tally's native (HTML) P&L names the period it actually used.
     native_pl = reports.get("profit_loss_totals", {})
     period_matches = verified_period(native_pl, start, end, company)
-    has_tally_pl = bool(
-        native_pl.get("from_date")
-        and native_pl.get("to_date")
-        and _company_matches(native_pl, company)
-    )
     pl_reason = None if period_matches else period_mismatch_reason(native_pl)
 
     # Read lines from Tally's P&L export ONLY when Tally confirms the period matches.
@@ -217,15 +215,15 @@ def map_dashboard_summary(reports, start, end, company):
     def pl_line(key, row, noun):
         if period_matches and pl and (row is None or row.get("amount") is None):
             return metric(
-                key, row, "Profit and Loss", status="none",
+                key, row, _PL_REPORT, status="none",
                 reason=f"No {noun} entries in Tally for this period.",
             )
         if not period_matches:
             return metric(
-                key, None, "Profit and Loss", status="none",
+                key, None, _PL_REPORT, status="none",
                 reason=f"No {noun} entries in Tally for this period.",
             )
-        return metric(key, row, "Profit and Loss", reason=pl_reason)
+        return metric(key, row, _PL_REPORT, reason=pl_reason)
 
     sales_value = pl_line(
         "total_sales",
@@ -269,7 +267,7 @@ def map_dashboard_summary(reports, start, end, company):
         data[key] = metric(
             key,
             matches[0] if len(matches) == 1 else None,
-            "Profit and Loss (native HTML)",
+            _PL_HTML_REPORT,
             status="none" if not period_matches else None,
             reason=pl_reason,
         )
@@ -285,7 +283,7 @@ def map_dashboard_summary(reports, start, end, company):
             data["net_profit"] = 0.0
 
             sources["net_profit"] = {
-                "report": "Profit and Loss (native HTML)",
+                "report": _PL_HTML_REPORT,
                 "label": "Net Profit",
                 "field": "HTML result row (derived from verified Nett Loss)",
                 "raw": "0.00",
@@ -303,7 +301,7 @@ def map_dashboard_summary(reports, start, end, company):
             data["net_loss"] = 0.0
 
             sources["net_loss"] = {
-                "report": "Profit and Loss (native HTML)",
+                "report": _PL_HTML_REPORT,
                 "label": "Net Loss",
                 "field": "HTML result row (derived from verified Nett Profit)",
                 "raw": "0.00",
@@ -376,7 +374,7 @@ def map_dashboard_summary(reports, start, end, company):
             data["gst_payable"] = net_gst
 
             sources["gst_payable"] = {
-                "report": "Duties & Taxes Ledgers",
+                "report": _TAX_LEDGERS_REPORT,
                 "label": "Net GST Payable",
                 "field": (
                     f"Output GST (Rs. {output_tax:,.2f}) "
@@ -393,7 +391,7 @@ def map_dashboard_summary(reports, start, end, company):
             data["gst_payable"] = 0.0
 
             sources["gst_payable"] = {
-                "report": "Duties & Taxes Ledgers",
+                "report": _TAX_LEDGERS_REPORT,
                 "label": "GST Payable",
                 "field": "No GST liability recorded in Tally",
                 "raw": "0.00",
@@ -416,7 +414,7 @@ def map_dashboard_summary(reports, start, end, company):
             data["tds_payable"] = max(0.0, tds_total)
 
             sources["tds_payable"] = {
-                "report": "Duties & Taxes Ledgers",
+                "report": _TAX_LEDGERS_REPORT,
                 "label": "TDS Payable",
                 "field": "TDS ledger credit balances",
                 "raw": f'{data["tds_payable"]:.2f}',
@@ -430,7 +428,7 @@ def map_dashboard_summary(reports, start, end, company):
             data["tds_payable"] = 0.0
 
             sources["tds_payable"] = {
-                "report": "Duties & Taxes Ledgers",
+                "report": _TAX_LEDGERS_REPORT,
                 "label": "TDS Payable",
                 "field": "No TDS liabilities recorded in Tally",
                 "raw": "0.00",

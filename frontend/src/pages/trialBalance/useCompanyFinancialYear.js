@@ -67,5 +67,5 @@ export function useCompanyFinancialYear() {
     const from = `${Number(to.slice(0, 4)) - 1}-04-01`
 
     return { ready: true, from, to }
-  }, [data, loading, error])
+  }, [data, loading, error, selectedName])
 }

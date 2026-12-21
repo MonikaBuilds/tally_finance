@@ -1,16 +1,12 @@
-import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router'
-import { RefreshCw } from 'lucide-react'
-
 import { useFetch } from '../../hooks/useFetch'
+import { useCompanyScopedDate } from '../../hooks/useCompanyScopedDate'
 import PageHeader from '../../components/layout/PageHeader'
 import Loader from '../../components/common/Loader'
 import ErrorMessage from '../../components/common/ErrorMessage'
 import Card from '../../components/common/Card'
 import ExportButtons from '../../components/common/ExportButtons'
 import { useCompanyFinancialYear } from '../trialBalance/useCompanyFinancialYear'
-import { getStoredSelectedCompany, normalizeCompanyName } from '../../utils/companySelection'
-import { shouldResetDateOnCompanySwitch } from '../../utils/companyDateState'
+import { RefreshCw } from 'lucide-react'
 import { TAX_TABS, normalizeTaxTab } from './taxCenterConfig'
 import GstSummaryPanel from './GstSummaryPanel'
 import TdsSummaryPanel from './TdsSummaryPanel'
@@ -23,47 +19,23 @@ function isCompleteDate(value) {
 const TAX_CENTER_COMPANY_KEY = 'tfi.dateCompany.taxCenter'
 
 function TaxCenter() {
-  const [searchParams, setSearchParams] = useSearchParams()
   const companyFy = useCompanyFinancialYear()
-  const [selectedCompany, setSelectedCompany] = useState(() => getStoredSelectedCompany())
+  const {
+    searchParams,
+    urlValue: urlAsOn,
+    value: asOn,
+    draftValue: draftAsOn,
+    setDraftValue: setDraftAsOn,
+    updateParams,
+  } = useCompanyScopedDate({
+    storageKey: TAX_CENTER_COMPANY_KEY,
+    paramName: 'as_on',
+    fallbackDate: companyFy?.to || '',
+  })
   const activeTab = normalizeTaxTab(searchParams.get('tab'))
-  const asOn = searchParams.get('as_on') || companyFy?.to || ''
-  const [draftAsOn, setDraftAsOn] = useState(null)
-
-  useEffect(() => {
-    function handleCompanyChanged(event) {
-      setDraftAsOn(null)
-      setSelectedCompany(
-        normalizeCompanyName(event?.detail?.company) ?? getStoredSelectedCompany()
-      )
-    }
-    window.addEventListener('tfi:company-changed', handleCompanyChanged)
-    return () => window.removeEventListener('tfi:company-changed', handleCompanyChanged)
-  }, [])
-
-  useEffect(() => {
-    if (!shouldResetDateOnCompanySwitch(TAX_CENTER_COMPANY_KEY, selectedCompany)) {
-      return
-    }
-    setDraftAsOn(null)
-    if (searchParams.has('as_on')) {
-      const next = new URLSearchParams(searchParams)
-      next.delete('as_on')
-      setSearchParams(next, { replace: true })
-    }
-  }, [selectedCompany, searchParams, setSearchParams])
-
-  const updateParams = (updates) => {
-    const next = new URLSearchParams(searchParams)
-    Object.entries(updates).forEach(([k, v]) => {
-      if (v) next.set(k, v)
-      else next.delete(k)
-    })
-    setSearchParams(next)
-  }
 
   const hasReadyPeriod =
-    Boolean(companyFy?.ready) || isCompleteDate(searchParams.get('as_on'))
+    Boolean(companyFy?.ready) || isCompleteDate(urlAsOn)
 
   const queryParams = {
     as_on: isCompleteDate(asOn) ? asOn : undefined,

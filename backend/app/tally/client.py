@@ -7,10 +7,7 @@ import httpx
 
 from app.core.config import settings
 from app.cache.config import cache_settings
-from app.cache.errors import (
-    is_tally_connectivity_error,
-    is_tally_unreachable_error,
-)
+from app.cache.errors import is_tally_unreachable_error
 
 
 _debug_logger = __import__("logging").getLogger(__name__)

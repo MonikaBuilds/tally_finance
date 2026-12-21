@@ -5,6 +5,13 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 
+_DATE_FMT = "%d-%m-%Y"
+_CUSTOM_RANGE_LABEL = "custom date range"
+_START_AFTER_END_ERROR = "The start date must not be after the end date."
+_ORDER_ERROR = "Please provide valid dates in chronological order."
+_INVALID_DATE_ERROR = "Please provide a valid calendar date."
+
+
 class InvalidDateRange(ValueError):
     """An explicit date was invalid; never substitute a broader period."""
 
@@ -177,25 +184,25 @@ def resolve_date_range(
 
             from_date = datetime.strptime(
                 d1_str,
-                "%d-%m-%Y",
+                _DATE_FMT,
             ).date()
 
             to_date = datetime.strptime(
                 d2_str,
-                "%d-%m-%Y",
+                _DATE_FMT,
             ).date()
 
             if from_date > to_date:
-                raise InvalidDateRange("The start date must not be after the end date.")
+                raise InvalidDateRange(_START_AFTER_END_ERROR)
 
             return DateRange(
                 from_date=from_date,
                 to_date=to_date,
-                label="custom date range",
+                label=_CUSTOM_RANGE_LABEL,
             )
 
         except ValueError as exc:
-            raise InvalidDateRange("Please provide valid dates in chronological order.") from exc
+            raise InvalidDateRange(_ORDER_ERROR) from exc
 
     # --------------------------------------------------
     # 1a. Explicit start date with a relative end
@@ -217,7 +224,7 @@ def resolve_date_range(
         try:
             from_date = datetime.strptime(
                 open_range_match.group(1).replace("/", "-"),
-                "%d-%m-%Y",
+                _DATE_FMT,
             ).date()
         except ValueError as exc:
             raise InvalidDateRange("Please provide a valid start date.") from exc
@@ -230,7 +237,7 @@ def resolve_date_range(
             return DateRange(
                 from_date=from_date,
                 to_date=current_date,
-                label="custom date range",
+                label=_CUSTOM_RANGE_LABEL,
             )
 
     # Also support ISO format (YYYY-MM-DD to YYYY-MM-DD)
@@ -252,15 +259,15 @@ def resolve_date_range(
                 "%Y-%m-%d",
             ).date()
             if from_date > to_date:
-                raise InvalidDateRange("The start date must not be after the end date.")
+                raise InvalidDateRange(_START_AFTER_END_ERROR)
             if from_date <= to_date:
                 return DateRange(
                     from_date=from_date,
                     to_date=to_date,
-                    label="custom date range",
+                    label=_CUSTOM_RANGE_LABEL,
                 )
         except ValueError as exc:
-            raise InvalidDateRange("Please provide valid dates in chronological order.") from exc
+            raise InvalidDateRange(_ORDER_ERROR) from exc
 
     # --------------------------------------------------
     # 1b. Explicit date range with day + month name + optional year
@@ -291,23 +298,23 @@ def resolve_date_range(
             from_date = date(yr1, m1, d1)
             to_date = date(yr2, m2, d2)
             if from_date > to_date:
-                raise InvalidDateRange("The start date must not be after the end date.")
+                raise InvalidDateRange(_START_AFTER_END_ERROR)
             if from_date <= to_date:
                 return DateRange(
                     from_date=from_date,
                     to_date=to_date,
-                    label="custom date range",
+                    label=_CUSTOM_RANGE_LABEL,
                 )
         except (ValueError, TypeError) as exc:
-            raise InvalidDateRange("Please provide valid dates in chronological order.") from exc
+            raise InvalidDateRange(_ORDER_ERROR) from exc
 
     iso_date_match = re.search(r"(?<![\d-])(\d{4}-\d{2}-\d{2})(?![\d-])", text)
     if iso_date_match:
         try:
             target_date = date.fromisoformat(iso_date_match.group(1))
         except ValueError as exc:
-            raise InvalidDateRange("Please provide a valid calendar date.") from exc
-        return DateRange(target_date, target_date, target_date.strftime("%d-%m-%Y"))
+            raise InvalidDateRange(_INVALID_DATE_ERROR) from exc
+        return DateRange(target_date, target_date, target_date.strftime(_DATE_FMT))
 
     # --------------------------------------------------
     # Single date
@@ -325,15 +332,15 @@ def resolve_date_range(
         try:
             target_date = datetime.strptime(
                 d_str,
-                "%d-%m-%Y",
+                _DATE_FMT,
             ).date()
             return DateRange(
                 from_date=target_date,
                 to_date=target_date,
-                label=target_date.strftime("%d-%m-%Y"),
+                label=target_date.strftime(_DATE_FMT),
             )
         except ValueError as exc:
-            raise InvalidDateRange("Please provide a valid calendar date.") from exc
+            raise InvalidDateRange(_INVALID_DATE_ERROR) from exc
 
     single_natural_date_match = re.search(
         r"\b(?:on|for|as\s+on|as\s+of)?\s*(\d{1,2})(?:st|nd|rd|th)?[\s-]+("
@@ -354,10 +361,10 @@ def resolve_date_range(
             return DateRange(
                 from_date=target_date,
                 to_date=target_date,
-                label=target_date.strftime("%d-%m-%Y"),
+                label=target_date.strftime(_DATE_FMT),
             )
         except (ValueError, TypeError) as exc:
-            raise InvalidDateRange("Please provide a valid calendar date.") from exc
+            raise InvalidDateRange(_INVALID_DATE_ERROR) from exc
 
     # --------------------------------------------------
     # 2. Explicit Financial Year

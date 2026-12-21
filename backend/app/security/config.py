@@ -15,13 +15,24 @@ def _env_or_default(name: str, default: str) -> str:
     return value.strip()
 
 
+_MISSING_ENV_PREFIX = "Required environment variable '"
+_MISSING_ENV_SUFFIX = "' is not configured."
+_ENV_VAR_PREFIX = "Environment variable '"
+
+
+def _missing_env_error(name: str) -> RuntimeError:
+    return RuntimeError(f"{_MISSING_ENV_PREFIX}{name}{_MISSING_ENV_SUFFIX}")
+
+
+def _env_value_error(name: str, requirement: str) -> RuntimeError:
+    return RuntimeError(f"{_ENV_VAR_PREFIX}{name}' {requirement}")
+
+
 def _required_env(name: str) -> str:
     value = os.getenv(name)
 
     if value is None or not value.strip():
-        raise RuntimeError(
-            f"Required environment variable '{name}' is not configured."
-        )
+        raise _missing_env_error(name)
 
     return value.strip()
 
@@ -32,7 +43,7 @@ def _required_csv(name: str, default: str | None = None) -> tuple[str, ...]:
         if default is not None:
             val = default
         else:
-            raise RuntimeError(f"Required environment variable '{name}' is not configured.")
+            raise _missing_env_error(name)
 
     items = tuple(
         item.strip()
@@ -41,10 +52,7 @@ def _required_csv(name: str, default: str | None = None) -> tuple[str, ...]:
     )
 
     if not items:
-        raise RuntimeError(
-            f"Environment variable '{name}' must contain "
-            "at least one value."
-        )
+        raise _env_value_error(name, "must contain at least one value.")
 
     return items
 
@@ -54,7 +62,7 @@ def _required_bool(name: str, default: bool | None = None) -> bool:
     if val is None or not val.strip():
         if default is not None:
             return default
-        raise RuntimeError(f"Required environment variable '{name}' is not configured.")
+        raise _missing_env_error(name)
 
     value = val.strip().lower()
 
@@ -64,9 +72,7 @@ def _required_bool(name: str, default: bool | None = None) -> bool:
     if value in {"false", "0", "no", "off"}:
         return False
 
-    raise RuntimeError(
-        f"Environment variable '{name}' must be a valid boolean."
-    )
+    raise _env_value_error(name, "must be a valid boolean.")
 
 
 def _required_positive_int(name: str, default: int | None = None) -> int:
@@ -74,19 +80,15 @@ def _required_positive_int(name: str, default: int | None = None) -> int:
     if val is None or not val.strip():
         if default is not None:
             return default
-        raise RuntimeError(f"Required environment variable '{name}' is not configured.")
+        raise _missing_env_error(name)
 
     try:
         parsed = int(val.strip())
     except ValueError as exc:
-        raise RuntimeError(
-            f"Environment variable '{name}' must be an integer."
-        ) from exc
+        raise _env_value_error(name, "must be an integer.") from exc
 
     if parsed <= 0:
-        raise RuntimeError(
-            f"Environment variable '{name}' must be greater than zero."
-        )
+        raise _env_value_error(name, "must be greater than zero.")
 
     return parsed
 

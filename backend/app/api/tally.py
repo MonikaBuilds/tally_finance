@@ -1,9 +1,9 @@
 import logging
 import os
 
-from app.security.permissions import require_permission
-from datetime import date
 from typing import Any
+
+from app.security.permissions import require_permission
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -17,7 +17,6 @@ from app.tally.client import TallyClient
 from app.tally.service import (
     fetch_bill_allocations,
     fetch_bills_receivable,
-    fetch_companies,
     fetch_companies_result,
 )
 
@@ -218,7 +217,7 @@ async def get_companies(
     except HTTPException:
         raise
 
-    except Exception as exc:
+    except Exception:
         raise HTTPException(
             status_code=502,
             detail="Unable to fetch companies from Tally",

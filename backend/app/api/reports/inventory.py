@@ -5,10 +5,8 @@ Inventory reports router: Stock Summary, Godowns, Groups, Categories, Movement, 
 import logging
 import sys
 from datetime import date
-from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import Response
 
 from app.security.auth import (
     UserContext,
@@ -21,11 +19,8 @@ from app.api.reports.common import (
     _cached_report,
     _check_format,
     _safe_name,
-    _spec_response,
     _export_response,
     _period_label,
-    _as_rows,
-    _fmt_period,
     _check_period,
     STOCK_SUMMARY_COLUMNS,
     STOCK_GROUP_COLUMNS,
@@ -34,7 +29,6 @@ from app.api.reports.common import (
     STOCK_MOVEMENT_COLUMNS,
     STOCK_VALUATION_COLUMNS,
     NEGATIVE_STOCK_COLUMNS,
-    INVENTORY_REGISTER_COLUMNS,
 )
 
 from app.tally.service import (

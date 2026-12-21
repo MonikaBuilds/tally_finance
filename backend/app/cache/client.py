@@ -9,7 +9,7 @@ import time
 from typing import Optional
 
 import redis.asyncio as aioredis
-from redis.exceptions import AuthenticationError, RedisError
+from redis.exceptions import AuthenticationError
 
 from app.cache.config import cache_settings
 

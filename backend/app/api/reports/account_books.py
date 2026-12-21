@@ -9,7 +9,7 @@ without recalculation or hardcoding.
 
 import asyncio
 import logging
-from datetime import date, datetime
+from datetime import date
 from xml.etree import ElementTree as ET
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -18,7 +18,6 @@ from app.api.reports.common import (
     _cached_report,
     _check_format,
     _check_period,
-    _export_response,
     _period_label,
     _safe_name,
     _spec_response,
@@ -118,13 +117,25 @@ CASH_BANK_COLUMNS = [
     {"key": "credit", "label": "Credit", "align": "right"},
 ]
 
+_VOUCHER_TYPE_LABEL = "Voucher Type"
+_VOUCHER_NUMBER_LABEL = "Voucher No."
+
 GROUP_VOUCHER_COLUMNS = [
     {"key": "date", "label": "Date"},
     {"key": "particulars", "label": "Particulars"},
-    {"key": "voucher_type", "label": "Voucher Type"},
-    {"key": "voucher_number", "label": "Voucher No."},
+    {"key": "voucher_type", "label": _VOUCHER_TYPE_LABEL},
+    {"key": "voucher_number", "label": _VOUCHER_NUMBER_LABEL},
     {"key": "debit", "label": "Debit", "align": "right"},
     {"key": "credit", "label": "Credit", "align": "right"},
+]
+
+_VOUCHER_EXPORT_COLUMNS = [
+    specs.col("date", "Date", "date"),
+    specs.col("particulars", "Particulars"),
+    specs.col("voucher_type", _VOUCHER_TYPE_LABEL),
+    specs.col("voucher_number", _VOUCHER_NUMBER_LABEL),
+    specs.col("debit", "Debit", "amount", blank_zero=True),
+    specs.col("credit", "Credit", "amount", blank_zero=True),
 ]
 
 # Derived single source of truth for registers displaying Debit / Credit / Closing Balance.
@@ -828,14 +839,7 @@ async def export_group_vouchers(
             f"Group Vouchers — {group}",
             company_name or "",
             [{
-                "columns": [
-                    specs.col("date", "Date", "date"),
-                    specs.col("particulars", "Particulars"),
-                    specs.col("voucher_type", "Voucher Type"),
-                    specs.col("voucher_number", "Voucher No."),
-                    specs.col("debit", "Debit", "amount", blank_zero=True),
-                    specs.col("credit", "Credit", "amount", blank_zero=True),
-                ],
+                "columns": _VOUCHER_EXPORT_COLUMNS,
                 "rows": res.get("rows") or [],
             }],
             period=_period_label(res.get("from_date"), res.get("to_date")),
@@ -1171,14 +1175,7 @@ async def export_account_register_vouchers(
             f"{register['title']} — Vouchers",
             company_name or "",
             [{
-                "columns": [
-                    specs.col("date", "Date", "date"),
-                    specs.col("particulars", "Particulars"),
-                    specs.col("voucher_type", "Voucher Type"),
-                    specs.col("voucher_number", "Voucher No."),
-                    specs.col("debit", "Debit", "amount", blank_zero=True),
-                    specs.col("credit", "Credit", "amount", blank_zero=True),
-                ],
+                "columns": _VOUCHER_EXPORT_COLUMNS,
                 "rows": res.get("rows") or [],
             }],
             period=_period_label(from_date.isoformat(), to_date.isoformat()),

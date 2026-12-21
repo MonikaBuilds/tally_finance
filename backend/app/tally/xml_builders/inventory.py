@@ -116,7 +116,7 @@ def build_stock_item_request(
     if stock_item_name:
         safe_name = tdl_string(stock_item_name)
 
-        filter_xml = f"""
+        filter_xml = """
                         <FILTER>StockItemFilter</FILTER>
         """
 

@@ -242,3 +242,34 @@ async def test_executor_denial_explains_missing_sensitive_data_when_financial_is
         assert "'Financial' data" not in res["message"]
     finally:
         remove_permission_from_user("user-002", SENSITIVE_DATA_PERMISSION)
+
+
+@pytest.mark.asyncio
+async def test_executor_blocks_sensitive_custom_subgroup_ledger(monkeypatch):
+    monkeypatch.setattr(executor, "can_execute_tool", lambda user_id, tool_name: True)
+    monkeypatch.setattr(executor, "user_has_sensitive_data_access", lambda user_id: False)
+    monkeypatch.setattr(
+        "app.tally.service.fetch_ledger_list",
+        AsyncMock(
+            return_value=[
+                {"name": "HDFC Sweep", "parent": "Corporate Bank Accounts"},
+            ]
+        ),
+    )
+    monkeypatch.setattr(
+        "app.tally.service.fetch_group_list",
+        AsyncMock(
+            return_value=[
+                {"name": "Corporate Bank Accounts", "parent": "Bank Accounts"},
+            ]
+        ),
+    )
+
+    res = await executor.execute_tool(
+        "get_ledger_balance",
+        {"ledger_name": "HDFC Sweep", "company_name": "ABC Pvt Ltd"},
+        user_id="user-002",
+    )
+    assert res["success"] is False
+    assert res["source"] == "authorization"
+    assert "Sensitive Data Access" in res["message"]

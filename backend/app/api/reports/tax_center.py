@@ -13,9 +13,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.api.reports.common import (
     _cached_report,
     _check_format,
-    _export_response,
     _safe_name,
+    _spec_response,
 )
+from app.export import report_specs as specs
 from app.security.auth import UserContext, get_authorized_company, get_current_user
 from app.tally.native_reports import fetch_native_balances
 from app.tally.tax_summary import build_tax_center_summary
@@ -100,6 +101,30 @@ async def get_tax_center(
         )
 
 
+_TAX_EXPORT_CONFIGS = {
+    "tds": {
+        "title": "TDS Summary",
+        "filename": "tds_summary",
+        "columns": [
+            specs.col("name", "TDS Ledger"),
+            specs.col("parent", "Group"),
+            specs.col("payable", "Payable (Cr)", "amount", True),
+            specs.col("advance", "Advance / Dr", "amount", True),
+        ],
+    },
+    "gst": {
+        "title": "GST Summary (Output vs Input ITC)",
+        "filename": "gst_summary",
+        "columns": [
+            specs.col("name", "GST Ledger"),
+            specs.col("head", "Tax Head"),
+            specs.col("output", "Output GST (Cr)", "amount", True),
+            specs.col("input_itc", "Input ITC (Dr)", "amount", True),
+        ],
+    },
+}
+
+
 @router.get("/tax-center/export/{file_format}")
 async def export_tax_center(
     file_format: str,
@@ -108,53 +133,22 @@ async def export_tax_center(
     company_name: str | None = Depends(get_authorized_company),
     current_user: UserContext = Depends(get_current_user),
 ):
-    fmt = _check_format(file_format)
+    _check_format(file_format)
     target_date, cache_res = await _load_tax_center(
         as_on=as_on,
         company_name=company_name,
         current_user=current_user,
     )
     data = cache_res.data or {}
-
-    if tab == "tds":
-        tds = data.get("tds") or {}
-        return _export_response(
-            fmt=fmt,
-            filename_base=_safe_name("tds_summary"),
-            spec={
-                "title": "TDS Summary",
-                "company": company_name or "",
-                "period": f"As on {target_date.isoformat()}",
-                "columns": [
-                    {"key": "name", "label": "TDS Ledger", "type": "text"},
-                    {"key": "parent", "label": "Group", "type": "text"},
-                    {"key": "payable", "label": "Payable (Cr)", "type": "amount"},
-                    {"key": "advance", "label": "Advance / Dr", "type": "amount"},
-                ],
-                "rows": tds.get("ledgers") or [],
-            },
-            current_user=current_user,
-            company_name=company_name,
-            report_name="tds_summary",
-        )
-
-    gst = data.get("gst") or {}
-    return _export_response(
-        fmt=fmt,
-        filename_base=_safe_name("gst_summary"),
-        spec={
-            "title": "GST Summary (Output vs Input ITC)",
-            "company": company_name or "",
-            "period": f"As on {target_date.isoformat()}",
-            "columns": [
-                {"key": "name", "label": "GST Ledger", "type": "text"},
-                {"key": "head", "label": "Tax Head", "type": "text"},
-                {"key": "output", "label": "Output GST (Cr)", "type": "amount"},
-                {"key": "input_itc", "label": "Input ITC (Dr)", "type": "amount"},
-            ],
-            "rows": gst.get("ledgers") or [],
-        },
-        current_user=current_user,
-        company_name=company_name,
-        report_name="gst_summary",
+    cfg = _TAX_EXPORT_CONFIGS[tab]
+    section = data.get(tab) or {}
+    spec = specs.spec(
+        cfg["title"],
+        company_name or "",
+        [{
+            "columns": cfg["columns"],
+            "rows": section.get("ledgers") or [],
+        }],
+        period=specs.period_label(as_on=target_date),
     )
+    return _spec_response(file_format, spec, _safe_name(cfg["filename"]))

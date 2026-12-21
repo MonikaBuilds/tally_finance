@@ -102,6 +102,7 @@ def test_tax_center_endpoint():
     try:
         with (
             patch("app.security.permissions.user_has_permission", return_value=True),
+            patch("app.security.export_guard.user_has_permission", return_value=True),
             patch("app.security.permissions.user_has_explicit_permission", return_value=True),
             patch("app.security.user_store.get_user_organization_id", return_value="default"),
             patch("app.api.reports.tax_center.fetch_native_balances", side_effect=fake_balances),
@@ -113,5 +114,17 @@ def test_tax_center_endpoint():
             assert body["success"] is True
             assert body["gst"]["net_payable"] == 846900.0
             assert body["tds"]["status_code"] == "no_ledgers"
+
+            for fmt, content_type in (
+                ("xlsx", "spreadsheetml.sheet"),
+                ("pdf", "application/pdf"),
+            ):
+                for tab in ("gst", "tds"):
+                    exp = client.get(
+                        f"/api/v1/reports/tax-center/export/{fmt}?tab={tab}&as_on=2026-03-31"
+                    )
+                    assert exp.status_code == 200
+                    assert content_type in exp.headers["content-type"]
+                    assert len(exp.content) > 0
     finally:
         app.dependency_overrides.clear()

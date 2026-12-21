@@ -20,7 +20,6 @@ from app.chatbot.date_resolver import (
     resolve_date_range,
     InvalidDateRange,
     resolve_comparison_ranges,
-    get_current_financial_year_range,
 )
 from app.chatbot.session_store import (
     get_session_state,
@@ -35,6 +34,8 @@ from app.chatbot.policy import (
     is_write_request,
 )
 
+
+_DATE_FMT = "%d-%m-%Y"
 
 UNSUPPORTED_MESSAGE = (
     "I can help with read-only Tally financial queries such as "
@@ -646,11 +647,11 @@ async def process_chat_message(
                     and resolved_range.from_date == resolved_range.to_date):
                 arguments.pop("from_date", None)
             else:
-                arguments["from_date"] = resolved_range.from_date.strftime("%d-%m-%Y")
+                arguments["from_date"] = resolved_range.from_date.strftime(_DATE_FMT)
 
             arguments["to_date"] = (
                 resolved_range.to_date.strftime(
-                    "%d-%m-%Y"
+                    _DATE_FMT
                 )
             )
 
@@ -668,25 +669,25 @@ async def process_chat_message(
         if comparison:
             arguments["first_from_date"] = (
                 comparison.first_period.from_date.strftime(
-                    "%d-%m-%Y"
+                    _DATE_FMT
                 )
             )
 
             arguments["first_to_date"] = (
                 comparison.first_period.to_date.strftime(
-                    "%d-%m-%Y"
+                    _DATE_FMT
                 )
             )
 
             arguments["second_from_date"] = (
                 comparison.second_period.from_date.strftime(
-                    "%d-%m-%Y"
+                    _DATE_FMT
                 )
             )
 
             arguments["second_to_date"] = (
                 comparison.second_period.to_date.strftime(
-                    "%d-%m-%Y"
+                    _DATE_FMT
                 )
             )
 
@@ -705,22 +706,22 @@ async def process_chat_message(
         if comparison:
             arguments["current_from_date"] = (
                 comparison.first_period.from_date.strftime(
-                    "%d-%m-%Y"
+                    _DATE_FMT
                 )
             )
             arguments["current_to_date"] = (
                 comparison.first_period.to_date.strftime(
-                    "%d-%m-%Y"
+                    _DATE_FMT
                 )
             )
             arguments["previous_from_date"] = (
                 comparison.second_period.from_date.strftime(
-                    "%d-%m-%Y"
+                    _DATE_FMT
                 )
             )
             arguments["previous_to_date"] = (
                 comparison.second_period.to_date.strftime(
-                    "%d-%m-%Y"
+                    _DATE_FMT
                 )
             )
 

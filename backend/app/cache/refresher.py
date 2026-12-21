@@ -6,7 +6,6 @@ with pre-flight connectivity checks and staggered request throttling.
 
 import asyncio
 import logging
-from datetime import date
 from typing import Optional
 
 from app.cache.config import cache_settings

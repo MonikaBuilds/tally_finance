@@ -35,7 +35,6 @@ from app.tally.xml_builders import (
     build_inventory_register_request,
     build_stock_item_list_request,
     build_chatbot_ledger_request,
-    build_stock_group_items_request,
     build_inventory_voucher_detail_request,
     build_register_vouchers_request,
 )
@@ -58,7 +57,6 @@ from app.tally.parsers import (
     parse_stock_categories,
     parse_godowns,
     parse_stock_movement,
-    parse_inventory_register,
     parse_inventory_register_summary,
     parse_stock_valuation,
     parse_negative_stock,
@@ -85,7 +83,6 @@ from app.tally.parsers.stock_item_ledger import (
 from app.tally.parsers.inventory_summary import (
     build_godown_balances,
     build_hierarchy_summary,
-    month_starts,
     movement_effect,
     parse_item_godown_openings,
     pick_default_godown,

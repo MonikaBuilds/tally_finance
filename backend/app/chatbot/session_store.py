@@ -10,11 +10,9 @@ Tracks the user's active financial session state:
 - last_answer
 """
 
-from datetime import datetime, timezone
-import json
 import logging
 import time
-from typing import Any, Optional
+from typing import Any
 
 from app.cache.manager import cache_manager
 

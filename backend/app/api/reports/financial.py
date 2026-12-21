@@ -5,11 +5,9 @@ Financial reports router: Profit & Loss, Balance Sheet, Trial Balance, Group Sum
 import logging
 import re
 import sys
-from datetime import date, timedelta
-from typing import Any
+from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import Response
 
 from app.security.auth import (
     UserContext,
@@ -22,16 +20,10 @@ from app.api.reports.common import (
     _cached_report,
     _check_format,
     _safe_name,
-    _spec_response,
     _export_response,
     _period_label,
     _as_rows,
-    _pl_rows_to_two_columns,
-    _fmt_period,
     _check_period,
-    PROFIT_LOSS_COLUMNS,
-    TRIAL_BALANCE_COLUMNS,
-    BALANCE_SHEET_COLUMNS,
 )
 
 from app.tally.service import (
@@ -47,6 +39,8 @@ from app.tally.service import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+_INVALID_PERIOD_ERROR = "from_date cannot be later than to_date"
 
 def _get_fetcher(name, default):
     reports_mod = sys.modules.get("app.api.reports")
@@ -89,7 +83,7 @@ async def get_profit_loss_report(
     if from_date and to_date and from_date > to_date:
         raise HTTPException(
             status_code=400,
-            detail="from_date cannot be later than to_date",
+            detail=_INVALID_PERIOD_ERROR,
         )
 
     async def _fetch():
@@ -276,7 +270,7 @@ async def get_group_summary_report(
     if from_date and to_date and from_date > to_date:
         raise HTTPException(
             status_code=400,
-            detail="from_date cannot be later than to_date",
+            detail=_INVALID_PERIOD_ERROR,
         )
 
     async def _fetch():
@@ -459,7 +453,7 @@ async def get_trial_balance_report(
     if from_date and to_date and from_date > to_date:
         raise HTTPException(
             status_code=400,
-            detail="from_date cannot be later than to_date",
+            detail=_INVALID_PERIOD_ERROR,
         )
 
     async def _fetch():
@@ -518,7 +512,7 @@ async def export_trial_balance_report(
     if from_date and to_date and from_date > to_date:
         raise HTTPException(
             status_code=400,
-            detail="from_date cannot be later than to_date",
+            detail=_INVALID_PERIOD_ERROR,
         )
 
     async def _fetch():
@@ -555,19 +549,6 @@ async def export_trial_balance_report(
 
     rows = _as_rows(report)
 
-    # See parse_group_summary in parsers/financial.py: Tally's own
-    # footer sums the magnitude of each row, not the signed value, so
-    # a negative ("(-)") row still adds its full amount to the total.
-    total_debit = sum(
-        abs(row.get("debit") or 0)
-        for row in rows
-    )
-
-    total_credit = sum(
-        abs(row.get("credit") or 0)
-        for row in rows
-    )
-
     return _export_response(
         file_format=file_format,
         company_name=company_name,
@@ -603,7 +584,7 @@ async def get_trial_balance_purchase_bills_pending(
     if from_date and to_date and from_date > to_date:
         raise HTTPException(
             status_code=400,
-            detail="from_date cannot be later than to_date",
+            detail=_INVALID_PERIOD_ERROR,
         )
 
     async def _fetch():
@@ -797,7 +778,7 @@ async def get_balance_sheet_report(
     if from_date and to_date and from_date > to_date:
         raise HTTPException(
             status_code=400,
-            detail="from_date cannot be later than to_date",
+            detail=_INVALID_PERIOD_ERROR,
         )
 
     async def _fetch():
@@ -863,7 +844,7 @@ async def export_balance_sheet_report(
     if from_date and to_date and from_date > to_date:
         raise HTTPException(
             status_code=400,
-            detail="from_date cannot be later than to_date",
+            detail=_INVALID_PERIOD_ERROR,
         )
 
     async def _fetch():

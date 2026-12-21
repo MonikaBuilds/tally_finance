@@ -300,9 +300,9 @@ async def _is_sensitive_ledger(
     # of Bank/Cash/Tax/Expense/Income groups are also gated.
     group_parents: dict[str, str] = {}
     try:
-        from app.tally.service import fetch_group_summary
+        from app.tally.service import fetch_group_list
 
-        groups = await fetch_group_summary(company_name=company_name)
+        groups = await fetch_group_list(company_name=company_name)
         if isinstance(groups, list):
             for group in groups:
                 if isinstance(group, dict) and group.get("name"):

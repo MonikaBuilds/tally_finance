@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { RefreshCw, Search } from 'lucide-react'
 
@@ -12,8 +12,7 @@ import ExportButtons from '../components/common/ExportButtons'
 import FinancialYearPresets from '../components/common/FinancialYearPresets'
 import { formatAmount } from '../utils/stockFormat'
 import { canOpen, readCurrentUser } from '../utils/permissions'
-import { getStoredSelectedCompany, normalizeCompanyName } from '../utils/companySelection'
-import { shouldResetDateOnCompanySwitch } from '../utils/companyDateState'
+import { useCompanyScopedDate } from '../hooks/useCompanyScopedDate'
 import { resolveRegisterDisplay } from '../utils/accountRegisterColumns'
 import { useCompanyFinancialYear } from './trialBalance/useCompanyFinancialYear'
 
@@ -108,45 +107,24 @@ const CASH_BANK_COMPANY_KEY = 'tfi.dateCompany.cashBank'
 
 function CashBankTab() {
   const navigate = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
   const companyFy = useCompanyFinancialYear()
-  const [selectedCompany, setSelectedCompany] = useState(() => getStoredSelectedCompany())
   const canOpenLedger = canOpen(readCurrentUser(), '/reports/ledger')
-  const asOf = searchParams.get('to') || companyFy?.to || ''
+  const {
+    urlValue: urlTo,
+    value: asOf,
+    draftValue: draftAsOf,
+    setDraftValue: setDraftAsOf,
+    updateParams,
+  } = useCompanyScopedDate({
+    storageKey: CASH_BANK_COMPANY_KEY,
+    paramName: 'to',
+    fallbackDate: companyFy?.to || '',
+  })
   const fromDate = companyFy?.from || ''
-  const [draftAsOf, setDraftAsOf] = useState(null)
 
-  useEffect(() => {
-    function handleCompanyChanged(event) {
-      setDraftAsOf(null)
-      setSelectedCompany(
-        normalizeCompanyName(event?.detail?.company) ?? getStoredSelectedCompany()
-      )
-    }
-    window.addEventListener('tfi:company-changed', handleCompanyChanged)
-    return () => window.removeEventListener('tfi:company-changed', handleCompanyChanged)
-  }, [])
+  const applyAsOf = (value) => updateParams({ to: value })
 
-  useEffect(() => {
-    if (!shouldResetDateOnCompanySwitch(CASH_BANK_COMPANY_KEY, selectedCompany)) {
-      return
-    }
-    setDraftAsOf(null)
-    if (searchParams.has('to')) {
-      const next = new URLSearchParams(searchParams)
-      next.delete('to')
-      setSearchParams(next, { replace: true })
-    }
-  }, [selectedCompany, searchParams, setSearchParams])
-
-  const applyAsOf = (value) => {
-    const next = new URLSearchParams(searchParams)
-    if (value) next.set('to', value)
-    else next.delete('to')
-    setSearchParams(next)
-  }
-
-  const hasReadyPeriod = Boolean(companyFy?.ready) || isCompleteDate(searchParams.get('to'))
+  const hasReadyPeriod = Boolean(companyFy?.ready) || isCompleteDate(urlTo)
   const params = { to_date: isCompleteDate(asOf) ? asOf : undefined }
   const { data: response, loading, error, refresh } = useFetch(
     hasReadyPeriod ? `/reports/account-books/cash-bank${toQuery(params)}` : null
@@ -233,21 +211,7 @@ function CashBankTab() {
             columns={columns}
             rows={rows}
             emptyMessage="No Cash or Bank ledgers found in Tally."
-            isRowClickable={(row) => !row.is_group && Boolean(row.name)}
-            onRowClick={
-              canOpenLedger
-                ? (row) => {
-                    if (row.is_group || !row.name) return
-                    navigate(
-                      `/reports/ledger${toQuery({
-                        ledger: row.name,
-                        from: companyFy?.from || undefined,
-                        to: asOf || companyFy?.to || undefined,
-                      })}`
-                    )
-                  }
-                : undefined
-            }
+            isRowClickable={(row) => Boolean(row.name) && (row.is_group || canOpenLedger)}
             onRowClick={(row) => {
               if (!row.name) return
               if (row.is_group) {
@@ -260,6 +224,7 @@ function CashBankTab() {
                 )
                 return
               }
+              if (!canOpenLedger) return
               navigate(
                 `/reports/account-books/ledger${toQuery({
                   ledger: row.name,

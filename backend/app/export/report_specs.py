@@ -619,7 +619,6 @@ def stock_item_vouchers_spec(response, item, godown, company, period):
 
 
 def stock_item_bills_pending_spec(result, item, company, period):
-    unit = ""
     rows = result.get("report") or result.get("rows") or []
     details = result.get("details") or []
     out = []

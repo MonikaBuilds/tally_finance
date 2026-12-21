@@ -4,11 +4,9 @@ Ledgers reports router: Ledger reports, voucher detail, ledger lists.
 
 import logging
 import sys
-from datetime import date, datetime
-from typing import Any
+from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import Response
 
 from app.security.auth import (
     UserContext,
@@ -22,12 +20,8 @@ from app.api.reports.common import (
     _cached_report,
     _check_format,
     _safe_name,
-    _spec_response,
     _export_response,
     _period_label,
-    _as_rows,
-    _fmt_period,
-    _check_period,
     LEDGER_COLUMNS,
 )
 
@@ -38,7 +32,6 @@ from app.tally.service import (
     fetch_day_book as _real_fetch_day_book,
     fetch_companies as _real_fetch_companies,
 )
-from app.tally.parsers.ledger import financial_year_bounds
 from app.tally.parsers.day_book import (
     filter_day_book,
     pick_default_day,

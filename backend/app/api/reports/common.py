@@ -5,7 +5,7 @@ Shared constants, columns, and export/caching helper utilities for reports.
 import logging
 import re
 import sys
-from datetime import date, timedelta
+from datetime import date
 from typing import Any, Awaitable, Callable, TypeVar
 
 from fastapi import HTTPException
