@@ -96,13 +96,7 @@ def period_mismatch_reason(native_pl):
     )
 
 
-AGEING_BUCKETS = (
-    ("not_due", "Not yet due"),
-    ("1_30", "1–30 days"),
-    ("31_60", "31–60 days"),
-    ("61_90", "61–90 days"),
-    ("over_90", "Over 90 days"),
-)
+from app.financial.outstanding_insights import AGEING_BUCKETS
 
 
 def ageing(bills):

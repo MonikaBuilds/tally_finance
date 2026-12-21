@@ -9183,3 +9183,336 @@ textarea {
   color: var(--text-muted);
   font-size: 13.5px;
 }
+
+/* ==========================================================
+   Upgraded Receivables / Payables (Ageing, Credit Limits, Party Statement)
+   ========================================================== */
+
+.bills-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.bills-toolbar--compact {
+  margin-bottom: 10px;
+}
+
+.bills-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.bills-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 240px;
+  max-width: 360px;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+
+.bills-search-input {
+  width: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text-h);
+  font-size: 13px;
+}
+
+.bills-sort-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bills-sort-label {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.bills-select {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-h);
+  font-size: 13px;
+}
+
+.bills-bucket-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bills-bucket-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.bills-bucket-pill:hover {
+  background: var(--surface-hover);
+}
+
+.bills-bucket-pill.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.bills-bucket-pill.is-critical:not(.is-active) {
+  border-color: color-mix(in srgb, var(--negative) 30%, transparent);
+  color: var(--negative);
+}
+
+.bills-bucket-pill.is-breach:not(.is-active) {
+  border-color: color-mix(in srgb, var(--warning) 35%, transparent);
+  color: var(--warning);
+}
+
+.bills-bucket-count {
+  padding: 0 6px;
+  border-radius: 15px;
+  background: var(--surface-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bills-party-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.outstanding-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 15px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.outstanding-badge--due {
+  background: var(--positive-soft);
+  color: var(--positive);
+}
+
+.outstanding-badge--warn {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.outstanding-badge--overdue {
+  background: color-mix(in srgb, var(--negative-soft) 75%, var(--warning-soft));
+  color: var(--negative);
+}
+
+.outstanding-badge--critical {
+  background: var(--negative-soft);
+  color: var(--negative);
+  border: 1px solid color-mix(in srgb, var(--negative) 32%, transparent);
+}
+
+.outstanding-badge--neutral {
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+
+.bill-row--critical-90 td {
+  background: color-mix(in srgb, var(--negative-soft) 45%, var(--surface));
+}
+
+.bill-row--critical-90 td:first-child {
+  box-shadow: inset 3px 0 0 var(--negative);
+}
+
+.bills-statement-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.credit-alerts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.credit-alert-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--negative) 28%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--negative-soft) 55%, var(--surface));
+}
+
+.credit-alert-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.credit-alert-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--negative);
+}
+
+.credit-alert-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.credit-alert-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.credit-limit-info-note {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.party-statement-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.is-danger-text {
+  color: var(--negative);
+}
+
+.statement-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.52);
+}
+
+.statement-modal {
+  width: min(860px, 100%);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+.statement-modal-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.statement-modal-title {
+  margin: 0;
+  font-size: 17px;
+  color: var(--text-h);
+}
+
+.statement-modal-subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.statement-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.statement-modal-close {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 15px;
+}
+
+.statement-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  padding: 14px 20px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.statement-summary-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.statement-summary-item strong {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  color: var(--text-h);
+}
+
+.statement-modal-body {
+  padding: 16px 20px;
+  overflow-y: auto;
+}
+
+.statement-empty {
+  color: var(--text-muted);
+  font-size: 13.5px;
+}

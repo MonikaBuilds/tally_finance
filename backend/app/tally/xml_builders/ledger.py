@@ -52,6 +52,7 @@ def build_ledger_list_request(
                             PARENT,
                             OPENINGBALANCE,
                             CLOSINGBALANCE,
+                            CREDITLIMIT,
                             GUID
                         </FETCH>
 

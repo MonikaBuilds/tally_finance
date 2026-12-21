@@ -91,6 +91,15 @@ def parse_ledger_list(xml_response: str) -> dict:
             ledger.findtext("CLOSINGBALANCE")
         )
 
+        raw_credit_limit = to_optional_float(
+            ledger.findtext("CREDITLIMIT")
+        )
+        credit_limit = (
+            round(raw_credit_limit, 2)
+            if raw_credit_limit is not None and raw_credit_limit > 0
+            else None
+        )
+
         ledgers.append(
             {
                 "name": name,
@@ -108,6 +117,9 @@ def parse_ledger_list(xml_response: str) -> dict:
                     if closing_balance is not None
                     else None
                 ),
+
+                # Credit limit directly from Tally's Ledger master; never inferred if blank/unset.
+                "credit_limit": credit_limit,
 
                 "guid": (
                     ledger.findtext("GUID")

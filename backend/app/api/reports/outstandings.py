@@ -35,6 +35,7 @@ from app.tally.service import (
     fetch_bill_allocations as _real_fetch_bill_allocations,
     fetch_bills_receivable as _real_fetch_bills_receivable,
     fetch_bills_payable as _real_fetch_bills_payable,
+    fetch_ledger_list as _real_fetch_ledger_list,
 )
 
 from app.financial.service import (
@@ -46,6 +47,7 @@ from app.financial.service import (
     build_payables_from_tally_report,
     build_pending_invoices_from_reports,
 )
+from app.financial.outstanding_insights import enrich_outstanding_with_insights
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +66,9 @@ async def fetch_bills_receivable(*args, **kwargs):
 async def fetch_bills_payable(*args, **kwargs):
     return await _get_fetcher("fetch_bills_payable", _real_fetch_bills_payable)(*args, **kwargs)
 
+async def fetch_ledger_list(*args, **kwargs):
+    return await _get_fetcher("fetch_ledger_list", _real_fetch_ledger_list)(*args, **kwargs)
+
 
 async def _fetch_bill_allocations(
     company_name: str | None,
@@ -78,6 +83,28 @@ async def _fetch_bill_allocations(
     if to_date is not None:
         kwargs["to_date"] = to_date
     return await fetch_bill_allocations(**kwargs)
+
+
+async def _fetch_ledger_credit_limits(
+    company_name: str | None,
+    *,
+    bills_fetcher_name: str,
+    real_bills_fetcher,
+):
+    """
+    Fetch ledger master records from Tally so CREDITLIMIT can be compared
+    against outstanding balances. Fails softly (returns None) so missing
+    ledger metadata or test mocks never break Receivables/Payables.
+    """
+    bills_mocked = _get_fetcher(bills_fetcher_name, real_bills_fetcher) is not real_bills_fetcher
+    ledgers_mocked = _get_fetcher("fetch_ledger_list", _real_fetch_ledger_list) is not _real_fetch_ledger_list
+    if bills_mocked and not ledgers_mocked:
+        return None
+    try:
+        return await fetch_ledger_list(company_name=company_name)
+    except Exception as exc:
+        logger.warning("Ledger credit-limit lookup skipped: %r", exc)
+        return None
 
 
 async def _fetch_outstanding_report(
@@ -96,7 +123,24 @@ async def _fetch_outstanding_report(
         to_date=as_on,
     )
     outstanding = build_outstanding_summary(allocations)
-    return builder(tally_bills, outstanding)
+    report_data = builder(tally_bills, outstanding)
+
+    bills_name = (
+        "fetch_bills_receivable"
+        if bills_fetcher is fetch_bills_receivable
+        else "fetch_bills_payable"
+    )
+    real_bills = (
+        _real_fetch_bills_receivable
+        if bills_fetcher is fetch_bills_receivable
+        else _real_fetch_bills_payable
+    )
+    ledgers = await _fetch_ledger_credit_limits(
+        company_name,
+        bills_fetcher_name=bills_name,
+        real_bills_fetcher=real_bills,
+    )
+    return enrich_outstanding_with_insights(report_data, ledgers=ledgers)
 
 BILL_ALLOCATIONS_COLUMNS = [
     {"key": "bill_date", "label": "Date"},

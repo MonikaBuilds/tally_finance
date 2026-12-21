@@ -928,6 +928,32 @@
   color: var(--positive);
 }
 
+.db-chip--critical {
+  background: var(--negative-soft);
+  color: var(--negative);
+  font-weight: 600;
+  border: 1px solid color-mix(in srgb, var(--negative) 32%, transparent);
+}
+
+.db-party-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.db-party-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.db-party-card.is-critical-90 {
+  border-color: color-mix(in srgb, var(--negative) 28%, transparent);
+  background: color-mix(in srgb, var(--negative-soft) 45%, var(--surface));
+}
+
 /* ---------- Sales vs purchases chart ---------- */
 
 .db-chart {
