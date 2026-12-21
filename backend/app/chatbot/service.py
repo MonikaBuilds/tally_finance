@@ -837,7 +837,11 @@ async def process_chat_message(
         )
         failure_suggestions = (
             ["What about this FY?", "What about last FY?", "What about last month?"]
-            if tool_name in DATE_AWARE_TOOLS and "No Profit & Loss entries" in str(error_answer)
+            if tool_name in DATE_AWARE_TOOLS
+            and (
+                "No Profit & Loss entries" in str(error_answer)
+                or "No figures are shown" in str(error_answer)
+            )
             else []
         )
 

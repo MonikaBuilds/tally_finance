@@ -222,3 +222,89 @@ def test_voucher_clarification_summary_counts_from_tally_collections():
             ]
     finally:
         app.dependency_overrides.clear()
+
+
+def test_account_registers_single_source_of_truth_and_export_columns():
+    from app.api.reports.account_books import (
+        ACCOUNT_REGISTERS,
+        AMOUNT_REGISTERS,
+    )
+    from app.export import report_specs as specs
+
+    assert AMOUNT_REGISTERS == {
+        key for key, cfg in ACCOUNT_REGISTERS.items() if cfg.get("show_amounts")
+    }
+
+    app.dependency_overrides[get_current_user] = _mock_user
+    app.dependency_overrides[get_authorized_company] = lambda: "ABC Pvt Ltd"
+
+    mock_vouchers = [
+        {
+            "date": "2025-05-10",
+            "party": "Customer A",
+            "particulars": "Customer A",
+            "voucher_type": "Sales",
+            "voucher_number": "INV-1",
+            "debit": 15000.0,
+            "credit": None,
+            "amount": 15000.0,
+            "guid": "s-1",
+            "is_cancelled": False,
+            "is_optional": False,
+        }
+    ]
+
+    try:
+        with (
+            patch.object(cache_settings, "REDIS_CACHE_ENABLED", False),
+            patch("app.security.permissions.user_has_permission", return_value=True),
+            patch("app.security.permissions.user_has_explicit_permission", return_value=True),
+            patch("app.security.user_store.get_user_organization_id", return_value="default"),
+            patch("app.api.reports.account_books._fetch_register_vouchers", AsyncMock(return_value=mock_vouchers)),
+        ):
+            client = TestClient(app)
+            sales_res = client.get(
+                "/api/v1/reports/account-books/registers/sales?from_date=2025-04-01&to_date=2026-03-31"
+            )
+            assert sales_res.status_code == 200
+            sales_body = sales_res.json()
+            assert sales_body["show_amounts"] is True
+            assert [col["key"] for col in sales_body["columns"]] == [
+                "month",
+                "debit",
+                "credit",
+                "closing_balance",
+            ]
+
+            sales_spec = specs.register_months_spec(
+                "Sales Register", sales_body, "ABC Pvt Ltd", "01-04-2025 to 31-03-2026"
+            )
+            assert [c["key"] for c in sales_spec["sections"][0]["columns"]] == [
+                "month",
+                "debit",
+                "credit",
+                "closing_balance",
+            ]
+
+            contra_res = client.get(
+                "/api/v1/reports/account-books/registers/contra?from_date=2025-04-01&to_date=2026-03-31"
+            )
+            assert contra_res.status_code == 200
+            contra_body = contra_res.json()
+            assert contra_body["show_amounts"] is False
+            assert [col["key"] for col in contra_body["columns"]] == [
+                "month",
+                "total_vouchers",
+                "cancelled_vouchers",
+            ]
+
+            contra_spec = specs.register_months_spec(
+                "Contra Register", contra_body, "ABC Pvt Ltd", "01-04-2025 to 31-03-2026"
+            )
+            assert [c["key"] for c in contra_spec["sections"][0]["columns"]] == [
+                "month",
+                "total_vouchers",
+                "cancelled_vouchers",
+            ]
+    finally:
+        app.dependency_overrides.clear()

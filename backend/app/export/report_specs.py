@@ -661,12 +661,47 @@ def stock_item_bills_pending_spec(result, item, company, period):
 # Registers
 # ----------------------------------------------------------------------
 
+def _signed_register_balance(amount, balance_type):
+    if amount is None or amount == 0:
+        return None
+    val = float(amount)
+    return -abs(val) if str(balance_type or "").strip().lower() == "cr" else abs(val)
+
+
 def register_months_spec(title, result, company, period):
-    columns = [col("month", "Particulars"), col("total_vouchers", "Total Vouchers", "int"),
-               col("cancelled_vouchers", "(cancelled)", "int", True)]
-    totals = [{"month": "Grand Total", "total_vouchers": result.get("grand_total", 0),
-               "cancelled_vouchers": result.get("grand_total_cancelled", 0)}]
-    return spec(title, company, [{"columns": columns, "rows": result.get("rows", result.get("report", [])),
+    raw_rows = result.get("rows", result.get("report", [])) or []
+    if result.get("show_amounts"):
+        columns = [
+            col("month", "Particulars"),
+            col("debit", "Debit", "amount", True),
+            col("credit", "Credit", "amount", True),
+            col("closing_balance", "Closing Balance", "balance"),
+        ]
+        rows = [
+            {
+                **r,
+                "closing_balance": _signed_register_balance(
+                    r.get("closing_balance"), r.get("balance_type")
+                ),
+            }
+            for r in raw_rows
+        ]
+        totals = [{
+            "month": "Grand Total",
+            "debit": result.get("grand_total_debit", 0),
+            "credit": result.get("grand_total_credit", 0),
+            "closing_balance": _signed_register_balance(
+                result.get("grand_closing_balance"),
+                result.get("grand_balance_type"),
+            ),
+        }]
+    else:
+        columns = [col("month", "Particulars"), col("total_vouchers", "Total Vouchers", "int"),
+                   col("cancelled_vouchers", "(cancelled)", "int", True)]
+        rows = raw_rows
+        totals = [{"month": "Grand Total", "total_vouchers": result.get("grand_total", 0),
+                   "cancelled_vouchers": result.get("grand_total_cancelled", 0)}]
+    return spec(title, company, [{"columns": columns, "rows": rows,
                                   "totals": totals}], period=period)
 
 

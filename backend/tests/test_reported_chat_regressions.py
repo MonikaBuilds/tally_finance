@@ -21,6 +21,10 @@ from app.tally import service as tally_service
     ('revenue on 15-08-2025', date(2025, 8, 15), date(2025, 8, 15)),
     ('revenue in August 2025', date(2025, 8, 1), date(2025, 8, 31)),
     ('from 1 April 2025 to 31 March 2026', date(2025, 4, 1), date(2026, 3, 31)),
+    ('from 01 Apr 2026 to 19 Nov 2026', date(2026, 4, 1), date(2026, 11, 19)),
+    ('from 01-Apr-2026 to 19-Nov-2026', date(2026, 4, 1), date(2026, 11, 19)),
+    ('revenue on 15 Aug 2025', date(2025, 8, 15), date(2025, 8, 15)),
+    ('revenue in Nov 2026', date(2026, 11, 1), date(2026, 11, 30)),
     ('from 2025-04-01 to 2026-03-31', date(2025, 4, 1), date(2026, 3, 31)),
     ('FY 2025-26', date(2025, 4, 1), date(2026, 3, 31)),
 ])
@@ -304,3 +308,33 @@ def test_trial_balance_footer_is_labelled_as_a_sum_of_native_rows():
     answer=format_tool_response("get_trial_balance",result)
     assert "derived from displayed rows" in answer
     assert "Cash" in answer and "Bank" in answer
+
+
+@pytest.mark.asyncio
+async def test_abbreviated_month_range_refuses_tally_period_mismatch(monkeypatch):
+    from pathlib import Path
+    from app.tally import native_reports
+
+    fixtures = Path(__file__).parent / "fixtures" / "tally_abc"
+
+    async def fake_send(xml, *args, **kwargs):
+        name = "pl_fy2526.html" if "$$SysName:HTML" in xml else "pl_fy2526.xml"
+        return (fixtures / name).read_text(encoding="utf-8")
+
+    monkeypatch.setattr(native_reports._client, "send_xml", fake_send)
+    monkeypatch.setattr("app.chatbot.executor.can_execute_tool", lambda *_, **__: True)
+
+    result = await service.process_chat_message(
+        "What is revenue from 01 Apr 2026 to 19 Nov 2026?",
+        company_name="ABC Pvt Ltd",
+    )
+
+    assert result["success"] is False
+    assert "01 Apr 2026 – 19 Nov 2026" in result["answer"]
+    assert "No figures are shown" in result["answer"]
+    assert "74,10,000" not in result["answer"]
+    assert result["suggestions"] == [
+        "What about this FY?",
+        "What about last FY?",
+        "What about last month?",
+    ]

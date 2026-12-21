@@ -42,7 +42,8 @@ async def _load_tax_center(
 
     async def _fetch():
         ledgers = await fetch_native_balances("ledger", company_name, target_date)
-        return build_tax_center_summary(ledgers=ledgers, as_of=target_date)
+        groups = await fetch_native_balances("group", company_name, target_date)
+        return build_tax_center_summary(ledgers=ledgers, as_of=target_date, groups=groups)
 
     cache_res = await _cached_report(
         report_name="tax_center",

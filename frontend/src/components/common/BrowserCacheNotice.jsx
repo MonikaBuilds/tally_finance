@@ -3,6 +3,7 @@ import {
   getStaleBrowserCacheEntries,
   subscribeToBrowserCacheStatus,
 } from '../../utils/browserCache'
+import { getBrowserCacheNoticeState } from '../../utils/browserCacheNotice'
 
 function BrowserCacheNotice() {
   const [entries, setEntries] = useState(getStaleBrowserCacheEntries)
@@ -12,20 +13,16 @@ function BrowserCacheNotice() {
     return subscribeToBrowserCacheStatus(refreshEntries)
   }, [])
 
-  if (!entries.length) return null
-
-  const timestamps = entries
-    .map((entry) => entry.cachedAt)
-    .filter(Number.isFinite)
-  const timestamp = timestamps.length
-    ? new Date(Math.min(...timestamps)).toLocaleString()
-    : null
-  const refreshing = entries.some((entry) => entry.refreshing)
-  if (refreshing) return null
+  const notice = getBrowserCacheNoticeState(entries)
+  if (!notice) return null
 
   return (
-    <div className="browser-cache-notice" role="status">
-      {`Tally could not refresh this report. Showing saved data${timestamp ? ` from ${timestamp}` : ''}.`}
+    <div
+      className={`browser-cache-notice${notice.variant === 'refreshing' ? ' browser-cache-notice--refreshing' : ''}`}
+      role="status"
+      aria-live="polite"
+    >
+      {notice.message}
     </div>
   )
 }

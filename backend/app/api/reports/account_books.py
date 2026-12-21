@@ -53,14 +53,62 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 ACCOUNT_REGISTERS = {
-    "contra": {"title": "Contra Register", "voucher_type": "Contra", "filename": "contra_register"},
-    "payment": {"title": "Payment Register", "voucher_type": "Payment", "filename": "payment_register"},
-    "receipt": {"title": "Receipt Register", "voucher_type": "Receipt", "filename": "receipt_register"},
-    "sales": {"title": "Sales Register", "voucher_type": "Sales", "filename": "sales_register"},
-    "purchase": {"title": "Purchase Register", "voucher_type": "Purchase", "filename": "purchase_register"},
-    "journal": {"title": "Journal Register", "voucher_type": "Journal", "filename": "journal_register"},
-    "debit-note": {"title": "Debit Note Register", "voucher_type": "Debit Note", "filename": "debit_note_register"},
-    "credit-note": {"title": "Credit Note Register", "voucher_type": "Credit Note", "filename": "credit_note_register"},
+    "contra": {
+        "title": "Contra Register",
+        "voucher_type": "Contra",
+        "filename": "contra_register",
+        "show_amounts": False,
+        "swap_sides": False,
+    },
+    "payment": {
+        "title": "Payment Register",
+        "voucher_type": "Payment",
+        "filename": "payment_register",
+        "show_amounts": False,
+        "swap_sides": False,
+    },
+    "receipt": {
+        "title": "Receipt Register",
+        "voucher_type": "Receipt",
+        "filename": "receipt_register",
+        "show_amounts": False,
+        "swap_sides": False,
+    },
+    "sales": {
+        "title": "Sales Register",
+        "voucher_type": "Sales",
+        "filename": "sales_register",
+        "show_amounts": True,
+        "swap_sides": True,
+    },
+    "purchase": {
+        "title": "Purchase Register",
+        "voucher_type": "Purchase",
+        "filename": "purchase_register",
+        "show_amounts": True,
+        "swap_sides": True,
+    },
+    "journal": {
+        "title": "Journal Register",
+        "voucher_type": "Journal",
+        "filename": "journal_register",
+        "show_amounts": False,
+        "swap_sides": False,
+    },
+    "debit-note": {
+        "title": "Debit Note Register",
+        "voucher_type": "Debit Note",
+        "filename": "debit_note_register",
+        "show_amounts": False,
+        "swap_sides": True,
+    },
+    "credit-note": {
+        "title": "Credit Note Register",
+        "voucher_type": "Credit Note",
+        "filename": "credit_note_register",
+        "show_amounts": False,
+        "swap_sides": True,
+    },
 }
 
 CASH_BANK_COLUMNS = [
@@ -79,14 +127,22 @@ GROUP_VOUCHER_COLUMNS = [
     {"key": "credit", "label": "Credit", "align": "right"},
 ]
 
-# Registers Tally shows with Debit / Credit / Closing Balance. The others
-# show Total Vouchers and (cancelled).
-AMOUNT_REGISTERS = {"sales", "purchase"}
+# Derived single source of truth for registers displaying Debit / Credit / Closing Balance.
+AMOUNT_REGISTERS = frozenset(
+    key for key, cfg in ACCOUNT_REGISTERS.items() if cfg.get("show_amounts")
+)
 
 ACCOUNT_REGISTER_COLUMNS = [
     {"key": "month", "label": "Particulars"},
     {"key": "total_vouchers", "label": "Total Vouchers", "align": "right"},
     {"key": "cancelled_vouchers", "label": "(cancelled)", "align": "right"},
+]
+
+ACCOUNT_AMOUNT_REGISTER_COLUMNS = [
+    {"key": "month", "label": "Particulars"},
+    {"key": "debit", "label": "Debit", "align": "right"},
+    {"key": "credit", "label": "Credit", "align": "right"},
+    {"key": "closing_balance", "label": "Closing Balance", "align": "right"},
 ]
 
 
@@ -894,7 +950,7 @@ async def get_account_register(
             force_refresh=force_refresh,
             refresh=refresh,
         )
-        swap_sides = register_key in {"sales", "purchase", "debit-note", "credit-note"}
+        swap_sides = bool(register.get("swap_sides"))
         normalized = [
             {
                 "date": v.get("date"),
@@ -951,11 +1007,19 @@ async def get_account_register(
             ttl_name="day_book",
         )
         data = cache_res.data or {}
+        show_amounts = bool(register.get("show_amounts"))
+        columns = (
+            ACCOUNT_AMOUNT_REGISTER_COLUMNS
+            if show_amounts
+            else ACCOUNT_REGISTER_COLUMNS
+        )
         return {
             "success": True,
             "report_name": register["title"],
             "register_key": register_key,
             "voucher_type": register["voucher_type"],
+            "show_amounts": show_amounts,
+            "columns": columns,
             "source": cache_res.source,
             "is_stale": cache_res.is_stale,
             "cached_at": cache_res.cached_at,

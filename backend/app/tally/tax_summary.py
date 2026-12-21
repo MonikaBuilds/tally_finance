@@ -28,6 +28,29 @@ TDS_PARENT_GROUPS: frozenset[str] = frozenset({
     "provisions",
 })
 DUTIES_AND_TAXES_GROUP = "duties & taxes"
+GST_PARENT_GROUPS: frozenset[str] = frozenset({DUTIES_AND_TAXES_GROUP})
+
+
+def resolve_duties_and_taxes_groups(
+    groups: list[dict[str, Any]] | None = None,
+) -> frozenset[str]:
+    """
+    Return "duties & taxes" plus any user-created sub-groups underneath it.
+    """
+    allowed = {DUTIES_AND_TAXES_GROUP}
+    if not groups:
+        return frozenset(allowed)
+
+    changed = True
+    while changed:
+        changed = False
+        for group in groups:
+            name = (group.get("name") or "").strip().casefold()
+            parent = (group.get("parent") or "").strip().casefold()
+            if name and parent in allowed and name not in allowed:
+                allowed.add(name)
+                changed = True
+    return frozenset(allowed)
 
 
 def classify_gst_head(ledger_name: str) -> str:
@@ -46,9 +69,20 @@ def is_tds_ledger(ledger_name: str, parent_group: str) -> bool:
     return TDS_KEYWORD in name_lower and parent_lower in TDS_PARENT_GROUPS
 
 
-def is_gst_ledger(ledger_name: str, parent_group: str) -> bool:
-    """Return True if a ledger is a GST account (excluding TDS ledgers)."""
+def is_gst_ledger(
+    ledger_name: str,
+    parent_group: str,
+    duties_groups: frozenset[str] | set[str] | None = None,
+) -> bool:
+    """
+    Return True if a ledger is a GST account under Duties & Taxes (or a sub-group
+    under Duties & Taxes), excluding TDS ledgers and non-tax expense/party accounts.
+    """
     if is_tds_ledger(ledger_name, parent_group):
+        return False
+    parent_lower = (parent_group or "").strip().casefold()
+    allowed_parents = duties_groups if duties_groups is not None else GST_PARENT_GROUPS
+    if parent_lower not in allowed_parents:
         return False
     name_lower = (ledger_name or "").strip().casefold()
     return any(keyword in name_lower for keyword in GST_KEYWORDS)
@@ -67,11 +101,13 @@ def _signed_amount(ledger: dict[str, Any]) -> float:
 def build_tax_center_summary(
     ledgers: list[dict[str, Any]],
     as_of: date | None = None,
+    groups: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """
     Build a structured GST (Output vs Input ITC vs Net Payable) and TDS
     summary directly from Tally ledger closing balances.
     """
+    duties_groups = resolve_duties_and_taxes_groups(groups)
     gst_rows: list[dict[str, Any]] = []
     tds_rows: list[dict[str, Any]] = []
     duties_count = 0
@@ -91,7 +127,7 @@ def build_tax_center_summary(
         signed = _signed_amount(ledger)
         abs_amt, side = dr_cr(signed)
 
-        if parent.casefold() == DUTIES_AND_TAXES_GROUP:
+        if parent.casefold() in duties_groups:
             duties_count += 1
             if signed > 0:
                 duties_credit += signed
@@ -109,7 +145,7 @@ def build_tax_center_summary(
                 "payable": payable,
                 "advance": advance,
             })
-        elif is_gst_ledger(name, parent):
+        elif is_gst_ledger(name, parent, duties_groups=duties_groups):
             head = classify_gst_head(name)
             output_amt = round(signed, 2) if signed > 0 else 0.0
             input_amt = round(abs(signed), 2) if signed < 0 else 0.0

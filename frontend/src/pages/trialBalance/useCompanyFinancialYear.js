@@ -1,6 +1,10 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useFetch } from '../../hooks/useFetch'
 import { financialYearEnd } from '../../hooks/useDefaultAsOnDate'
+import {
+  getStoredSelectedCompany,
+  normalizeCompanyName,
+} from '../../utils/companySelection'
 
 // Default Trial Balance period = the company's own financial year,
 // derived from the books-from date Tally reports for the company (the
@@ -11,6 +15,17 @@ import { financialYearEnd } from '../../hooks/useDefaultAsOnDate'
 // `ready` is false only while the company list is still loading.
 export function useCompanyFinancialYear() {
   const { data, loading, error } = useFetch('/tally/companies')
+  const [selectedName, setSelectedName] = useState(() => getStoredSelectedCompany())
+
+  useEffect(() => {
+    function handleCompanyChange(event) {
+      setSelectedName(
+        normalizeCompanyName(event?.detail?.company) ?? getStoredSelectedCompany()
+      )
+    }
+    window.addEventListener('tfi:company-changed', handleCompanyChange)
+    return () => window.removeEventListener('tfi:company-changed', handleCompanyChange)
+  }, [])
 
   return useMemo(() => {
     if (loading) return { ready: false, from: '', to: '' }
@@ -28,7 +43,6 @@ export function useCompanyFinancialYear() {
       }
     }
 
-    const selectedName = sessionStorage.getItem('selected_company')
     const company =
       (selectedName &&
         companies.find(

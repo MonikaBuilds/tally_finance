@@ -1,6 +1,7 @@
 import re
 
 from app.chatbot.context import is_follow_up
+from app.chatbot.date_resolver import MONTH_PATTERN
 
 from calendar import monthrange
 from datetime import date
@@ -73,12 +74,10 @@ def _clean_ledger_name(name: str) -> str:
     if not name:
         return ""
     # Strip a trailing date range before resolving the ledger name.
-    months = ("january|february|march|april|may|june|july|august|"
-              "september|october|november|december")
     date_start = (
         r"(?:\d{1,2}[-/]\d{1,2}[-/]\d{4}|\d{4}-\d{2}-\d{2}|"
-        r"\d{1,2}(?:st|nd|rd|th)?\s+(?:" + months + r")\b|"
-        r"(?:" + months + r")\b|(?:this|last|current|previous)\s+"
+        r"\d{1,2}(?:st|nd|rd|th)?[\s-]+(?:" + MONTH_PATTERN + r")\b|"
+        r"(?:" + MONTH_PATTERN + r")\b|(?:this|last|current|previous)\s+"
         r"(?:month|quarter|year|financial\s+year|fy)\b|today\b|yesterday\b|"
         r"(?:fy|financial\s+year)\s*\d)"
     )
@@ -214,7 +213,7 @@ def detect_local_intent(
         if re.search(
             r"^(?:show|list|get|display)\s+(?:me\s+)?(?:my\s+|all\s+)?"
             + noun + r"(?:\s+(?:for|from|in)\s+(?:\d|fy\b|this\b|last\b|current\b|previous\b|today\b|yesterday\b|"
-            r"january\b|february\b|march\b|april\b|may\b|june\b|july\b|august\b|september\b|october\b|november\b|december\b).*)?[.?]?$",
+            + MONTH_PATTERN + r"\b).*)?[.?]?$",
             text,
         ):
             return tool

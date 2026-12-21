@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { RefreshCw, Search } from 'lucide-react'
 
@@ -12,6 +12,9 @@ import ExportButtons from '../components/common/ExportButtons'
 import FinancialYearPresets from '../components/common/FinancialYearPresets'
 import { formatAmount } from '../utils/stockFormat'
 import { canOpen, readCurrentUser } from '../utils/permissions'
+import { getStoredSelectedCompany, normalizeCompanyName } from '../utils/companySelection'
+import { shouldResetDateOnCompanySwitch } from '../utils/companyDateState'
+import { resolveRegisterDisplay } from '../utils/accountRegisterColumns'
 import { useCompanyFinancialYear } from './trialBalance/useCompanyFinancialYear'
 
 function isCompleteDate(value) {
@@ -101,17 +104,40 @@ const ACCOUNT_REGISTERS = [
   { key: 'credit-note', label: 'Credit Note Register' },
 ]
 
-// Registers shown with Debit / Credit / Closing Balance, as in Tally.
-const AMOUNT_REGISTERS = ['sales', 'purchase']
+const CASH_BANK_COMPANY_KEY = 'tfi.dateCompany.cashBank'
 
 function CashBankTab() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const companyFy = useCompanyFinancialYear()
+  const [selectedCompany, setSelectedCompany] = useState(() => getStoredSelectedCompany())
   const canOpenLedger = canOpen(readCurrentUser(), '/reports/ledger')
   const asOf = searchParams.get('to') || companyFy?.to || ''
   const fromDate = companyFy?.from || ''
   const [draftAsOf, setDraftAsOf] = useState(null)
+
+  useEffect(() => {
+    function handleCompanyChanged(event) {
+      setDraftAsOf(null)
+      setSelectedCompany(
+        normalizeCompanyName(event?.detail?.company) ?? getStoredSelectedCompany()
+      )
+    }
+    window.addEventListener('tfi:company-changed', handleCompanyChanged)
+    return () => window.removeEventListener('tfi:company-changed', handleCompanyChanged)
+  }, [])
+
+  useEffect(() => {
+    if (!shouldResetDateOnCompanySwitch(CASH_BANK_COMPANY_KEY, selectedCompany)) {
+      return
+    }
+    setDraftAsOf(null)
+    if (searchParams.has('to')) {
+      const next = new URLSearchParams(searchParams)
+      next.delete('to')
+      setSearchParams(next, { replace: true })
+    }
+  }, [selectedCompany, searchParams, setSearchParams])
 
   const applyAsOf = (value) => {
     const next = new URLSearchParams(searchParams)
@@ -170,7 +196,9 @@ function CashBankTab() {
           className="ab-as-on"
           onSubmit={(e) => {
             e.preventDefault()
-            applyAsOf(draftAsOf ?? asOf)
+            const nextValue = draftAsOf ?? asOf
+            setDraftAsOf(null)
+            applyAsOf(nextValue)
           }}
         >
           <label htmlFor="cash-bank-to">As on</label>
@@ -577,51 +605,7 @@ function AccountRegistersTab() {
     to_date: isCompleteDate(toDate) ? toDate : undefined,
   }
 
-  const showAmounts = AMOUNT_REGISTERS.includes(registerKey)
-
-  const countColumns = [
-    {
-      key: 'total_vouchers',
-      label: 'Total Vouchers',
-      align: 'right',
-      render: (r) => r.total_vouchers || '',
-    },
-    {
-      key: 'cancelled_vouchers',
-      label: '(cancelled)',
-      align: 'right',
-      render: (r) => (r.cancelled_vouchers ? r.cancelled_vouchers : ''),
-    },
-  ]
-
-  const amountColumns = [
-    {
-      key: 'debit',
-      label: 'Debit',
-      align: 'right',
-      render: (r) => (r.debit ? formatAmount(r.debit) : ''),
-    },
-    {
-      key: 'credit',
-      label: 'Credit',
-      align: 'right',
-      render: (r) => (r.credit ? formatAmount(r.credit) : ''),
-    },
-    {
-      key: 'closing_balance',
-      label: 'Closing Balance',
-      align: 'right',
-      render: (r) =>
-        r.closing_balance
-          ? `${formatAmount(r.closing_balance)}${r.balance_type ? ` ${r.balance_type}` : ''}`
-          : '',
-    },
-  ]
-
-  const columns = [
-    { key: 'month', label: 'Particulars' },
-    ...(showAmounts ? amountColumns : countColumns),
-  ]
+  const { showAmounts, columns } = resolveRegisterDisplay(response, formatAmount)
 
   const activeReg =
     ACCOUNT_REGISTERS.find((r) => r.key === registerKey) || ACCOUNT_REGISTERS[0]

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { RefreshCw } from 'lucide-react'
 
@@ -9,6 +9,8 @@ import ErrorMessage from '../../components/common/ErrorMessage'
 import Card from '../../components/common/Card'
 import ExportButtons from '../../components/common/ExportButtons'
 import { useCompanyFinancialYear } from '../trialBalance/useCompanyFinancialYear'
+import { getStoredSelectedCompany, normalizeCompanyName } from '../../utils/companySelection'
+import { shouldResetDateOnCompanySwitch } from '../../utils/companyDateState'
 import { TAX_TABS, normalizeTaxTab } from './taxCenterConfig'
 import GstSummaryPanel from './GstSummaryPanel'
 import TdsSummaryPanel from './TdsSummaryPanel'
@@ -18,12 +20,38 @@ function isCompleteDate(value) {
   return /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))
 }
 
+const TAX_CENTER_COMPANY_KEY = 'tfi.dateCompany.taxCenter'
+
 function TaxCenter() {
   const [searchParams, setSearchParams] = useSearchParams()
   const companyFy = useCompanyFinancialYear()
+  const [selectedCompany, setSelectedCompany] = useState(() => getStoredSelectedCompany())
   const activeTab = normalizeTaxTab(searchParams.get('tab'))
   const asOn = searchParams.get('as_on') || companyFy?.to || ''
   const [draftAsOn, setDraftAsOn] = useState(null)
+
+  useEffect(() => {
+    function handleCompanyChanged(event) {
+      setDraftAsOn(null)
+      setSelectedCompany(
+        normalizeCompanyName(event?.detail?.company) ?? getStoredSelectedCompany()
+      )
+    }
+    window.addEventListener('tfi:company-changed', handleCompanyChanged)
+    return () => window.removeEventListener('tfi:company-changed', handleCompanyChanged)
+  }, [])
+
+  useEffect(() => {
+    if (!shouldResetDateOnCompanySwitch(TAX_CENTER_COMPANY_KEY, selectedCompany)) {
+      return
+    }
+    setDraftAsOn(null)
+    if (searchParams.has('as_on')) {
+      const next = new URLSearchParams(searchParams)
+      next.delete('as_on')
+      setSearchParams(next, { replace: true })
+    }
+  }, [selectedCompany, searchParams, setSearchParams])
 
   const updateParams = (updates) => {
     const next = new URLSearchParams(searchParams)
@@ -87,7 +115,9 @@ function TaxCenter() {
             className="ab-as-on"
             onSubmit={(e) => {
               e.preventDefault()
-              updateParams({ as_on: draftAsOn ?? asOn })
+              const nextValue = draftAsOn ?? asOn
+              setDraftAsOn(null)
+              updateParams({ as_on: nextValue })
             }}
           >
             <label htmlFor="tax-center-as-on">As on</label>

@@ -48,7 +48,8 @@ def captured_as_on(monkeypatch):
 
         return fetch
 
-    async def fake_allocations(company_name=None, **_):
+    async def fake_allocations(company_name=None, to_date=None, **_):
+        seen.append(("allocations", to_date))
         return []
 
     monkeypatch.setattr(
@@ -147,3 +148,38 @@ def test_the_date_reaches_tally_as_svtodate(kind):
     )
 
     assert "<SVTODATE>20251231</SVTODATE>" in request
+
+
+def test_bill_allocations_also_receives_as_on_date(captured_as_on, monkeypatch):
+    monkeypatch.setattr("app.security.export_guard.user_has_permission", lambda *_: True)
+
+    r_rec = client.get(
+        "/api/v1/reports/receivables",
+        params={"as_on": "2025-03-31", "force_refresh": True},
+    )
+    assert r_rec.status_code == 200
+    assert ("allocations", date(2025, 3, 31)) in captured_as_on
+
+    captured_as_on.clear()
+    r_pay = client.get(
+        "/api/v1/reports/payables",
+        params={"as_on": "2025-03-31", "force_refresh": True},
+    )
+    assert r_pay.status_code == 200
+    assert ("allocations", date(2025, 3, 31)) in captured_as_on
+
+    captured_as_on.clear()
+    r_rec_exp = client.get(
+        "/api/v1/reports/receivables/export/xlsx",
+        params={"as_on": "2024-12-31"},
+    )
+    assert r_rec_exp.status_code == 200
+    assert ("allocations", date(2024, 12, 31)) in captured_as_on
+
+    captured_as_on.clear()
+    r_pay_exp = client.get(
+        "/api/v1/reports/payables/export/xlsx",
+        params={"as_on": "2024-12-31"},
+    )
+    assert r_pay_exp.status_code == 200
+    assert ("allocations", date(2024, 12, 31)) in captured_as_on

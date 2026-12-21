@@ -28,12 +28,18 @@ def test_tax_ledger_classification_and_summary():
     assert is_gst_ledger("Output CGST", "Duties & Taxes") is True
     assert is_tds_ledger("TDS on Contractors", "Duties & Taxes") is True
     assert is_gst_ledger("TDS on Contractors", "Duties & Taxes") is False
+    # Non-tax expense/party ledgers containing "GST" must NOT be classified as GST tax accounts.
+    assert is_gst_ledger("GST Audit Fees", "Indirect Expenses") is False
+    assert is_gst_ledger("GST Late Fee", "Indirect Expenses") is False
+    assert is_gst_ledger("ABC GST Consultants", "Sundry Creditors") is False
 
     ledgers = [
         {"name": "Output CGST", "parent": "Duties & Taxes", "amount": 450000.0},
         {"name": "Output SGST", "parent": "Duties & Taxes", "amount": 450000.0},
         {"name": "Input CGST", "parent": "Duties & Taxes", "amount": -26550.0},
         {"name": "Input SGST", "parent": "Duties & Taxes", "amount": -26550.0},
+        {"name": "GST Audit Fees", "parent": "Indirect Expenses", "amount": -15000.0},
+        {"name": "ABC GST Consultants", "parent": "Sundry Creditors", "amount": 50000.0},
         {"name": "TDS Payable 194C", "parent": "Duties & Taxes", "amount": 15000.0},
     ]
 
@@ -42,9 +48,26 @@ def test_tax_ledger_classification_and_summary():
     assert summary["gst"]["input_itc_total"] == 53100.0
     assert summary["gst"]["net_payable"] == 846900.0
     assert summary["gst"]["net_itc_credit"] == 0.0
+    assert summary["gst"]["ledger_count"] == 4
     assert [h["head"] for h in summary["gst"]["heads"]] == ["CGST", "SGST"]
     assert summary["tds"]["total_payable"] == 15000.0
     assert summary["tds"]["status_code"] == "active"
+
+
+def test_gst_subgroups_under_duties_and_taxes_are_included():
+    groups = [
+        {"name": "GST", "parent": "Duties & Taxes"},
+        {"name": "Indirect Expenses", "parent": "Primary"},
+    ]
+    ledgers = [
+        {"name": "Output IGST", "parent": "GST", "amount": 18000.0},
+        {"name": "GST Late Fee", "parent": "Indirect Expenses", "amount": -500.0},
+    ]
+    summary = build_tax_center_summary(ledgers, as_of=date(2026, 3, 31), groups=groups)
+    assert summary["gst"]["output_total"] == 18000.0
+    assert summary["gst"]["input_itc_total"] == 0.0
+    assert summary["gst"]["net_payable"] == 18000.0
+    assert [row["name"] for row in summary["gst"]["ledgers"]] == ["Output IGST"]
 
 
 def test_tds_nil_and_missing_states():
@@ -70,10 +93,11 @@ def test_tax_center_endpoint():
         {"name": "Output SGST", "parent": "Duties & Taxes", "amount": 450000.0},
         {"name": "Input CGST", "parent": "Duties & Taxes", "amount": -26550.0},
         {"name": "Input SGST", "parent": "Duties & Taxes", "amount": -26550.0},
+        {"name": "GST Audit Fees", "parent": "Indirect Expenses", "amount": -10000.0},
     ]
 
     async def fake_balances(kind, company_name=None, as_of=None):
-        return mock_ledgers
+        return [] if kind == "group" else mock_ledgers
 
     try:
         with (

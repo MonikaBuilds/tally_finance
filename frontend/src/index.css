@@ -1752,6 +1752,12 @@ textarea {
   font-size: 13px;
 }
 
+.browser-cache-notice--refreshing {
+  border-color: color-mix(in srgb, var(--info) 30%, transparent);
+  background: var(--info-soft);
+  color: var(--info);
+}
+
 .success-message {
   display: flex;
   align-items: center;

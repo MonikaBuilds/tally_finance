@@ -64,6 +64,40 @@ async def fetch_bills_receivable(*args, **kwargs):
 async def fetch_bills_payable(*args, **kwargs):
     return await _get_fetcher("fetch_bills_payable", _real_fetch_bills_payable)(*args, **kwargs)
 
+
+async def _fetch_bill_allocations(
+    company_name: str | None,
+    *,
+    from_date: date | None = None,
+    to_date: date | None = None,
+):
+    """Forward date bounds only when specified so callers without dates keep Tally's active period."""
+    kwargs = {"company_name": company_name}
+    if from_date is not None:
+        kwargs["from_date"] = from_date
+    if to_date is not None:
+        kwargs["to_date"] = to_date
+    return await fetch_bill_allocations(**kwargs)
+
+
+async def _fetch_outstanding_report(
+    *,
+    bills_fetcher,
+    builder,
+    company_name: str | None,
+    as_on: date | None,
+):
+    tally_bills = await bills_fetcher(
+        company_name=company_name,
+        as_on=as_on,
+    )
+    allocations = await _fetch_bill_allocations(
+        company_name=company_name,
+        to_date=as_on,
+    )
+    outstanding = build_outstanding_summary(allocations)
+    return builder(tally_bills, outstanding)
+
 BILL_ALLOCATIONS_COLUMNS = [
     {"key": "bill_date", "label": "Date"},
     {"key": "bill_reference", "label": "Ref No."},
@@ -144,22 +178,11 @@ async def get_receivables_report(
     own active period.
     """
     async def _fetch():
-        tally_bills = await fetch_bills_receivable(
+        return await _fetch_outstanding_report(
+            bills_fetcher=fetch_bills_receivable,
+            builder=build_receivables_from_tally_report,
             company_name=company_name,
             as_on=as_on,
-        )
-
-        allocations = await fetch_bill_allocations(
-            company_name=company_name,
-        )
-
-        outstanding = build_outstanding_summary(
-            allocations
-        )
-
-        return build_receivables_from_tally_report(
-            tally_bills,
-            outstanding,
         )
 
     try:
@@ -203,22 +226,11 @@ async def export_receivables_report(
     as_on: date | None = Query(default=None),
 ):
     async def _fetch():
-        tally_bills = await fetch_bills_receivable(
+        return await _fetch_outstanding_report(
+            bills_fetcher=fetch_bills_receivable,
+            builder=build_receivables_from_tally_report,
             company_name=company_name,
             as_on=as_on,
-        )
-
-        allocations = await fetch_bill_allocations(
-            company_name=company_name,
-        )
-
-        outstanding = build_outstanding_summary(
-            allocations
-        )
-
-        return build_receivables_from_tally_report(
-            tally_bills,
-            outstanding,
         )
 
     try:
@@ -278,22 +290,11 @@ async def get_payables_report(
     active period.
     """
     async def _fetch():
-        tally_bills = await fetch_bills_payable(
+        return await _fetch_outstanding_report(
+            bills_fetcher=fetch_bills_payable,
+            builder=build_payables_from_tally_report,
             company_name=company_name,
             as_on=as_on,
-        )
-
-        allocations = await fetch_bill_allocations(
-            company_name=company_name,
-        )
-
-        outstanding = build_outstanding_summary(
-            allocations
-        )
-
-        return build_payables_from_tally_report(
-            tally_bills,
-            outstanding,
         )
 
     try:
@@ -337,22 +338,11 @@ async def export_payables_report(
     as_on: date | None = Query(default=None),
 ):
     async def _fetch():
-        tally_bills = await fetch_bills_payable(
+        return await _fetch_outstanding_report(
+            bills_fetcher=fetch_bills_payable,
+            builder=build_payables_from_tally_report,
             company_name=company_name,
             as_on=as_on,
-        )
-
-        allocations = await fetch_bill_allocations(
-            company_name=company_name,
-        )
-
-        outstanding = build_outstanding_summary(
-            allocations
-        )
-
-        return build_payables_from_tally_report(
-            tally_bills,
-            outstanding,
         )
 
     try:
@@ -419,8 +409,10 @@ def _pending_invoices_fetcher(company_name, from_date, to_date):
             from_date=from_date,
         )
 
-        allocations = await fetch_bill_allocations(
+        allocations = await _fetch_bill_allocations(
             company_name=company_name,
+            from_date=from_date,
+            to_date=to_date,
         )
 
         outstanding = build_outstanding_summary(

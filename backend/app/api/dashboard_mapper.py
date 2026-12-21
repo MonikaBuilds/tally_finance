@@ -336,55 +336,27 @@ def map_dashboard_summary(reports, start, end, company):
     # GST and TDS ledgers
     ledgers = reports.get("ledgers")
 
-    tax_ledgers = [
-        ledger
-        for ledger in (ledgers or [])
-        if ledger.get("name")
-        and (
-            (ledger.get("parent") or "").strip().casefold()
-            in ("duties & taxes", "current liabilities")
-            or any(
-                keyword in ledger["name"].casefold()
-                for keyword in (
-                    "gst",
-                    "cgst",
-                    "sgst",
-                    "igst",
-                    "utgst",
-                    "tds",
-                )
-            )
-        )
-    ]
+    from app.tally.tax_summary import (
+        is_gst_ledger,
+        is_tds_ledger,
+        resolve_duties_and_taxes_groups,
+    )
 
-    if tax_ledgers:
-        gst_ledgers = []
-        tds_ledgers = []
+    duties_groups = resolve_duties_and_taxes_groups(groups)
+    gst_ledgers = []
+    tds_ledgers = []
 
-        for ledger in tax_ledgers:
-            name_lower = ledger["name"].casefold()
-            parent = (ledger.get("parent") or "").strip().casefold()
+    for ledger in ledgers or []:
+        name = (ledger.get("name") or "").strip()
+        if not name:
+            continue
+        parent = (ledger.get("parent") or "").strip()
+        if is_tds_ledger(name, parent):
+            tds_ledgers.append(ledger)
+        elif is_gst_ledger(name, parent, duties_groups=duties_groups):
+            gst_ledgers.append(ledger)
 
-            if (
-                name_lower.startswith("tds")
-                or "tds payable" in name_lower
-                or "tax deducted at source" in name_lower
-                or (
-                    "tds" in name_lower
-                    and parent in (
-                        "duties & taxes",
-                        "current liabilities",
-                        "provisions",
-                    )
-                )
-            ):
-                tds_ledgers.append(ledger)
-
-            elif any(
-                keyword in name_lower
-                for keyword in ("cgst", "sgst", "igst", "utgst", "gst")
-            ):
-                gst_ledgers.append(ledger)
+    if gst_ledgers or tds_ledgers:
 
         if gst_ledgers:
             output_tax = sum(

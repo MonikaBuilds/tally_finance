@@ -8,6 +8,7 @@ import {
   formatTaxBalance,
 } from '../src/pages/taxCenter/taxCenterUtils.js'
 import { canOpen } from '../src/utils/permissions.js'
+import { shouldResetDateOnCompanySwitch } from '../src/utils/companyDateState.js'
 
 test('normalizeTaxTab defaults safely to gst and accepts tds', () => {
   assert.equal(normalizeTaxTab('gst'), 'gst')
@@ -46,4 +47,24 @@ test('canOpen gates /reports/tax-center with trial_balance + sensitive_data', ()
   const blocked = { roles: ['user'], permissions: ['inventory_books'] }
   assert.equal(canOpen(allowed, '/reports/tax-center'), true)
   assert.equal(canOpen(blocked, '/reports/tax-center'), false)
+})
+
+test('shouldResetDateOnCompanySwitch resets stale As-on dates only when company changes', () => {
+  const store = new Map()
+  const mockStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+  }
+  const key = 'tfi.dateCompany.taxCenter'
+
+  // First load for Company A keeps any bookmarked/explicit date.
+  assert.equal(shouldResetDateOnCompanySwitch(key, 'Company A', mockStorage), false)
+  // Staying on Company A keeps the date.
+  assert.equal(shouldResetDateOnCompanySwitch(key, 'Company A', mockStorage), false)
+  // Switching to Company B triggers reset so Company A's date is cleared.
+  assert.equal(shouldResetDateOnCompanySwitch(key, 'Company B', mockStorage), true)
+  // Staying on Company B keeps Company B's date.
+  assert.equal(shouldResetDateOnCompanySwitch(key, 'Company B', mockStorage), false)
+  // Switching back to Company A resets Company B's date.
+  assert.equal(shouldResetDateOnCompanySwitch(key, 'Company A', mockStorage), true)
 })

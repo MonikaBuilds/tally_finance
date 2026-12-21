@@ -35,7 +35,22 @@ MONTHS = {
     "october": 10,
     "november": 11,
     "december": 12,
+    "sept": 9,
+    "jan": 1,
+    "feb": 2,
+    "mar": 3,
+    "apr": 4,
+    "jun": 6,
+    "jul": 7,
+    "aug": 8,
+    "sep": 9,
+    "oct": 10,
+    "nov": 11,
+    "dec": 12,
 }
+
+# Full names and longer aliases appear first so alternation matches greedily.
+MONTH_PATTERN = "|".join(MONTHS.keys())
 
 
 def _month_range(
@@ -254,12 +269,11 @@ def resolve_date_range(
     # "between 1 April 2026 and 30 September 2026"
     # "from 1st April to 30th September"
     # --------------------------------------------------
-    months_pattern_str = "|".join(MONTHS.keys())
     day_month_range = re.search(
         r"(?:between\s+|from\s+)?"
-        r"(\d{1,2})(?:st|nd|rd|th)?\s+(" + months_pattern_str + r")(?:\s+(\d{4}))?"
+        r"\b(\d{1,2})(?:st|nd|rd|th)?[\s-]+(" + MONTH_PATTERN + r")\b(?:[\s-]+(\d{4}))?"
         r"\s+(?:to|and|until|till)\s+"
-        r"(\d{1,2})(?:st|nd|rd|th)?\s+(" + months_pattern_str + r")(?:\s+(\d{4}))?",
+        r"(\d{1,2})(?:st|nd|rd|th)?[\s-]+(" + MONTH_PATTERN + r")\b(?:[\s-]+(\d{4}))?",
         text,
     )
     if day_month_range:
@@ -321,11 +335,10 @@ def resolve_date_range(
         except ValueError as exc:
             raise InvalidDateRange("Please provide a valid calendar date.") from exc
 
-    months_pattern_str = "|".join(MONTHS.keys())
     single_natural_date_match = re.search(
-        r"\b(?:on|for|as\s+on|as\s+of)?\s*(\d{1,2})(?:st|nd|rd|th)?\s+("
-        + months_pattern_str
-        + r")(?:\s+(\d{4}))?\b",
+        r"\b(?:on|for|as\s+on|as\s+of)?\s*(\d{1,2})(?:st|nd|rd|th)?[\s-]+("
+        + MONTH_PATTERN
+        + r")\b(?:[\s-]+(\d{4}))?\b",
         text,
     )
     if single_natural_date_match:
@@ -389,7 +402,7 @@ def resolve_date_range(
     # "April to September 2026"
     # --------------------------------------------------
     month_range_match = re.search(
-        r"(?:between\s+|from\s+)?\b(" + months_pattern_str + r")\s+(?:to|and|until|till)\s+(" + months_pattern_str + r")(?:\s+(\d{4}))?\b",
+        r"(?:between\s+|from\s+)?\b(" + MONTH_PATTERN + r")\b\s+(?:to|and|until|till)\s+\b(" + MONTH_PATTERN + r")\b(?:\s+(\d{4}))?\b",
         text,
     )
     if month_range_match:
@@ -661,7 +674,7 @@ def resolve_date_range(
 
     month_pattern = (
         r"\b("
-        + "|".join(MONTHS.keys())
+        + MONTH_PATTERN
         + r")"
         r"(?:\s+(\d{4}))?\b"
     )
