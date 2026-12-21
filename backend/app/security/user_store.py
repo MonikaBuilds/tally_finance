@@ -1,4 +1,4 @@
-﻿import logging
+import logging
 import os
 import uuid
 from dataclasses import dataclass
@@ -15,6 +15,21 @@ load_dotenv()
 # Precomputed dummy hash for constant-time comparison when username does not exist.
 # Prevents side-channel timing attacks that allow username enumeration.
 _DUMMY_PASSWORD_HASH = hash_password("dummy-defense-timing-salt")
+_AT_LEAST_ONE_COMPANY_REQUIRED = "at least one company is required"
+
+
+def _normalize_companies(companies: list[str]) -> list[str]:
+    """Deduplicate, strip, and validate non-empty company assignments."""
+    clean_companies = sorted(
+        {
+            company.strip()
+            for company in companies
+            if company and company.strip()
+        }
+    )
+    if not clean_companies:
+        raise ValueError(_AT_LEAST_ONE_COMPANY_REQUIRED)
+    return clean_companies
 
 
 @dataclass(frozen=True)
@@ -205,18 +220,7 @@ def create_user(
             "password must be at least 8 characters"
         )
 
-    clean_companies = sorted(
-        {
-            company.strip()
-            for company in companies
-            if company.strip()
-        }
-    )
-
-    if not clean_companies:
-        raise ValueError(
-            "at least one company is required"
-        )
+    clean_companies = _normalize_companies(companies)
 
     password_hash = hash_password(password)
 
@@ -716,15 +720,7 @@ def set_user_companies(
     if not clean_user_id:
         raise ValueError("user_id is required")
 
-    clean_companies = sorted(
-        {
-            company.strip()
-            for company in companies
-            if company.strip()
-        }
-    )
-    if not clean_companies:
-        raise ValueError("at least one company is required")
+    clean_companies = _normalize_companies(companies)
 
     connection = get_connection()
     cursor = connection.cursor()
@@ -789,11 +785,7 @@ def add_user_companies(
     if not clean_user_id:
         raise ValueError("user_id is required")
 
-    clean_companies = sorted(
-        {c.strip() for c in companies if c and c.strip()}
-    )
-    if not clean_companies:
-        raise ValueError("at least one company is required")
+    clean_companies = _normalize_companies(companies)
 
     connection = get_connection()
     cursor = connection.cursor()
