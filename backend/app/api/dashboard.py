@@ -12,9 +12,22 @@ from app.api.dashboard_mapper import (
     verified_period,
 )
 from app.api.dashboard_visibility import (
+    MONTHLY_PERMISSION,
     granted_for_request,
     redact_dashboard,
     redact_monthly,
+)
+from app.financial.comparison import (
+    COMPARE_BUDGET,
+    VALID_COMPARE_MODES,
+    compare_sales_purchases_series,
+    format_period_range,
+    resolve_comparison_dates,
+)
+from app.tally.budgets import (
+    budget_to_amount_map,
+    fetch_tally_budgets,
+    select_budget,
 )
 from app.security.auth import (
     UserContext,
@@ -468,4 +481,257 @@ async def get_dashboard_monthly(
         raise HTTPException(
             502,
             'Unable to read monthly figures from Tally',
+        ) from exc
+
+
+async def _cached_monthly_series(
+    *,
+    company_name: str,
+    effective_org_id: str,
+    start: date,
+    end: date,
+    is_force: bool,
+    request: Request | None,
+):
+    cache_key = build_cache_key(
+        report_name="dashboard_monthly",
+        company_name=company_name,
+        org_id=effective_org_id,
+        params={
+            "from_date": start.isoformat(),
+            "to_date": end.isoformat(),
+        },
+    )
+
+    async def _fetch():
+        series = await _fetch_monthly_income_expense_series(
+            company_name,
+            start,
+            end,
+            is_disconnected=request.is_disconnected if request else None,
+        )
+        resp_from = (series[0].get('from_date') if series else None) or start.isoformat()
+        resp_to = (series[-1].get('to_date') if series else None) or end.isoformat()
+        return {
+            'company_name': company_name,
+            'from_date': resp_from,
+            'to_date': resp_to,
+            'income_vs_expense': series,
+            'fetched_at': datetime.now(timezone.utc).isoformat(),
+        }
+
+    return await cache_manager.get_or_fetch(
+        cache_key=cache_key,
+        fetcher=_fetch,
+        fresh_ttl=cache_settings.get_fresh_ttl("dashboard_monthly"),
+        stale_retention_ttl=cache_settings.REDIS_CACHE_STALE_RETENTION_TTL,
+        force_refresh=is_force,
+        metadata={
+            "report": "dashboard_monthly",
+            "company": company_name,
+            "org_id": effective_org_id,
+            "from_date": start.isoformat(),
+            "to_date": end.isoformat(),
+        },
+    )
+
+
+async def _fetch_sales_purchase_totals(
+    *,
+    company_name: str,
+    effective_org_id: str,
+    start: date,
+    end: date,
+    is_force: bool,
+) -> dict[str, float | None]:
+    """Fetch confirmed Sales & Purchases P&L totals from Tally (or dashboard summary cache)."""
+    summary_key = build_cache_key(
+        report_name="dashboard_summary",
+        company_name=company_name,
+        org_id=effective_org_id,
+        params={"from_date": start.isoformat(), "to_date": end.isoformat()},
+    )
+    cached_summary = await cache_manager.get(summary_key)
+    if cached_summary and isinstance(cached_summary.data, dict):
+        data = cached_summary.data
+        if data.get("total_sales") is not None or data.get("total_purchases") is not None:
+            return {
+                "sales": data.get("total_sales"),
+                "purchases": data.get("total_purchases"),
+            }
+
+    pl_key = build_cache_key(
+        report_name="sales_purchases_totals",
+        company_name=company_name,
+        org_id=effective_org_id,
+        params={"from_date": start.isoformat(), "to_date": end.isoformat()},
+    )
+
+    async def _fetch():
+        client = TallyClient()
+        req_xml = build_profit_loss_request(
+            company_name=company_name,
+            from_date=start,
+            to_date=end,
+        )
+        native_pl = parse_native_table(
+            await client.send_xml(report_request(req_xml, html=True))
+        )
+        if not verified_period(native_pl, start, end, company_name):
+            return {"sales": None, "purchases": None}
+        rows = parse_profit_loss_rows(await client.send_xml(req_xml))
+        sales = exact_row(rows, "Sales Accounts")
+        purchases = purchase_row(rows)
+        return {
+            "sales": sales["amount"] if sales else 0.0,
+            "purchases": purchases["amount"] if purchases else 0.0,
+        }
+
+    try:
+        res = await cache_manager.get_or_fetch(
+            cache_key=pl_key,
+            fetcher=_fetch,
+            fresh_ttl=cache_settings.get_fresh_ttl("profit_loss"),
+            stale_retention_ttl=cache_settings.REDIS_CACHE_STALE_RETENTION_TTL,
+            force_refresh=is_force,
+            metadata={
+                "report": "sales_purchases_totals",
+                "company": company_name,
+                "org_id": effective_org_id,
+                "from_date": start.isoformat(),
+                "to_date": end.isoformat(),
+            },
+        )
+        return res.data or {"sales": None, "purchases": None}
+    except Exception:
+        return {"sales": None, "purchases": None}
+
+
+@router.get('/sales-purchases/compare')
+async def get_sales_purchases_comparison(
+    request: Request = None,
+    compare_with: str = Query(default='previous_period'),
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    budget_name: str | None = Query(default=None),
+    company_name: str | None = Depends(get_authorized_company),
+    current_user: UserContext = Depends(get_current_user),
+    force_refresh: bool = Query(default=False),
+    refresh: str | int | None = Query(default=None),
+):
+    """Side-by-side comparison of Sales vs Purchases across two periods (or Tally Budget)."""
+    mode = (compare_with or '').strip().lower()
+    if mode not in VALID_COMPARE_MODES:
+        raise HTTPException(
+            400,
+            f"compare_with must be one of: {', '.join(sorted(VALID_COMPARE_MODES))}",
+        )
+
+    start, end = _resolve_period(from_date, to_date)
+    granted = await granted_for_request(request, current_user)
+    if MONTHLY_PERMISSION not in granted:
+        return {
+            'success': True,
+            'restricted': True,
+            'company_name': company_name,
+            'comparison': None,
+        }
+
+    try:
+        effective_org_id = _resolve_org_id(current_user)
+        resolved_company = await _resolve_company(company_name, org_id=effective_org_id)
+        is_force = is_force_refresh(force_refresh=force_refresh, refresh=refresh)
+
+        cur_monthly = await _cached_monthly_series(
+            company_name=resolved_company,
+            effective_org_id=effective_org_id,
+            start=start,
+            end=end,
+            is_force=is_force,
+            request=request,
+        )
+        cur_totals = await _fetch_sales_purchase_totals(
+            company_name=resolved_company,
+            effective_org_id=effective_org_id,
+            start=start,
+            end=end,
+            is_force=is_force,
+        )
+        cur_series = (cur_monthly.data or {}).get('income_vs_expense') or []
+
+        if mode == COMPARE_BUDGET:
+            budget_res = await fetch_tally_budgets(company_name=resolved_company)
+            selected = select_budget(
+                budget_res.get('budgets') or [],
+                budget_name=budget_name,
+                from_date=start,
+                to_date=end,
+            )
+            if not budget_res.get('available') or not selected:
+                raise HTTPException(
+                    404,
+                    'No budget data is configured in Tally for this company.',
+                )
+            comparison = compare_sales_purchases_series(
+                cur_series,
+                [],
+                compare_with=mode,
+                current_label=format_period_range(start, end),
+                comparison_label=f"Budget ({selected['name']})",
+                current_totals=cur_totals,
+                budget_map=budget_to_amount_map(selected),
+            )
+            comp_from = comp_to = None
+            comp_stale = False
+            comp_source = 'live'
+        else:
+            comp_from, comp_to = resolve_comparison_dates(start, end, mode)
+            comp_monthly = await _cached_monthly_series(
+                company_name=resolved_company,
+                effective_org_id=effective_org_id,
+                start=comp_from,
+                end=comp_to,
+                is_force=is_force,
+                request=request,
+            )
+            comp_totals = await _fetch_sales_purchase_totals(
+                company_name=resolved_company,
+                effective_org_id=effective_org_id,
+                start=comp_from,
+                end=comp_to,
+                is_force=is_force,
+            )
+            comp_series = (comp_monthly.data or {}).get('income_vs_expense') or []
+            comparison = compare_sales_purchases_series(
+                cur_series,
+                comp_series,
+                compare_with=mode,
+                current_label=format_period_range(start, end),
+                comparison_label=format_period_range(comp_from, comp_to),
+                current_totals=cur_totals,
+                comparison_totals=comp_totals,
+            )
+            comp_stale = bool(comp_monthly.is_stale)
+            comp_source = comp_monthly.source
+
+        return {
+            'success': True,
+            'restricted': False,
+            'source': cur_monthly.source,
+            'comparison_source': comp_source,
+            'is_stale': bool(cur_monthly.is_stale or comp_stale),
+            'cached_at': cur_monthly.cached_at,
+            'company_name': resolved_company,
+            'current_from_date': start.isoformat(),
+            'current_to_date': end.isoformat(),
+            'previous_from_date': comp_from.isoformat() if comp_from else None,
+            'previous_to_date': comp_to.isoformat() if comp_to else None,
+            'comparison': comparison,
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            502,
+            'Unable to read Sales vs Purchases comparison from Tally',
         ) from exc

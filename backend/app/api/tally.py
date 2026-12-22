@@ -14,14 +14,16 @@ from app.security.auth import (
     get_current_user,
 )
 from app.tally.client import TallyClient
+from app.tally.budgets import fetch_tally_budgets
 from app.tally.service import (
     fetch_bill_allocations,
     fetch_bills_receivable,
     fetch_companies_result,
 )
 
-
-from app.cache.config import is_force_refresh
+from app.cache.config import cache_settings, is_force_refresh
+from app.cache.keys import build_cache_key
+from app.cache.manager import cache_manager
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -318,3 +320,62 @@ async def debug_bill_allocations(
             status_code=502,
             detail="Unable to fetch bill allocations from Tally",
         )
+
+
+@router.get("/budgets")
+async def get_tally_budgets(
+    company_name: str | None = Depends(get_authorized_company),
+    current_user: UserContext = Depends(get_current_user),
+    force_refresh: bool = Query(default=False),
+    refresh: str | int | None = Query(default=None),
+):
+    """
+    Check whether Tally has Budget masters configured for ``company_name``.
+
+    Used by comparison selectors so the ``Budget`` option only appears when
+    real Tally budget data exists.
+    """
+    effective_org_id = _resolve_org_id(current_user)
+    cache_key = build_cache_key(
+        report_name="tally_budgets",
+        company_name=company_name,
+        org_id=effective_org_id,
+        params={},
+    )
+    is_force = _is_force_refresh(force_refresh, refresh)
+
+    async def _fetch():
+        return await fetch_tally_budgets(company_name=company_name)
+
+    try:
+        cache_res = await cache_manager.get_or_fetch(
+            cache_key=cache_key,
+            fetcher=_fetch,
+            fresh_ttl=cache_settings.get_fresh_ttl("companies"),
+            stale_retention_ttl=cache_settings.REDIS_CACHE_STALE_RETENTION_TTL,
+            force_refresh=is_force,
+            metadata={
+                "report": "tally_budgets",
+                "company": company_name,
+                "org_id": effective_org_id,
+            },
+        )
+        payload = cache_res.data or {}
+        budgets = [
+            {
+                "name": b.get("name"),
+                "parent": b.get("parent"),
+                "period_from": b.get("period_from"),
+                "period_to": b.get("period_to"),
+                "entry_count": b.get("entry_count", 0),
+            }
+            for b in (payload.get("budgets") or [])
+        ]
+        return {
+            "success": True,
+            "available": bool(payload.get("available")) and len(budgets) > 0,
+            "budgets": budgets,
+        }
+    except Exception as exc:
+        logger.info("Budget endpoint fallback for %r: %r", company_name, exc)
+        return {"success": True, "available": False, "budgets": []}

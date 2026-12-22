@@ -8,6 +8,13 @@ import ErrorMessage from '../components/common/ErrorMessage'
 import Card from '../components/common/Card'
 import DataTable from '../components/common/DataTable'
 import ExportButtons from '../components/common/ExportButtons'
+import CompareWithControl from '../components/common/CompareWithControl'
+import {
+  ChangePctBadge,
+  VarianceBadge,
+} from '../components/common/ComparisonCells'
+import { buildComparisonColumns } from '../utils/comparisonColumns'
+import { formatComparisonNumber } from '../utils/comparisonFormat'
 import { formatDate } from '../utils/format'
 import { useCompanyFinancialYear } from './trialBalance/useCompanyFinancialYear'
 import FinancialYearPresets from '../components/common/FinancialYearPresets'
@@ -95,6 +102,8 @@ function BalanceSheet() {
 
   const urlFrom = searchParams.get('from_date') || ''
   const urlTo = searchParams.get('to_date') || ''
+  const compareWith = searchParams.get('compare_with') || ''
+  const budgetName = searchParams.get('budget_name') || ''
   const hasUrlDates = Boolean(urlFrom || urlTo)
 
   const fromDate = urlFrom || financialYear.from
@@ -106,10 +115,32 @@ function BalanceSheet() {
   const datesReady = hasUrlDates || financialYear.ready
 
   const dates = { from_date: fromDate, to_date: toDate }
+  const isComparing = Boolean(compareWith)
 
-  const path = datesReady ? `/reports/balance-sheet${buildQuery(dates)}` : null
+  const queryParams = isComparing
+    ? {
+        ...dates,
+        compare_with: compareWith,
+        ...(compareWith === 'budget' && budgetName ? { budget_name: budgetName } : {}),
+      }
+    : dates
+
+  const path = datesReady
+    ? `${isComparing ? '/reports/balance-sheet/compare' : '/reports/balance-sheet'}${buildQuery(queryParams)}`
+    : null
 
   const { data: response, loading, error } = useFetch(path)
+
+  function updateSearch(nextDates, nextCompare = compareWith, nextBudget = budgetName) {
+    const next = { ...nextDates }
+    if (nextCompare) {
+      next.compare_with = nextCompare
+      if (nextCompare === 'budget' && nextBudget) {
+        next.budget_name = nextBudget
+      }
+    }
+    setSearchParams(next, { replace: true })
+  }
 
   function applyDates(event) {
     event.preventDefault()
@@ -126,19 +157,29 @@ function BalanceSheet() {
 
     setDateError(null)
     setDraft({ from: null, to: null })
-    setSearchParams({ from_date: inputFrom, to_date: inputTo }, { replace: true })
+    updateSearch({ from_date: inputFrom, to_date: inputTo })
   }
 
   function resetDates() {
     setDateError(null)
     setDraft({ from: null, to: null })
-    setSearchParams({}, { replace: true })
+    updateSearch({})
   }
 
   function applyPreset({ from, to }) {
     setDateError(null)
     setDraft({ from: null, to: null })
-    setSearchParams({ from_date: from, to_date: to }, { replace: true })
+    updateSearch({ from_date: from, to_date: to })
+  }
+
+  function handleCompareChange(nextMode) {
+    const nextDates = hasUrlDates ? dates : {}
+    updateSearch(nextDates, nextMode, nextMode === 'budget' ? budgetName : '')
+  }
+
+  function handleBudgetChange(nextBudget) {
+    const nextDates = hasUrlDates ? dates : {}
+    updateSearch(nextDates, 'budget', nextBudget)
   }
 
   const dateFilter = (
@@ -175,6 +216,14 @@ function BalanceSheet() {
             Company financial year
           </button>
         )}
+
+        <CompareWithControl
+          id="bs-compare-with"
+          value={compareWith}
+          onChange={handleCompareChange}
+          budgetName={budgetName}
+          onBudgetChange={handleBudgetChange}
+        />
       </form>
 
       {dateError && (
@@ -206,6 +255,72 @@ function BalanceSheet() {
     body = <ErrorMessage message={error} />
   } else if (!response?.success) {
     body = <ErrorMessage message={response?.error || response?.message} />
+  } else if (isComparing && response?.comparison) {
+    const comparison = response.comparison
+    const liabilityRows = flatten(comparison.liabilities)
+    const assetRows = flatten(comparison.assets)
+
+    const rowPath = (row) =>
+      row._kind === 'child'
+        ? balanceSheetChildPath(row, row._parent, dates)
+        : balanceSheetLinePath(row, dates)
+
+    const cmpColumns = buildComparisonColumns({
+      currentLabel: comparison.current_period_label,
+      previousLabel: comparison.previous_period_label,
+      nameLabel: 'Particulars',
+      currency: false,
+      renderName: (row) =>
+        row._kind === 'child' ? (
+          <span style={{ paddingLeft: 24, fontStyle: 'italic' }}>{row.name}</span>
+        ) : (
+          <strong>{row.name}</strong>
+        ),
+    })
+
+    const cmpTable = (rows) => (
+      <DataTable
+        columns={cmpColumns}
+        rows={rows}
+        onRowClick={(row) => navigate(rowPath(row))}
+        isRowClickable={(row) => row.presence !== 'previous_only' && Boolean(rowPath(row))}
+      />
+    )
+
+    const renderFooter = (tot) => (
+      <div className="table-footer table-footer--comparison">
+        <span>Total</span>
+        <div className="table-footer-metrics">
+          <span>Current: <strong>{formatComparisonNumber(tot?.current, { currency: false })}</strong></span>
+          <span>Previous: <strong>{formatComparisonNumber(tot?.previous, { currency: false })}</strong></span>
+          <span>Variance: <VarianceBadge variance={tot?.variance} direction={tot?.direction} currency={false} /></span>
+          <span>Change: <ChangePctBadge changePct={tot?.change_pct} variance={tot?.variance} direction={tot?.direction} /></span>
+        </div>
+      </div>
+    )
+
+    body = (
+      <>
+        <div className="cmp-banner">
+          <span>
+            Showing <strong>{comparison.compare_label}</strong> side-by-side comparison
+            {' '}({comparison.current_period_label} vs {comparison.previous_period_label})
+          </span>
+        </div>
+
+        <div className="split-grid split-grid--comparison">
+          <Card title="Liabilities">
+            {cmpTable(liabilityRows)}
+            {renderFooter(comparison.totals?.liabilities)}
+          </Card>
+
+          <Card title="Assets">
+            {cmpTable(assetRows)}
+            {renderFooter(comparison.totals?.assets)}
+          </Card>
+        </div>
+      </>
+    )
   } else {
     const report = response.report || {}
 
@@ -265,9 +380,9 @@ function BalanceSheet() {
         subtitle={subtitleParts.length ? subtitleParts.join(' · ') : undefined}
         actions={
           <ExportButtons
-            basePath="/reports/balance-sheet/export"
-            params={dates}
-            filenameBase="balance_sheet"
+            basePath={isComparing ? '/reports/balance-sheet/compare/export' : '/reports/balance-sheet/export'}
+            params={queryParams}
+            filenameBase={isComparing ? `balance_sheet_${compareWith}` : 'balance_sheet'}
             disabled={!datesReady}
           />
         }

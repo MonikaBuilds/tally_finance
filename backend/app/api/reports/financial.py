@@ -20,10 +20,25 @@ from app.api.reports.common import (
     _cached_report,
     _check_format,
     _safe_name,
-    _export_response,
     _period_label,
     _as_rows,
     _check_period,
+    _export_response,
+)
+from app.financial.comparison import (
+    COMPARE_BUDGET,
+    VALID_COMPARE_MODES,
+    budget_report_from_balance_sheet,
+    budget_report_from_profit_loss,
+    compare_balance_sheet_reports,
+    compare_profit_loss_reports,
+    format_period_range,
+    resolve_comparison_dates,
+)
+from app.tally.budgets import (
+    budget_to_amount_map,
+    fetch_tally_budgets,
+    select_budget,
 )
 
 from app.tally.service import (
@@ -190,6 +205,206 @@ async def export_profit_loss_report(
             company_name,
             _period_label(from_date=from_date, to_date=to_date),
         ),
+    )
+
+
+def _default_fy_dates(ref_date: date | None = None) -> tuple[date, date]:
+    today = ref_date or date.today()
+    start_year = today.year if today.month >= 4 else today.year - 1
+    return date(start_year, 4, 1), today
+
+
+def _validate_compare_mode(compare_with: str) -> str:
+    mode = (compare_with or "").strip().lower()
+    if mode not in VALID_COMPARE_MODES:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "compare_with must be one of: "
+                + ", ".join(sorted(VALID_COMPARE_MODES))
+            ),
+        )
+    return mode
+
+
+async def _load_profit_loss_period(
+    *,
+    from_date: date | None,
+    to_date: date | None,
+    company_name: str | None,
+    current_user: UserContext,
+    force_refresh: bool = False,
+    refresh: str | int | None = None,
+):
+    return await _cached_report(
+        report_name="profit_loss_v2",
+        company_name=company_name,
+        current_user=current_user,
+        params={
+            "from_date": from_date.isoformat() if from_date else None,
+            "to_date": to_date.isoformat() if to_date else None,
+        },
+        fetcher=lambda: fetch_profit_loss(
+            from_date=from_date,
+            to_date=to_date,
+            company_name=company_name,
+        ),
+        force_refresh=force_refresh,
+        refresh=refresh,
+        ttl_name="profit_loss",
+    )
+
+
+async def _load_balance_sheet_period(
+    *,
+    from_date: date | None,
+    to_date: date | None,
+    company_name: str | None,
+    current_user: UserContext,
+    force_refresh: bool = False,
+    refresh: str | int | None = None,
+):
+    return await _cached_report(
+        report_name="balance_sheet_v2",
+        company_name=company_name,
+        current_user=current_user,
+        params={
+            "from_date": from_date.isoformat() if from_date else None,
+            "to_date": to_date.isoformat() if to_date else None,
+        },
+        fetcher=lambda: fetch_balance_sheet_report(
+            company_name=company_name,
+            from_date=from_date,
+            to_date=to_date,
+        ),
+        force_refresh=force_refresh,
+        refresh=refresh,
+        ttl_name="balance_sheet",
+    )
+
+
+@router.get("/profit-loss/compare")
+async def get_profit_loss_comparison(
+    compare_with: str = Query(default="previous_period"),
+    from_date: date | None = None,
+    to_date: date | None = None,
+    budget_name: str | None = Query(default=None),
+    company_name: str | None = Depends(get_authorized_company),
+    current_user: UserContext = Depends(get_current_user),
+    force_refresh: bool = False,
+    refresh: str | int | None = None,
+):
+    mode = _validate_compare_mode(compare_with)
+    default_from, default_to = _default_fy_dates()
+    cur_from = from_date or default_from
+    cur_to = to_date or default_to
+    _check_period(cur_from, cur_to)
+
+    try:
+        current_cache = await _load_profit_loss_period(
+            from_date=cur_from,
+            to_date=cur_to,
+            company_name=company_name,
+            current_user=current_user,
+            force_refresh=force_refresh,
+            refresh=refresh,
+        )
+        current_report = current_cache.data
+
+        if mode == COMPARE_BUDGET:
+            budget_res = await fetch_tally_budgets(company_name=company_name)
+            selected = select_budget(
+                budget_res.get("budgets") or [],
+                budget_name=budget_name,
+                from_date=cur_from,
+                to_date=cur_to,
+            )
+            if not budget_res.get("available") or not selected:
+                raise HTTPException(
+                    status_code=404,
+                    detail="No budget data is configured in Tally for this company.",
+                )
+            comp_report = budget_report_from_profit_loss(
+                current_report,
+                budget_to_amount_map(selected),
+            )
+            comp_from = None
+            comp_to = None
+            comp_label = f"Budget ({selected['name']})"
+            comp_source = "live"
+            comp_stale = False
+        else:
+            comp_from, comp_to = resolve_comparison_dates(cur_from, cur_to, mode)
+            comp_cache = await _load_profit_loss_period(
+                from_date=comp_from,
+                to_date=comp_to,
+                company_name=company_name,
+                current_user=current_user,
+                force_refresh=force_refresh,
+                refresh=refresh,
+            )
+            comp_report = comp_cache.data
+            comp_label = format_period_range(comp_from, comp_to)
+            comp_source = comp_cache.source
+            comp_stale = comp_cache.is_stale
+
+        comparison = compare_profit_loss_reports(
+            current_report,
+            comp_report,
+            compare_with=mode,
+            current_label=format_period_range(cur_from, cur_to),
+            comparison_label=comp_label,
+        )
+
+        return {
+            "success": True,
+            "source": current_cache.source,
+            "comparison_source": comp_source,
+            "is_stale": bool(current_cache.is_stale or comp_stale),
+            "cached_at": current_cache.cached_at,
+            "current_from_date": cur_from.isoformat(),
+            "current_to_date": cur_to.isoformat(),
+            "previous_from_date": comp_from.isoformat() if comp_from else None,
+            "previous_to_date": comp_to.isoformat() if comp_to else None,
+            "comparison": comparison,
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Profit & Loss comparison error: %r", exc)
+        raise HTTPException(
+            status_code=502,
+            detail="Unable to fetch Profit & Loss comparison from Tally",
+        )
+
+
+@router.get("/profit-loss/compare/export/{file_format}")
+async def export_profit_loss_comparison(
+    file_format: str,
+    compare_with: str = Query(default="previous_period"),
+    from_date: date | None = None,
+    to_date: date | None = None,
+    budget_name: str | None = Query(default=None),
+    company_name: str | None = Depends(get_authorized_company),
+    current_user: UserContext = Depends(get_current_user),
+):
+    _check_format(file_format)
+    resp = await invoke_endpoint(
+        get_profit_loss_comparison,
+        compare_with=compare_with,
+        from_date=from_date,
+        to_date=to_date,
+        budget_name=budget_name,
+        company_name=company_name,
+        current_user=current_user,
+    )
+    comparison = resp.get("comparison") or {}
+    period = f"{comparison.get('current_period_label')} vs {comparison.get('previous_period_label')}"
+    return _export_response(
+        file_format=file_format,
+        company_name=company_name,
+        filename_base=_safe_name("profit_and_loss_comparison", compare_with),
+        spec=specs.profit_loss_comparison_spec(comparison, company_name, period),
     )
 
 
@@ -888,6 +1103,132 @@ async def export_balance_sheet_report(
             company_name,
             _period_label(from_date=from_date, to_date=to_date),
         ),
+    )
+
+
+@router.get("/balance-sheet/compare")
+async def get_balance_sheet_comparison(
+    compare_with: str = Query(default="previous_period"),
+    from_date: date | None = None,
+    to_date: date | None = None,
+    budget_name: str | None = Query(default=None),
+    company_name: str | None = Depends(get_authorized_company),
+    current_user: UserContext = Depends(get_current_user),
+    force_refresh: bool = False,
+    refresh: str | int | None = None,
+):
+    mode = _validate_compare_mode(compare_with)
+    default_from, default_to = _default_fy_dates()
+    cur_from = from_date or default_from
+    cur_to = to_date or default_to
+    _check_period(cur_from, cur_to)
+
+    try:
+        current_cache = await _load_balance_sheet_period(
+            from_date=cur_from,
+            to_date=cur_to,
+            company_name=company_name,
+            current_user=current_user,
+            force_refresh=force_refresh,
+            refresh=refresh,
+        )
+        current_report = current_cache.data
+
+        if mode == COMPARE_BUDGET:
+            budget_res = await fetch_tally_budgets(company_name=company_name)
+            selected = select_budget(
+                budget_res.get("budgets") or [],
+                budget_name=budget_name,
+                from_date=cur_from,
+                to_date=cur_to,
+            )
+            if not budget_res.get("available") or not selected:
+                raise HTTPException(
+                    status_code=404,
+                    detail="No budget data is configured in Tally for this company.",
+                )
+            comp_report = budget_report_from_balance_sheet(
+                current_report,
+                budget_to_amount_map(selected),
+            )
+            comp_from = None
+            comp_to = None
+            comp_label = f"Budget ({selected['name']})"
+            comp_source = "live"
+            comp_stale = False
+        else:
+            comp_from, comp_to = resolve_comparison_dates(cur_from, cur_to, mode)
+            comp_cache = await _load_balance_sheet_period(
+                from_date=comp_from,
+                to_date=comp_to,
+                company_name=company_name,
+                current_user=current_user,
+                force_refresh=force_refresh,
+                refresh=refresh,
+            )
+            comp_report = comp_cache.data
+            comp_label = f"As on {format_period_range(None, comp_to).replace('As on ', '')}"
+            comp_source = comp_cache.source
+            comp_stale = comp_cache.is_stale
+
+        comparison = compare_balance_sheet_reports(
+            current_report,
+            comp_report,
+            compare_with=mode,
+            current_label=f"As on {format_period_range(None, cur_to).replace('As on ', '')}",
+            comparison_label=comp_label,
+        )
+
+        return {
+            "success": True,
+            "source": current_cache.source,
+            "comparison_source": comp_source,
+            "is_stale": bool(current_cache.is_stale or comp_stale),
+            "cached_at": current_cache.cached_at,
+            "company_name": company_name,
+            "current_from_date": cur_from.isoformat(),
+            "current_to_date": cur_to.isoformat(),
+            "previous_from_date": comp_from.isoformat() if comp_from else None,
+            "previous_to_date": comp_to.isoformat() if comp_to else None,
+            "comparison": comparison,
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Balance Sheet comparison error: %r", exc)
+        raise HTTPException(
+            status_code=502,
+            detail="Unable to fetch Balance Sheet comparison from Tally",
+        )
+
+
+@router.get("/balance-sheet/compare/export/{file_format}")
+async def export_balance_sheet_comparison(
+    file_format: str,
+    compare_with: str = Query(default="previous_period"),
+    from_date: date | None = None,
+    to_date: date | None = None,
+    budget_name: str | None = Query(default=None),
+    company_name: str | None = Depends(get_authorized_company),
+    current_user: UserContext = Depends(get_current_user),
+):
+    _check_format(file_format)
+    resp = await invoke_endpoint(
+        get_balance_sheet_comparison,
+        compare_with=compare_with,
+        from_date=from_date,
+        to_date=to_date,
+        budget_name=budget_name,
+        company_name=company_name,
+        current_user=current_user,
+    )
+    comparison = resp.get("comparison") or {}
+    period = f"{comparison.get('current_period_label')} vs {comparison.get('previous_period_label')}"
+    return _export_response(
+        file_format=file_format,
+        company_name=company_name,
+        filename_base=_safe_name("balance_sheet_comparison", compare_with),
+        spec=specs.balance_sheet_comparison_spec(comparison, company_name, period),
     )
 
 

@@ -8,6 +8,13 @@ import ErrorMessage from '../components/common/ErrorMessage'
 import Card from '../components/common/Card'
 import DataTable from '../components/common/DataTable'
 import ExportButtons from '../components/common/ExportButtons'
+import CompareWithControl from '../components/common/CompareWithControl'
+import {
+  ChangePctBadge,
+  VarianceBadge,
+} from '../components/common/ComparisonCells'
+import { buildComparisonColumns } from '../utils/comparisonColumns'
+import { formatComparisonNumber } from '../utils/comparisonFormat'
 import { formatCurrencyExact, formatDate } from '../utils/format'
 import { useCompanyFinancialYear } from './trialBalance/useCompanyFinancialYear'
 import FinancialYearPresets from '../components/common/FinancialYearPresets'
@@ -127,6 +134,8 @@ function ProfitLoss() {
 
   const urlFrom = searchParams.get('from_date') || ''
   const urlTo = searchParams.get('to_date') || ''
+  const compareWith = searchParams.get('compare_with') || ''
+  const budgetName = searchParams.get('budget_name') || ''
   const hasUrlDates = Boolean(urlFrom || urlTo)
 
   const fromDate = urlFrom || financialYear.from
@@ -138,10 +147,32 @@ function ProfitLoss() {
   const datesReady = hasUrlDates || financialYear.ready
 
   const dates = { from_date: fromDate, to_date: toDate }
+  const isComparing = Boolean(compareWith)
 
-  const path = datesReady ? `/reports/profit-loss${buildQuery(dates)}` : null
+  const queryParams = isComparing
+    ? {
+        ...dates,
+        compare_with: compareWith,
+        ...(compareWith === 'budget' && budgetName ? { budget_name: budgetName } : {}),
+      }
+    : dates
+
+  const path = datesReady
+    ? `${isComparing ? '/reports/profit-loss/compare' : '/reports/profit-loss'}${buildQuery(queryParams)}`
+    : null
 
   const { data: response, loading, error } = useFetch(path)
+
+  function updateSearch(nextDates, nextCompare = compareWith, nextBudget = budgetName) {
+    const next = { ...nextDates }
+    if (nextCompare) {
+      next.compare_with = nextCompare
+      if (nextCompare === 'budget' && nextBudget) {
+        next.budget_name = nextBudget
+      }
+    }
+    setSearchParams(next, { replace: true })
+  }
 
   function applyDates(event) {
     event.preventDefault()
@@ -158,19 +189,29 @@ function ProfitLoss() {
 
     setDateError(null)
     setDraft({ from: null, to: null })
-    setSearchParams({ from_date: inputFrom, to_date: inputTo }, { replace: true })
+    updateSearch({ from_date: inputFrom, to_date: inputTo })
   }
 
   function resetDates() {
     setDateError(null)
     setDraft({ from: null, to: null })
-    setSearchParams({}, { replace: true })
+    updateSearch({})
   }
 
   function applyPreset({ from, to }) {
     setDateError(null)
     setDraft({ from: null, to: null })
-    setSearchParams({ from_date: from, to_date: to }, { replace: true })
+    updateSearch({ from_date: from, to_date: to })
+  }
+
+  function handleCompareChange(nextMode) {
+    const nextDates = hasUrlDates ? dates : {}
+    updateSearch(nextDates, nextMode, nextMode === 'budget' ? budgetName : '')
+  }
+
+  function handleBudgetChange(nextBudget) {
+    const nextDates = hasUrlDates ? dates : {}
+    updateSearch(nextDates, 'budget', nextBudget)
   }
 
   const dateFilter = (
@@ -207,6 +248,14 @@ function ProfitLoss() {
             Company financial year
           </button>
         )}
+
+        <CompareWithControl
+          id="pl-compare-with"
+          value={compareWith}
+          onChange={handleCompareChange}
+          budgetName={budgetName}
+          onBudgetChange={handleBudgetChange}
+        />
       </form>
 
       {dateError && (
@@ -218,8 +267,11 @@ function ProfitLoss() {
     </Card>
   )
 
-  const subtitle =
-    fromDate && toDate
+  const comparison = isComparing ? response?.comparison : null
+
+  const subtitle = comparison
+    ? `Comparing ${comparison.current_period_label} vs ${comparison.previous_period_label}`
+    : fromDate && toDate
       ? `Period ${formatDate(fromDate)} to ${formatDate(toDate)}`
       : undefined
 
@@ -229,9 +281,9 @@ function ProfitLoss() {
       subtitle={subtitle}
       actions={
         <ExportButtons
-          basePath="/reports/profit-loss/export"
-          params={dates}
-          filenameBase="profit_and_loss"
+          basePath={isComparing ? '/reports/profit-loss/compare/export' : '/reports/profit-loss/export'}
+          params={queryParams}
+          filenameBase={isComparing ? `profit_and_loss_${compareWith}` : 'profit_and_loss'}
           disabled={!datesReady}
         />
       }
@@ -268,6 +320,68 @@ function ProfitLoss() {
     if (path) navigate(path)
   }
   const canOpenRow = (row) => Boolean(drillDownPathFor(row.name, dates))
+
+  if (isComparing && comparison) {
+    const cmpColumns = buildComparisonColumns({
+      currentLabel: comparison.current_period_label,
+      previousLabel: comparison.previous_period_label,
+      nameLabel: 'Particulars',
+      currency: true,
+      renderName: (row) => {
+        const displayName = row.display_name || stripPrefix(row.name)
+        return row.is_group ? <strong>{displayName}</strong> : displayName
+      },
+    })
+
+    const renderFooter = (tot) => (
+      <div className="table-footer table-footer--comparison">
+        <span>Total</span>
+        <div className="table-footer-metrics">
+          <span>Current: <strong>{formatComparisonNumber(tot?.current, { currency: true })}</strong></span>
+          <span>Previous: <strong>{formatComparisonNumber(tot?.previous, { currency: true })}</strong></span>
+          <span>Variance: <VarianceBadge variance={tot?.variance} direction={tot?.direction} currency /></span>
+          <span>Change: <ChangePctBadge changePct={tot?.change_pct} variance={tot?.variance} direction={tot?.direction} /></span>
+        </div>
+      </div>
+    )
+
+    return (
+      <>
+        {header}
+
+        {dateFilter}
+
+        <div className="cmp-banner">
+          <span>
+            Showing <strong>{comparison.compare_label}</strong> side-by-side comparison
+            {' '}({comparison.current_period_label} vs {comparison.previous_period_label})
+          </span>
+        </div>
+
+        <div className="split-grid split-grid--comparison">
+          <Card title="Expenditure">
+            <DataTable
+              columns={cmpColumns}
+              rows={comparison.left || []}
+              onRowClick={openRow}
+              isRowClickable={(row) => row.presence !== 'previous_only' && canOpenRow(row)}
+            />
+            {renderFooter(comparison.totals?.left)}
+          </Card>
+
+          <Card title="Income">
+            <DataTable
+              columns={cmpColumns}
+              rows={comparison.right || []}
+              onRowClick={openRow}
+              isRowClickable={(row) => row.presence !== 'previous_only' && canOpenRow(row)}
+            />
+            {renderFooter(comparison.totals?.right)}
+          </Card>
+        </div>
+      </>
+    )
+  }
 
   return (
     <>
