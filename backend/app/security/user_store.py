@@ -1,4 +1,4 @@
-import logging
+﻿import logging
 import os
 import uuid
 from dataclasses import dataclass
@@ -786,7 +786,7 @@ def add_user_companies(
         raise ValueError("user_id is required")
 
     clean_companies = _normalize_companies(companies)
-
+ 
     connection = get_connection()
     cursor = connection.cursor()
 

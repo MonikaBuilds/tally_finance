@@ -11,6 +11,7 @@ import DataTable from '../components/common/DataTable'
 import ExportButtons from '../components/common/ExportButtons'
 import FinancialYearPresets from '../components/common/FinancialYearPresets'
 import { formatCurrency } from '../utils/format'
+import { canOpen, readCurrentUser } from '../utils/permissions'
 import { useCompanyFinancialYear } from './trialBalance/useCompanyFinancialYear'
 
 function isCompleteDate(value) {
@@ -90,7 +91,7 @@ function AccountBookLedgerVouchers() {
 
   const apiQuery = useMemo(() => {
     if (!ledgerName || !hasReadyPeriod) return null
-    return `/reports/ledger${toQuery({
+    return `/reports/account-books/ledger${toQuery({
       ledger_name: ledgerName,
       from_date: isCompleteDate(fromDate) ? fromDate : undefined,
       to_date: isCompleteDate(toDate) ? toDate : undefined,
@@ -153,7 +154,7 @@ function AccountBookLedgerVouchers() {
         backFallback="/reports/account-books?tab=ledger"
         actions={
           <ExportButtons
-            basePath="/reports/ledger/export"
+            basePath="/reports/account-books/ledger/export"
             filenameBase={`${ledgerName.trim().replace(/\s+/g, '_').replace(/\//g, '-')}_vouchers`}
             params={{
               ledger_name: ledgerName,
@@ -194,23 +195,25 @@ function AccountBookLedgerVouchers() {
           </div>
 
           <div className="ab-toolbar-actions">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() =>
-                navigate(
-                  `/reports/ledger${toQuery({
-                    ledger: ledgerName,
-                    from_date: isCompleteDate(fromDate) ? fromDate : undefined,
-                    to_date: isCompleteDate(toDate) ? toDate : undefined,
-                  })}`
-                )
-              }
-              title="Switch to Monthly Summary"
-            >
-              <CalendarDays size={14} aria-hidden="true" />
-              <span>Monthly Summary</span>
-            </button>
+            {canOpen(readCurrentUser(), '/reports/ledger') && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() =>
+                  navigate(
+                    `/reports/ledger${toQuery({
+                      ledger: ledgerName,
+                      from_date: isCompleteDate(fromDate) ? fromDate : undefined,
+                      to_date: isCompleteDate(toDate) ? toDate : undefined,
+                    })}`
+                  )
+                }
+                title="Switch to Monthly Summary"
+              >
+                <CalendarDays size={14} aria-hidden="true" />
+                <span>Monthly Summary</span>
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-secondary btn-sm"

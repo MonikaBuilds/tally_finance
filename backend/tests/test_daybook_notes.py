@@ -521,7 +521,7 @@ def as_user(monkeypatch):
     app.dependency_overrides.pop(get_current_user, None)
 
 
-def test_notes_route_requires_financial_permission(as_user):
+def test_notes_route_requires_day_book_permission(as_user):
     as_user("inventory")
 
     response = TestClient(app).get(
@@ -530,10 +530,22 @@ def test_notes_route_requires_financial_permission(as_user):
     )
 
     assert response.status_code == 403
-    assert "financial" in response.json()["detail"]
+    assert "day_book" in response.json()["detail"]
 
 
-def test_saved_filters_route_requires_financial_permission(as_user):
+def test_notes_route_denies_profit_loss_without_day_book(as_user):
+    as_user("profit_loss", "sensitive_data")
+
+    response = TestClient(app).get(
+        "/api/v1/day-book/notes",
+        params={"company_name": "ABC Pvt Ltd"},
+    )
+
+    assert response.status_code == 403
+    assert "day_book" in response.json()["detail"]
+
+
+def test_saved_filters_route_requires_day_book_permission(as_user):
     as_user("inventory")
 
     response = TestClient(app).get(
@@ -546,7 +558,7 @@ def test_saved_filters_route_requires_financial_permission(as_user):
 
 def test_review_write_refuses_another_company(as_user, monkeypatch):
     """A review cannot be posted against a company the user cannot access."""
-    as_user("financial", "sensitive_data")
+    as_user("day_book", "sensitive_data")
 
     # Never let the request reach the store: authorization must fail first.
     monkeypatch.setattr(
@@ -570,7 +582,7 @@ def test_review_write_refuses_another_company(as_user, monkeypatch):
 
 
 def test_comment_write_refuses_another_company(as_user, monkeypatch):
-    as_user("financial", "sensitive_data")
+    as_user("day_book", "sensitive_data")
     monkeypatch.setattr(
         "app.api.daybook.add_comment",
         lambda **kwargs: pytest.fail("store must not be called for a denied company"),
@@ -592,7 +604,7 @@ def test_comment_write_refuses_another_company(as_user, monkeypatch):
 
 
 def test_review_write_succeeds_for_authorized_company(as_user, monkeypatch):
-    as_user("financial", "sensitive_data")
+    as_user("day_book", "sensitive_data")
 
     captured = {}
 

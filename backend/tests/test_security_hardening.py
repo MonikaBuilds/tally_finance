@@ -176,13 +176,13 @@ def test_account_books_permission_resolution_matches_ledger_and_registers(as_use
 
     assert reports._resolve_report_permission_for_path(
         "/api/v1/reports/account-books/cash-bank", "profit_loss"
-    ) == "profit_loss"
+    ) == "account_books"
     assert reports._resolve_report_permission_for_path(
         "/api/v1/reports/account-books/registers/contra/vouchers", "profit_loss"
-    ) == "profit_loss"
+    ) == "account_books"
     assert reports._resolve_report_permission_for_path(
         "/api/v1/reports/account-books/ledger", "profit_loss"
-    ) == "ledger"
+    ) == "account_books"
     assert reports._resolve_report_permission_for_path(
         "/api/v1/reports/inventory-register/stock-journal/vouchers", "inventory_books"
     ) == "inventory_books"
@@ -215,9 +215,10 @@ def test_account_books_permission_resolution_matches_ledger_and_registers(as_use
     monkeypatch.setattr(account_books_api, "fetch_day_book", fake_day_book)
     monkeypatch.setattr(reports, "fetch_ledger_report", fake_ledger_report)
 
-    # User with profit_loss + sensitive_data (no inventory_books, no ledger) can open
-    # Account Books registers, and is cleanly refused ledger, inventory-register, and voucher routes.
-    as_user("profit_loss", "sensitive_data")
+    # User with account_books + sensitive_data (no inventory_books, no ledger) can open
+    # Account Books registers & Account Books ledger drill-down, and is refused
+    # standalone /ledger, /profit-loss, and inventory-register routes.
+    as_user("account_books", "sensitive_data")
     reg_ok = TestClient(app).get(
         "/api/v1/reports/account-books/registers/contra/vouchers",
         params={
@@ -228,6 +229,12 @@ def test_account_books_permission_resolution_matches_ledger_and_registers(as_use
     )
     assert reg_ok.status_code == 200
     assert len(reg_ok.json()["rows"]) == 1
+
+    ab_ledger_ok = TestClient(app).get(
+        "/api/v1/reports/account-books/ledger",
+        params={"company_name": "ABC Pvt Ltd", "ledger_name": "HDFC Bank"},
+    )
+    assert ab_ledger_ok.status_code == 200
 
     ledger_denied = TestClient(app).get(
         "/api/v1/reports/ledger",
@@ -247,6 +254,19 @@ def test_account_books_permission_resolution_matches_ledger_and_registers(as_use
     assert inv_denied.status_code == 403
     assert "inventory_books" in inv_denied.json()["detail"]
 
+    # Standalone profit_loss-only user is refused Account Books & standalone /voucher.
+    as_user("profit_loss", "sensitive_data")
+    ab_pl_denied = TestClient(app).get(
+        "/api/v1/reports/account-books/registers/contra/vouchers",
+        params={
+            "company_name": "ABC Pvt Ltd",
+            "from_date": "2025-05-01",
+            "to_date": "2025-05-31",
+        },
+    )
+    assert ab_pl_denied.status_code == 403
+    assert "account_books" in ab_pl_denied.json()["detail"]
+
     voucher_denied = TestClient(app).get(
         "/api/v1/reports/voucher",
         params={"company_name": "ABC Pvt Ltd", "voucher_number": "1"},
@@ -254,8 +274,8 @@ def test_account_books_permission_resolution_matches_ledger_and_registers(as_use
     assert voucher_denied.status_code == 403
     assert "ledger" in voucher_denied.json()["detail"]
 
-    # Adding ledger unlocks ledger drill-down.
-    as_user("profit_loss", "ledger", "sensitive_data")
+    # Ledger user can open /reports/ledger.
+    as_user("ledger", "sensitive_data")
     ledger_ok = TestClient(app).get(
         "/api/v1/reports/ledger",
         params={"company_name": "ABC Pvt Ltd", "ledger_name": "HDFC Bank"},
@@ -273,12 +293,13 @@ def test_account_books_permission_resolution_matches_ledger_and_registers(as_use
         },
     )
     assert ab_denied.status_code == 403
-    assert "profit_loss" in ab_denied.json()["detail"]
+    assert "account_books" in ab_denied.json()["detail"]
 
 
 def test_cash_flow_and_funds_flow_require_sensitive_data(as_user, monkeypatch):
     from app.api import reports
     from app.api.reports import cash_flow as cash_flow_api
+    from app.api.reports import funds_flow as funds_flow_api
     from app.cache.config import cache_settings
 
     assert reports._resolve_report_permission_for_path(
@@ -286,7 +307,7 @@ def test_cash_flow_and_funds_flow_require_sensitive_data(as_user, monkeypatch):
     ) == "cash_flow"
     assert reports._resolve_report_permission_for_path(
         "/api/v1/reports/funds-flow", "profit_loss"
-    ) == "cash_flow"
+    ) == "funds_flow"
 
     monkeypatch.setattr(cache_settings, "REDIS_CACHE_ENABLED", False)
     monkeypatch.setattr(reports, "_resolve_org_id", lambda user: "qa-org")
@@ -294,7 +315,11 @@ def test_cash_flow_and_funds_flow_require_sensitive_data(as_user, monkeypatch):
     async def fake_cash_flow(**kwargs):
         return {"from_date": "2025-04-01", "to_date": "2026-03-31", "months": [], "totals": {}}
 
+    async def fake_funds_flow(**kwargs):
+        return {"from_date": "2025-04-01", "to_date": "2026-03-31", "months": [], "totals": {}}
+
     monkeypatch.setattr(cash_flow_api, "fetch_cash_flow_report", fake_cash_flow)
+    monkeypatch.setattr(funds_flow_api, "fetch_funds_flow_months", fake_funds_flow)
 
     # Cash Flow without sensitive_data must be refused.
     as_user("cash_flow")
@@ -305,13 +330,29 @@ def test_cash_flow_and_funds_flow_require_sensitive_data(as_user, monkeypatch):
     assert denied.status_code == 403
     assert "sensitive_data" in denied.json()["detail"]
 
-    # With sensitive_data, Cash Flow succeeds.
+    # With sensitive_data, Cash Flow succeeds, but Funds Flow is refused without funds_flow.
     as_user("cash_flow", "sensitive_data")
     allowed = TestClient(app).get(
         "/api/v1/reports/cash-flow",
         params={"company_name": "ABC Pvt Ltd"},
     )
     assert allowed.status_code == 200
+    ff_denied = TestClient(app).get(
+        "/api/v1/reports/funds-flow",
+        params={"company_name": "ABC Pvt Ltd"},
+    )
+    assert ff_denied.status_code == 403
+    assert "funds_flow" in ff_denied.json()["detail"]
+
+    # funds_flow + sensitive_data unlocks Funds Flow cleanly without cash_flow.
+    as_user("funds_flow", "sensitive_data")
+    ff_allowed = TestClient(app).get(
+        "/api/v1/reports/funds-flow",
+        params={"company_name": "ABC Pvt Ltd"},
+    )
+    assert ff_allowed.status_code == 200
+
+
 def test_inventory_register_vouchers_allows_inventory_user_without_ledger(as_user, monkeypatch):
     from app.api import reports
     from app.cache.config import cache_settings

@@ -323,6 +323,7 @@
 .login-card--embedded {
   max-width: 520px;
   width: 100%;
+  margin: 16px auto 0;
   box-shadow: var(--shadow-sm);
 }
 

@@ -1190,7 +1190,8 @@
 
 /* ---------- Responsive Breakpoints (Laptop, Tablet, Mobile) ---------- */
 @media (max-width: 1280px) {
-  .db-kpi-grid.db-kpi-grid--5 {
+  .db-kpi-grid.db-kpi-grid--5,
+  .db-kpi-grid.db-kpi-grid--strip {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
@@ -1203,7 +1204,8 @@
 }
 
 @media (max-width: 760px) {
-  .db-kpi-grid.db-kpi-grid--5 {
+  .db-kpi-grid.db-kpi-grid--5,
+  .db-kpi-grid.db-kpi-grid--strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
@@ -1228,7 +1230,8 @@
 }
 
 @media (max-width: 480px) {
-  .db-kpi-grid.db-kpi-grid--5 {
+  .db-kpi-grid.db-kpi-grid--5,
+  .db-kpi-grid.db-kpi-grid--strip {
     grid-template-columns: 1fr;
   }
 
@@ -3895,7 +3898,8 @@
 }
 
 @media (max-width: 640px) {
-  .db-rp-layout--donut {
+  .db-rp-layout--donut,
+  .db-ageing-layout {
     grid-template-columns: 1fr;
   }
 }

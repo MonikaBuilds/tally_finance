@@ -101,26 +101,23 @@ from app.api.reports.tax_center import router as tax_center_router
 # inventory-only user on a financial report) is refused with the category
 # message fhttps://github.com/MonikaBuilds/tally_finance/pull/55/conflict?name=backend%252Fapp%252Fapi%252Freports%252F__init__.py&ancestor_oid=8957110c1a8b0a276cf767f7bfc20cde599cabd8&base_oid=4b3fd1161b437fbca651251bf320c6c750fdff7e&head_oid=99702d817866c4035b1cbb2b2b4b4a304e4ce088irst; only users who pass the category check reach the export
 # permission / daily-limit gate.
-_REPORT_PATH_PERMISSIONS: tuple[tuple[str, str], ...] = (
+_REPORT_PATH_PERMISSIONS: tuple[tuple[str, str | tuple[str, ...]], ...] = (
     ("/cash-flow", "cash_flow"),
-    ("/funds-flow", "cash_flow"),
-    ("/account-books/ledger", "ledger"),
-    ("/account-books", "profit_loss"),
+    ("/funds-flow", "funds_flow"),
+    ("/account-books", "account_books"),
     ("/inventory-register", "inventory_books"),
-    ("/account-books", "profit_loss"),
-    ("/inventory-register", "inventory_books"),
-    ("/negative-ledgers", "ledger"),
-    ("/funds-flow", "cash_flow"),
-    ("/ratio-analysis", "balance_sheet"),
+    ("/exception-reports", "exception_reports"),
+    ("/negative-ledgers", ("exception_reports", "ledger")),
+    ("/ratio-analysis", "ratio_analysis"),
     ("/profit-loss", "profit_loss"),
-    ("/group-summary", "profit_loss"),
+    ("/group-summary", ("profit_loss", "account_books", "balance_sheet", "ratio_analysis")),
     ("/balance-sheet", "balance_sheet"),
     ("/trial-balance", "trial_balance"),
-    ("/tax-center", "trial_balance"),
+    ("/tax-center", "tax_center"),
     ("/day-book", "day_book"),
     ("/ledgers", "ledger"),
     ("/ledger", "ledger"),
-    ("/voucher", "ledger"),
+    ("/voucher", ("ledger", "account_books", "cash_flow", "funds_flow", "day_book", "exception_reports")),
     ("/receivables", "receivables"),
     ("/payables", "payables"),
     ("/pending-invoices", "pending_invoices"),
@@ -128,13 +125,19 @@ _REPORT_PATH_PERMISSIONS: tuple[tuple[str, str], ...] = (
 )
 
 
-def _resolve_report_permission_for_path(path: str, default_code: str) -> str:
+def _resolve_accepted_permissions_for_path(
+    path: str, default_code: str
+) -> tuple[str, ...]:
     clean = (path or "").lower()
-    for prefix, perm_code in _REPORT_PATH_PERMISSIONS:
+    for prefix, perm_codes in _REPORT_PATH_PERMISSIONS:
         # Match complete path segments so "/voucher" does not capture "/vouchers".
         if re.search(rf"{re.escape(prefix)}(?:/|$)", clean):
-            return perm_code
-    return default_code
+            return (perm_codes,) if isinstance(perm_codes, str) else perm_codes
+    return (default_code,)
+
+
+def _resolve_report_permission_for_path(path: str, default_code: str) -> str:
+    return _resolve_accepted_permissions_for_path(path, default_code)[0]
 
 
 def _require_report_permission(default_code: str):
@@ -145,9 +148,10 @@ def _require_report_permission(default_code: str):
         if not get_auth_settings().auth_enabled:
             return current_user
 
-        perm_code = _resolve_report_permission_for_path(
+        accepted_codes = _resolve_accepted_permissions_for_path(
             request.url.path, default_code
         )
+        primary_code = accepted_codes[0]
 
         def _check_access() -> bool:
             # Admins and superadmins keep full access; standard users must
@@ -158,9 +162,12 @@ def _require_report_permission(default_code: str):
                 or _permissions.is_admin(current_user.user_id)
             ):
                 return True
-            return _permissions.user_has_explicit_permission(
-                current_user.user_id,
-                perm_code,
+            return any(
+                _permissions.user_has_explicit_permission(
+                    current_user.user_id,
+                    perm_code,
+                )
+                for perm_code in accepted_codes
             )
 
         allowed = await run_in_threadpool(_check_access)
@@ -168,7 +175,7 @@ def _require_report_permission(default_code: str):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=(
-                    f"You do not have the '{perm_code}' "
+                    f"You do not have the '{primary_code}' "
                     "permission required for this information."
                 ),
             )

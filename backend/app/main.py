@@ -155,7 +155,7 @@ app.include_router(
     prefix="/api/v1/day-book",
     tags=["Day Book"],
     dependencies=[
-        Depends(require_permission("financial")),
+        Depends(require_permission("day_book")),
         Depends(require_permission("sensitive_data")),
     ],
 )
