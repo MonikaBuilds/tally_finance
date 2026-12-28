@@ -55,6 +55,7 @@ const Chatbot = lazy(() => import('./pages/Chatbot'))
 import Login from './pages/auth/Login'
 import ChangePassword from './pages/auth/ChangePassword'
 const Settings = lazy(() => import('./pages/Settings'))
+const Statutory = lazy(() => import('./pages/statuatory/Statuatory'))
 const ReportsIndex = lazy(() => import('./pages/ReportsIndex'))
 
 import { apiGet, apiPost, clearCsrfCookie, getSelectedCompany } from './api/client'
@@ -470,6 +471,16 @@ function App() {
         <Route
           path="/reports/trial-balance"
           element={<TrialBalance />}
+        />
+
+        <Route
+          path="/reports/statutory"
+          element={<Statutory />}
+        />
+
+        <Route
+          path="/reports/statutory/*"
+          element={<Statutory />}
         />
 
         <Route

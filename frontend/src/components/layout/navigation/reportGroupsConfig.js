@@ -3,6 +3,7 @@ import {
   BookOpen,
   FileClock,
   Package,
+  Percent,
   TrendingUp,
 } from 'lucide-react'
 
@@ -71,6 +72,17 @@ export const REPORT_CATEGORIES = [
     ],
     matchPrefixes: [
       '/reports/exception-reports/',
+    ],
+  },
+  {
+    key: 'statutory-reports',
+    label: 'Statutory Reports',
+    icon: Percent,
+    routes: [
+      '/reports/statutory',
+    ],
+    matchPrefixes: [
+      '/reports/statutory/',
     ],
   },
   {

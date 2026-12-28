@@ -28,7 +28,7 @@ export function useCompanyFinancialYear() {
   }, [])
 
   return useMemo(() => {
-    if (loading) return { ready: false, from: '', to: '' }
+    if (loading) return { ready: false, from: '', to: '', gstin: '', gst_registration_type: '', state: '', tan: '', tan_deductor_type: '' }
 
     const companies = data?.companies
 
@@ -37,6 +37,11 @@ export function useCompanyFinancialYear() {
         ready: true,
         from: '',
         to: '',
+        gstin: '',
+        gst_registration_type: '',
+        state: '',
+        tan: '',
+        tan_deductor_type: '',
         reason: error
           ? `The company list could not be loaded (${error}).`
           : 'Tally returned no company.',
@@ -54,11 +59,22 @@ export function useCompanyFinancialYear() {
     // Tally; books_from is only the fallback.
     const to = financialYearEnd(company?.starting_from || company?.books_from)
 
+    const gstin = company?.gstin || ''
+    const gstRegistrationType = company?.gst_registration_type || ''
+    const state = company?.state || ''
+    const tan = company?.tan || ''
+    const tanDeductorType = company?.tan_deductor_type || ''
+
     if (!to) {
       return {
         ready: true,
         from: '',
         to: '',
+        gstin,
+        gst_registration_type: gstRegistrationType,
+        state,
+        tan,
+        tan_deductor_type: tanDeductorType,
         reason: `Tally did not return a books-from / starting date for "${company?.name}".`,
       }
     }
@@ -66,6 +82,15 @@ export function useCompanyFinancialYear() {
     // Financial year ends 31-Mar, so it started 1-Apr the year before.
     const from = `${Number(to.slice(0, 4)) - 1}-04-01`
 
-    return { ready: true, from, to }
+    return {
+      ready: true,
+      from,
+      to,
+      gstin,
+      gst_registration_type: gstRegistrationType,
+      state,
+      tan,
+      tan_deductor_type: tanDeductorType,
+    }
   }, [data, loading, error, selectedName])
 }

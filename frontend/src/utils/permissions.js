@@ -67,6 +67,7 @@ const PATH_TO_REPORT_PERMISSION = [
   ['/funds-flow', 'cash_flow'],
   ['/trial-balance', 'trial_balance'],
   ['/tax-center', 'trial_balance'],
+  ['/statutory', 'trial_balance'],
   ['/day-book', 'day_book'],
   ['/account-books/ledger', 'ledger'],
   ['/account-books', 'profit_loss'],

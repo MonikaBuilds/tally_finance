@@ -35,7 +35,13 @@ def build_company_request() -> str:
                             BOOKSFROM,
                             STARTINGFROM,
                             GSTREGISTRATIONTYPE,
-                            GSTIN
+                            GSTIN,
+                            CMPGSTIN,
+                            STATENAME,
+                            PRIORSTATENAME,
+                            TANNUMBER,
+                            TANDEDUCTORTYPE,
+                            GSTREGISTRATIONDETAILS.LIST
                         </FETCH>
                     </COLLECTION>
 

@@ -17,6 +17,7 @@ export const ALL_REPORTS = [
   { to: '/reports/receivables', label: 'Receivables', description: 'Bills receivable and ageing by party.' },
   { to: '/reports/payables', label: 'Payables', description: 'Bills payable and ageing by party.' },
   { to: '/reports/pending-invoices', label: 'Pending Invoices', description: 'Invoices awaiting payment or approval.' },
+  { to: '/reports/statutory', label: 'Statutory Reports', description: 'GST reports (GSTR-1, GSTR-3B, Annual Computation), TDS reports, and MSME reports.' },
   { to: '/reports/inventory', label: 'Inventory Books', description: 'Stock summary and registers, as in Tally.' },
 ]
 

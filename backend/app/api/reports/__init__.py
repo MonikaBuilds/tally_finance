@@ -86,6 +86,9 @@ from app.tally.service import (
 from app.api.reports.financial import router as financial_router
 from app.api.reports.cash_flow import router as cash_flow_router
 from app.api.reports.exceptions import router as exceptions_router
+from app.api.reports.gst import router as gst_router
+from app.api.reports.msme import router as msme_router
+from app.api.reports.tds import router as tds_router
 from app.api.reports.funds_flow import router as funds_flow_router
 from app.api.reports.ratio_analysis import router as ratio_analysis_router
 from app.api.reports.ledgers import router as ledgers_router
@@ -117,6 +120,9 @@ _REPORT_PATH_PERMISSIONS: tuple[tuple[str, str], ...] = (
     ("/balance-sheet", "balance_sheet"),
     ("/trial-balance", "trial_balance"),
     ("/tax-center", "trial_balance"),
+    ("/gst", "trial_balance"),
+    ("/msme", "trial_balance"),
+    ("/tds", "trial_balance"),
     ("/day-book", "day_book"),
     ("/ledgers", "ledger"),
     ("/ledger", "ledger"),
@@ -204,6 +210,9 @@ router.include_router(ratio_analysis_router, dependencies=_financial)
 router.include_router(ledgers_router, dependencies=_financial)
 router.include_router(account_books_router, dependencies=_financial)
 router.include_router(tax_center_router, dependencies=_financial)
+router.include_router(gst_router, dependencies=_financial)
+router.include_router(msme_router, dependencies=_financial)
+router.include_router(tds_router, dependencies=_financial)
 router.include_router(outstandings_router, dependencies=_outstandings)
 router.include_router(inventory_router, dependencies=_inventory)
 

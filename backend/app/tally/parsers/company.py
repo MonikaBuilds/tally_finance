@@ -20,6 +20,14 @@ from app.tally.parsers.common import (
 # COMPANY PARSER
 # ============================================================
 
+def _first_nonempty(company, *paths: str) -> str:
+    for path in paths:
+        node = company.find(path)
+        if node is not None and node.text and node.text.strip():
+            return node.text.strip()
+    return ""
+
+
 def parse_companies(xml_text: str):
     """
     Parse the list of companies returned by Tally.
@@ -34,6 +42,7 @@ def parse_companies(xml_text: str):
     - company starting date
     - GST registration type
     - GSTIN
+    - state / TAN
     """
 
     # Convert the raw Tally XML response into an XML tree.
@@ -64,6 +73,26 @@ def parse_companies(xml_text: str):
         if not name:
             continue
 
+        gst_registration_type = _first_nonempty(
+            company,
+            "GSTREGISTRATIONTYPE",
+            "CMPGSTREGISTRATIONTYPE",
+            ".//GSTREGISTRATIONDETAILS.LIST/GSTREGISTRATIONTYPE",
+            ".//TAXREGISTRATIONDETAILS.LIST/GSTREGISTRATIONTYPE",
+        )
+        gstin = _first_nonempty(
+            company,
+            "GSTIN",
+            "CMPGSTIN",
+            ".//GSTREGISTRATIONDETAILS.LIST/GSTIN",
+            ".//GSTREGISTRATIONDETAILS.LIST/GSTREGNUMBER",
+            ".//TAXREGISTRATIONDETAILS.LIST/GSTIN",
+            ".//TAXREGISTRATIONDETAILS.LIST/GSTREGNUMBER",
+        )
+        state = _first_nonempty(company, "STATENAME", "PRIORSTATENAME")
+        tan = _first_nonempty(company, "TANNUMBER", "TAN")
+        tan_deductor_type = _first_nonempty(company, "TANDEDUCTORTYPE")
+
         company_data = {
             "name": name,
 
@@ -89,16 +118,14 @@ def parse_companies(xml_text: str):
                 )
             ),
 
-            # GST information is read directly from Tally.
-            "gst_registration_type": _text(
-                company,
-                "GSTREGISTRATIONTYPE",
-            ),
+            # GST & TDS registration information read directly from Tally.
+            "gst_registration_type": gst_registration_type,
 
-            "gstin": _text(
-                company,
-                "GSTIN",
-            ),
+            "gstin": gstin,
+
+            "state": state,
+            "tan": tan,
+            "tan_deductor_type": tan_deductor_type,
         }
 
         companies.append(
