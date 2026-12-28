@@ -409,3 +409,39 @@ def build_bills_payable_request(
     </BODY>
 </ENVELOPE>
 """
+
+
+def build_native_data_report_request(
+    report_id: str,
+    company_name: str | None = None,
+    from_date: date | None = None,
+    to_date: date | None = None,
+) -> str:
+    """Build a native Tally Data report export request (e.g. Cash Flow, Funds Flow, Ratio Analysis)."""
+    company_xml = build_company_variable(company_name)
+    from_date_xml = _date_variable("SVFROMDATE", from_date)
+    to_date_xml = _date_variable("SVTODATE", to_date)
+
+    return f"""
+<ENVELOPE>
+    <HEADER>
+        <VERSION>1</VERSION>
+        <TALLYREQUEST>Export</TALLYREQUEST>
+        <TYPE>Data</TYPE>
+        <ID>{escape(report_id)}</ID>
+    </HEADER>
+
+    <BODY>
+        <DESC>
+            <STATICVARIABLES>
+                <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+
+                {company_xml}
+                {from_date_xml}
+                {to_date_xml}
+
+            </STATICVARIABLES>
+        </DESC>
+    </BODY>
+</ENVELOPE>
+"""

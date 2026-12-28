@@ -567,3 +567,80 @@ def build_voucher_type_order_request(company_name: str | None = None) -> str:
     </BODY>
 </ENVELOPE>
 """
+
+
+def build_voucher_register_request(
+    company_name: str | None = None,
+    from_date: date | None = None,
+    to_date: date | None = None,
+) -> str:
+    """
+    Build Tally's built-in Voucher Register export request.
+
+    Used as a fallback when custom TYPE=Voucher collections return empty
+    (e.g., companies whose active Tally period differs from the queried FY).
+    """
+    company_xml = build_company_variable(company_name)
+    from_date_xml = _date_variable("SVFROMDATE", from_date)
+    to_date_xml = _date_variable("SVTODATE", to_date)
+
+    return f"""
+<ENVELOPE>
+    <HEADER>
+        <VERSION>1</VERSION>
+        <TALLYREQUEST>Export</TALLYREQUEST>
+        <TYPE>Data</TYPE>
+        <ID>Voucher Register</ID>
+    </HEADER>
+
+    <BODY>
+        <DESC>
+            <STATICVARIABLES>
+                <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+                {company_xml}
+                {from_date_xml}
+                {to_date_xml}
+            </STATICVARIABLES>
+        </DESC>
+    </BODY>
+</ENVELOPE>
+"""
+
+
+def build_ledger_monthly_summary_request(
+    ledger_name: str,
+    from_date: date | None = None,
+    to_date: date | None = None,
+    company_name: str | None = None,
+) -> str:
+    """
+    Build Tally's built-in Ledger Monthly Summary export request for
+    reading the exact period opening balance and monthly summary rows.
+    """
+    safe_ledger_name = escape(ledger_name.strip())
+    company_xml = build_company_variable(company_name)
+    from_date_xml = _date_variable("SVFROMDATE", from_date)
+    to_date_xml = _date_variable("SVTODATE", to_date)
+
+    return f"""
+<ENVELOPE>
+    <HEADER>
+        <VERSION>1</VERSION>
+        <TALLYREQUEST>Export</TALLYREQUEST>
+        <TYPE>Data</TYPE>
+        <ID>Ledger Monthly Summary</ID>
+    </HEADER>
+
+    <BODY>
+        <DESC>
+            <STATICVARIABLES>
+                <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+                {company_xml}
+                {from_date_xml}
+                {to_date_xml}
+                <LEDGERNAME>{safe_ledger_name}</LEDGERNAME>
+            </STATICVARIABLES>
+        </DESC>
+    </BODY>
+</ENVELOPE>
+"""

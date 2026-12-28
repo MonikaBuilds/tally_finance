@@ -242,6 +242,8 @@ textarea {
 
 .app-main {
   min-height: 100vh;
+  min-width: 0;
+  overflow-x: clip;
   margin-left: var(--sidebar-collapsed);
   transition: margin-left 0.2s var(--ease);
 }
@@ -251,10 +253,12 @@ textarea {
 }
 
 .app-content {
+  min-width: 0;
   padding: 20px 28px 48px;
 }
 
 .content-inner {
+  min-width: 0;
   max-width: 100%;
   width: 100%;
   margin: 0 auto;

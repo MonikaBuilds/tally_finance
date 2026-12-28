@@ -223,10 +223,19 @@ def parse_day_book(xml_text: str) -> list[dict]:
     seen = set()
 
     # A collection wraps each voucher once; nested VOUCHER elements
-    # (e.g. inside a bill allocation) are not vouchers of their own.
+    # (e.g. inside a bill allocation) or <CMPINFO><VOUCHER>0</VOUCHER> counts
+    # are not vouchers of their own.
     vouchers = [v for v in root.iter("VOUCHER") if v.get("VCHTYPE")]
     if not vouchers:
-        vouchers = root.findall(".//VOUCHER")
+        vouchers = [
+            v
+            for v in root.findall(".//VOUCHER")
+            if (
+                v.find("VOUCHERTYPENAME") is not None
+                or v.find("DATE") is not None
+                or v.find("GUID") is not None
+            )
+        ]
 
     for voucher in vouchers:
         if _is_yes(_text(voucher, "ISDELETED")):

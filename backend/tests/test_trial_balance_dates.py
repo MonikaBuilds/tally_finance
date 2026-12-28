@@ -135,3 +135,46 @@ def test_trial_balance_purchase_bills_pending_only_receipt_notes(monkeypatch):
     assert body["count"] == 1
     assert body["report"][0]["tracking_number"] == "1"
     assert body["total_value"] == 18000000
+
+
+@pytest.mark.asyncio
+async def test_fetch_trial_balance_appends_difference_in_opening_balances_from_html(monkeypatch):
+    from app.tally import service
+
+    xml_body = """
+    <ENVELOPE>
+      <DSPACCNAME><DSPDISPNAME>Current Assets</DSPDISPNAME></DSPACCNAME>
+      <DSPACCINFO>
+        <DSPCLDRAMT><DSPCLDRAMTA>-13795000.00</DSPCLDRAMTA></DSPCLDRAMT>
+        <DSPCLCRAMT><DSPCLCRAMTA></DSPCLCRAMTA></DSPCLCRAMT>
+      </DSPACCINFO>
+      <DSPACCNAME><DSPDISPNAME>Sales Accounts</DSPDISPNAME></DSPACCNAME>
+      <DSPACCINFO>
+        <DSPCLDRAMT><DSPCLDRAMTA></DSPCLDRAMTA></DSPCLDRAMT>
+        <DSPCLCRAMT><DSPCLCRAMTA>3295000.00</DSPCLCRAMTA></DSPCLCRAMT>
+      </DSPACCINFO>
+    </ENVELOPE>
+    """
+    html_body = """
+    <HTML><BODY><TABLE>
+      <TR>
+        <TD Align="Left">Difference in opening balances</TD>
+        <TD Align="Right">&#160;</TD>
+        <TD Align="Right">1,05,00,000.00</TD>
+      </TR>
+    </TABLE></BODY></HTML>
+    """
+
+    async def fake_send_xml(xml_payload, **_kwargs):
+        return html_body if "$$SysName:HTML" in xml_payload else xml_body
+
+    monkeypatch.setattr(service.client, "send_xml", fake_send_xml)
+
+    report = await service.fetch_trial_balance(
+        from_date=date(2025, 4, 1),
+        to_date=date(2026, 3, 31),
+        company_name="ABC Pvt Ltd",
+    )
+    rows = report["rows"]
+    assert any(r["name"] == "Difference in opening balances" and r["credit"] == 10500000.0 for r in rows)
+    assert round(sum(r["debit"] for r in rows), 2) == round(sum(r["credit"] for r in rows), 2)

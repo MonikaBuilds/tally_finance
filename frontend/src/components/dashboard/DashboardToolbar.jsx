@@ -35,9 +35,13 @@ function DashboardToolbar({
   const [draft, setDraft] = useState({ from: filter.fromDate, to: filter.toDate })
   const [error, setError] = useState(null)
 
-  // Keep the date inputs in step when a preset changes the filter.
+  // Keep the date inputs in step when a preset or company FY changes the filter.
   const [shownFilter, setShownFilter] = useState(filter)
-  if (shownFilter !== filter) {
+  if (
+    shownFilter.fromDate !== filter.fromDate ||
+    shownFilter.toDate !== filter.toDate ||
+    shownFilter.selectedPreset !== filter.selectedPreset
+  ) {
     setShownFilter(filter)
     setDraft({ from: filter.fromDate, to: filter.toDate })
     setError(null)
@@ -64,7 +68,7 @@ function DashboardToolbar({
           <h1>Dashboard</h1>
           <TallyStatusPill status={tallyStatus} />
         </div>
-        <p className="db-subtitle">
+        <p className="db-subtitle" title={companyName || undefined}>
           {companyName ? <strong>{companyName}</strong> : 'Live figures from Tally'}
           <span aria-hidden="true"> · </span>
           {formatDay(filter.fromDate)} – {formatDay(filter.toDate)}

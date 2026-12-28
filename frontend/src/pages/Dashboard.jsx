@@ -22,11 +22,17 @@ import { hasPermission, readCurrentUser } from '../utils/permissions'
 import { useFetch } from '../hooks/useFetch'
 import { useCompanyFinancialYear } from './trialBalance/useCompanyFinancialYear'
 import {
+  clearDashboardFilter,
   getInitialDashboardFilter,
   getPresetDateRange,
+  hasSavedCompanyFilter,
   reportPathWithPeriod,
   saveDashboardFilter,
 } from '../utils/dashboardDateFilter'
+import {
+  getStoredSelectedCompany,
+  normalizeCompanyName,
+} from '../utils/companySelection'
 import DashboardToolbar from '../components/dashboard/DashboardToolbar'
 import KpiCard from '../components/dashboard/KpiCard'
 import Panel from '../components/dashboard/Panel'
@@ -145,27 +151,36 @@ function outstandingEmpty(data, key, { loading, offline, noun }) {
 
 function Dashboard() {
   const financialYear = useCompanyFinancialYear()
+  const [activeCompany, setActiveCompany] = useState(() => getStoredSelectedCompany())
   const [filter, setFilter] = useState(getInitialDashboardFilter)
   const privacy = useAutoHide()
 
-  // Align initial dashboard date range with the company's active financial year in Tally.
-  // The company's books period is fetched asynchronously, so the filter can
-  // only be aligned once it arrives.
-  useEffect(() => {
-    if (financialYear.ready && financialYear.from && financialYear.to) {
-      const saved = sessionStorage.getItem('tfi.dashboard.date_filter')
-      if (!saved) {
-        const companyFilter = {
+  const savedForCompany = hasSavedCompanyFilter(activeCompany)
+  const filterReady = Boolean(savedForCompany || financialYear.ready)
+  const effectiveFilter =
+    !savedForCompany && financialYear.ready && financialYear.from && financialYear.to
+      ? {
           fromDate: financialYear.from,
           toDate: financialYear.to,
           selectedPreset: 'fy',
         }
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setFilter(companyFilter)
-        saveDashboardFilter(companyFilter)
+      : filter
+
+  // Align initial dashboard date range with the company's active financial year in Tally.
+  // While `/tally/companies` resolves on a fresh switch, `filterReady` holds off
+  // the summary request so Tally is never queried with the wrong calendar year first.
+  useEffect(() => {
+    if (financialYear.ready && financialYear.from && financialYear.to && !savedForCompany) {
+      const companyFilter = {
+        fromDate: financialYear.from,
+        toDate: financialYear.to,
+        selectedPreset: 'fy',
       }
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setFilter(companyFilter)
+      saveDashboardFilter(companyFilter, activeCompany)
     }
-  }, [financialYear.ready, financialYear.from, financialYear.to])
+  }, [activeCompany, savedForCompany, financialYear.ready, financialYear.from, financialYear.to])
 
   // Set only by the Refresh button, and cleared when the period
   // changes: the backend then re-reads Tally instead of reusing
@@ -174,19 +189,20 @@ function Dashboard() {
 
   // A new timestamp on every click makes the URL unique for the browser
   // cache, while refresh=1 is the flag the backend understands.
-  const period = `from_date=${filter.fromDate}&to_date=${filter.toDate}` +
+  const period = `from_date=${effectiveFilter.fromDate}&to_date=${effectiveFilter.toDate}` +
     (refreshedAt ? `&refresh=1&_=${refreshedAt}` : '')
 
   // Headline figures come back in a few round trips; the monthly chart
   // needs one Tally request per month, so it loads on its own.
-  const { data: response, loading, error } = useFetch(
-    `/dashboard/summary?${period}`,
+  const { data: response, loading: summaryWaiting, error } = useFetch(
+    filterReady ? `/dashboard/summary?${period}` : null,
     { timeoutMs: SUMMARY_TIMEOUT_MS },
   )
+  const loading = summaryWaiting || !filterReady
   // Tally answers one request at a time, so the chart is only asked
   // for once the headline figures are in; otherwise its per-month
   // requests would queue ahead of them.
-  const summaryReady = Boolean(response || error)
+  const summaryReady = Boolean(filterReady && (response || error))
   const { data: monthly, loading: monthlyWaiting } = useFetch(
     summaryReady ? `/dashboard/monthly?${period}` : null,
     { timeoutMs: SUMMARY_TIMEOUT_MS },
@@ -208,6 +224,23 @@ function Dashboard() {
   if (response?.data && response.data !== lastData) {
     setLastData(response.data)
   }
+
+  // Clear cached previous-company figures and date filter when switching companies.
+  useEffect(() => {
+    function handleCompanyChanged(event) {
+      const nextCompany =
+        normalizeCompanyName(event?.detail?.company) ?? getStoredSelectedCompany()
+      setActiveCompany(nextCompany)
+      setLastData(null)
+      setRefreshedAt(0)
+      setSalesCompareWith('')
+      setSalesBudgetName('')
+      setSalesExportError(null)
+      clearDashboardFilter()
+    }
+    window.addEventListener('tfi:company-changed', handleCompanyChanged)
+    return () => window.removeEventListener('tfi:company-changed', handleCompanyChanged)
+  }, [])
 
   const salesComparePath =
     summaryReady && salesCompareWith
@@ -234,8 +267,8 @@ function Dashboard() {
     setSalesExportError(null)
     try {
       const qs = new URLSearchParams({
-        from_date: filter.fromDate,
-        to_date: filter.toDate,
+        from_date: effectiveFilter.fromDate,
+        to_date: effectiveFilter.toDate,
         compare_with: salesCompareWith,
         ...(salesCompareWith === 'budget' && salesBudgetName ? { budget_name: salesBudgetName } : {}),
       }).toString()
@@ -288,7 +321,7 @@ function Dashboard() {
   function changeFilter(next) {
     const nextFilter = typeof next === 'string' ? getPresetDateRange(next) : next
     setFilter(nextFilter)
-    saveDashboardFilter(nextFilter)
+    saveDashboardFilter(nextFilter, activeCompany)
     setRefreshedAt(0)
   }
 
@@ -297,7 +330,7 @@ function Dashboard() {
   // A KPI opens the report that produced it for the SAME period the
   // dashboard is showing, so a custom range never lands on a report that
   // silently falls back to the company's financial year.
-  const reportPath = (base) => reportPathWithPeriod(base, filter)
+  const reportPath = (base) => reportPathWithPeriod(base, effectiveFilter)
 
   const net = netResult(data)
 
@@ -378,9 +411,9 @@ function Dashboard() {
       <div className={`db-progress${loading ? ' is-active' : ''}`} aria-hidden="true" />
 
       <DashboardToolbar
-        companyName={data.company_name}
+        companyName={data.company_name || activeCompany}
         tallyStatus={tallyStatus}
-        filter={filter}
+        filter={effectiveFilter}
         onFilterChange={changeFilter}
         onRefresh={refresh}
         loading={loading}
@@ -391,7 +424,7 @@ function Dashboard() {
           <ExportButtons
             basePath="/dashboard/export"
             filenameBase="dashboard"
-            params={{ from_date: filter.fromDate, to_date: filter.toDate }}
+            params={{ from_date: effectiveFilter.fromDate, to_date: effectiveFilter.toDate }}
             disabled={loading}
             confirmMessage={
               privacy.hidden
@@ -430,8 +463,8 @@ function Dashboard() {
         </div>
       )}
 
-      {!offline && !loading && (
-        <PeriodNotice data={data} filter={filter} onFilterChange={changeFilter} />
+      {!offline && !loading && filterReady && (
+        <PeriodNotice data={data} filter={effectiveFilter} onFilterChange={changeFilter} />
       )}
 
       {!offline && failedReports.length > 0 && (
@@ -456,9 +489,11 @@ function Dashboard() {
 
             <div className="db-tax-inline" aria-label="Statutory and tax summary">
               <Link
-                to={reportPath(
-                  period.to ? `/reports/tax-center?tab=gst&as_on=${period.to}` : '/reports/tax-center?tab=gst'
-                )}
+                to={
+                  effectiveFilter.toDate
+                    ? `/reports/tax-center?tab=gst&as_on=${effectiveFilter.toDate}`
+                    : '/reports/tax-center?tab=gst'
+                }
                 className="db-tax-item"
                 title="Open GST Summary (Output GST vs Input ITC)"
               >
@@ -479,9 +514,11 @@ function Dashboard() {
               </Link>
 
               <Link
-                to={reportPath(
-                  period.to ? `/reports/tax-center?tab=tds&as_on=${period.to}` : '/reports/tax-center?tab=tds'
-                )}
+                to={
+                  effectiveFilter.toDate
+                    ? `/reports/tax-center?tab=tds&as_on=${effectiveFilter.toDate}`
+                    : '/reports/tax-center?tab=tds'
+                }
                 className="db-tax-item"
                 title="Open TDS Summary (TDS ledgers & payable)"
               >

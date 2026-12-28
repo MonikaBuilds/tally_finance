@@ -722,6 +722,256 @@ def _resolve_period(
     return from_date, to_date
 
 
+def _parse_tally_ratio_number(raw: str) -> float | None:
+    """Parse Tally numeric strings like '(-)3.36 %', '3.65 : 1', '23.82 days', '1,04,80,946.53 Dr'."""
+    text = (raw or "").strip()
+    if not text:
+        return None
+    negative = False
+    if text.startswith("(-)"):
+        negative = True
+        text = text[3:].strip()
+    for suffix in ("Dr", "Cr", "%", ": 1", ":1", "days", "day"):
+        if text.endswith(suffix):
+            text = text[: -len(suffix)].strip()
+    text = text.replace(",", "").strip()
+    if not text:
+        return None
+    try:
+        num = float(text)
+    except ValueError:
+        return None
+    return -num if negative else num
+
+
+def _parse_tally_amount_dr(raw: str) -> float | None:
+    """
+    Convert a Tally Ratio Analysis formatted amount (e.g. '1,04,80,946.53 Dr'
+    or '6,16,200.00 Cr') into Dr-positive float expected by _amount_row().
+    """
+    text = (raw or "").strip()
+    if not text:
+        return None
+    num = _parse_tally_ratio_number(text)
+    if num is None:
+        return None
+    if text.endswith("Cr"):
+        return -num
+    return num
+
+
+def parse_native_ratio_analysis(
+    xml_text: str,
+    from_date: date,
+    to_date: date,
+) -> dict | None:
+    """
+    Parse Tally's native <ID>Ratio Analysis</ID> XML response into the
+    exact principal_groups, principal_ratios, and basis schema.
+    """
+    from app.tally.parsers.common import parse_xml
+
+    if not xml_text:
+        return None
+
+    root = parse_xml(xml_text)
+    pairs: list[tuple[str, str]] = []
+    pending_name: str | None = None
+    for elem in root.iter():
+        if elem.tag == "RATIONAME":
+            pending_name = (elem.text or "").strip()
+        elif elem.tag == "RATIOVALUE" and pending_name is not None:
+            pairs.append((pending_name, (elem.text or "").strip()))
+            pending_name = None
+
+    if not pairs:
+        return None
+
+    values: dict[str, str] = {}
+    due_by_group: dict[str, str] = {}
+    last_group: str | None = None
+    for name, val in pairs:
+        key = name.casefold()
+        if key == DUE_TILL_TODAY.casefold() and last_group:
+            due_by_group[last_group] = val
+            continue
+        values[key] = val
+        if key in ("sundry debtors", "sundry creditors"):
+            last_group = key
+
+    def raw(label: str) -> str:
+        return values.get(label.casefold(), "")
+
+    def amt_dr(label: str) -> float | None:
+        return _parse_tally_amount_dr(raw(label))
+
+    debtor_children = []
+    if "sundry debtors" in due_by_group and (due_d := _parse_tally_amount_dr(due_by_group["sundry debtors"])) is not None:
+        debtor_children.append(_amount_row("sundry_debtors_due", DUE_TILL_TODAY, due_d))
+
+    creditor_children = []
+    if "sundry creditors" in due_by_group and (due_c := _parse_tally_amount_dr(due_by_group["sundry creditors"])) is not None:
+        creditor_children.append(_amount_row("sundry_creditors_due", DUE_TILL_TODAY, due_c))
+
+    nett_profit_raw = raw("Nett Profit") or raw("Net Profit")
+    nett_loss_raw = raw("Nett Loss") or raw("Net Loss")
+    if nett_loss_raw:
+        nett_label = "Nett Loss"
+        nett_dr = _parse_tally_amount_dr(nett_loss_raw)
+        nett_signed = -abs(_parse_tally_ratio_number(nett_loss_raw) or 0.0)
+    elif nett_profit_raw:
+        nett_label = "Nett Profit"
+        nett_dr = _parse_tally_amount_dr(nett_profit_raw)
+        nett_signed = abs(_parse_tally_ratio_number(nett_profit_raw) or 0.0)
+    else:
+        nett_label = "Nett Profit"
+        nett_dr = None
+        nett_signed = 0.0
+
+    wc_raw = raw("Working Capital")
+    wc_dr = _parse_tally_amount_dr(wc_raw)
+
+    wc_turn_raw = raw("Wkg. Capital Turnover")
+    wc_turn_val = _parse_tally_ratio_number(wc_turn_raw)
+    inv_turn_raw = raw("Inventory Turnover")
+    inv_turn_val = _parse_tally_ratio_number(inv_turn_raw)
+
+    principal_groups = [
+        _amount_row(
+            "working_capital",
+            "Working Capital",
+            wc_dr,
+            hint="(Current Assets-Current Liabilities)",
+            drill={"kind": "funds_flow"},
+        ),
+        _amount_row(
+            "cash_in_hand",
+            "Cash-in-Hand",
+            amt_dr("Cash-in-Hand"),
+            drill={"kind": "group_summary", "group": "Cash-in-Hand"},
+        ),
+        _amount_row(
+            "bank_accounts",
+            "Bank Accounts",
+            amt_dr("Bank Accounts"),
+            drill={"kind": "group_summary", "group": "Bank Accounts"},
+        ),
+        _amount_row(
+            "bank_od",
+            "Bank OD A/c",
+            amt_dr("Bank OD A/c") or amt_dr("Bank OCC A/c"),
+            drill={"kind": "group_summary", "group": "Bank OD A/c"},
+        ),
+        _amount_row(
+            "sundry_debtors",
+            "Sundry Debtors",
+            amt_dr("Sundry Debtors"),
+            drill={"kind": "group_summary", "group": "Sundry Debtors"},
+            children=debtor_children,
+        ),
+        _amount_row(
+            "sundry_creditors",
+            "Sundry Creditors",
+            amt_dr("Sundry Creditors"),
+            drill={"kind": "group_summary", "group": "Sundry Creditors"},
+            children=creditor_children,
+        ),
+        _amount_row(
+            "sales_accounts",
+            "Sales Accounts",
+            amt_dr("Sales Accounts"),
+            drill={"kind": "group_summary", "group": "Sales Accounts"},
+        ),
+        _amount_row(
+            "purchase_accounts",
+            "Purchase Accounts",
+            amt_dr("Purchase Accounts"),
+            drill={"kind": "group_summary", "group": "Purchase Accounts"},
+        ),
+        _amount_row(
+            "stock_in_hand",
+            "Stock-in-Hand",
+            amt_dr("Stock-in-Hand"),
+            drill={"kind": "closing_stock"},
+        ),
+        _amount_row(
+            "nett_result",
+            nett_label,
+            nett_dr,
+            drill={"kind": "profit_loss"},
+        ),
+        {
+            "key": "working_capital_turnover",
+            "label": "Wkg. Capital Turnover",
+            "hint": "(Sales Accounts / Working Capital)",
+            "kind": "ratio",
+            "amount": None,
+            "side": "",
+            "value": wc_turn_val,
+            "display": wc_turn_raw or None,
+            "drill": {"kind": "profit_loss"},
+            "children": [],
+        },
+        {
+            "key": "inventory_turnover",
+            "label": "Inventory Turnover",
+            "hint": "(Sales Accounts / Closing Stock)",
+            "kind": "ratio",
+            "amount": None,
+            "side": "",
+            "value": inv_turn_val,
+            "display": inv_turn_raw or None,
+            "drill": {"kind": "profit_loss"},
+            "children": [],
+        },
+    ]
+
+    def ratio_spec(key: str, label: str, hint: str | None, drill: dict):
+        disp = raw(label)
+        return _ratio_row(
+            key,
+            label,
+            _parse_tally_ratio_number(disp),
+            disp or None,
+            hint,
+            drill=drill,
+        )
+
+    principal_ratios = [
+        ratio_spec("current_ratio", "Current Ratio", "(Current Assets : Current Liabilities)", {"kind": "balance_sheet"}),
+        ratio_spec("quick_ratio", "Quick Ratio", "(Current Assets-Stock-in-Hand : Current Liabilities)", {"kind": "balance_sheet"}),
+        ratio_spec("debt_equity_ratio", "Debt/Equity Ratio", "(Loans (Liability) : Capital Account + Nett Profit)", {"kind": "balance_sheet"}),
+        ratio_spec("gross_profit_pct", "Gross Profit %", None, {"kind": "profit_loss"}),
+        ratio_spec("nett_profit_pct", "Nett Profit %", None, {"kind": "profit_loss"}),
+        ratio_spec("operating_cost_pct", "Operating Cost %", "(as percentage of Sales Accounts)", {"kind": "profit_loss"}),
+        ratio_spec("receivable_turnover_days", "Recv. Turnover in days", "(payment performance of debtors)", {"kind": "payment_performance", "group": "Sundry Debtors"}),
+        ratio_spec("return_on_investment_pct", "Return on Investment %", "(Nett Profit / Capital Account + Nett Profit)", {"kind": "balance_sheet"}),
+        ratio_spec("return_on_working_capital_pct", "Return on Wkg. Capital %", "(Nett Profit / Working Capital) %", {"kind": "balance_sheet"}),
+    ]
+
+    sales_val = abs(_parse_tally_ratio_number(raw("Sales Accounts")) or 0.0)
+    purch_val = abs(_parse_tally_ratio_number(raw("Purchase Accounts")) or 0.0)
+    stock_val = abs(_parse_tally_ratio_number(raw("Stock-in-Hand")) or 0.0)
+
+    return {
+        "success": True,
+        "source": "tally_native",
+        "from_date": from_date.isoformat(),
+        "to_date": to_date.isoformat(),
+        "principal_groups": principal_groups,
+        "principal_ratios": principal_ratios,
+        "basis": {
+            "working_capital": round(wc_dr or 0.0, 2),
+            "sales": round(sales_val, 2),
+            "purchases": round(purch_val, 2),
+            "closing_stock": round(stock_val, 2),
+            "net_result": round(nett_signed, 2),
+            "due_receivable": _parse_tally_ratio_number(due_by_group.get("sundry debtors", "")),
+            "due_payable": _parse_tally_ratio_number(due_by_group.get("sundry creditors", "")),
+        },
+    }
+
+
 async def fetch_ratio_analysis(
     company_name: str | None,
     from_date: date | None = None,
@@ -730,14 +980,15 @@ async def fetch_ratio_analysis(
     """
     Live Ratio Analysis for the company and period.
 
-    With no dates, Tally's own active period (the dates it prints on its
-    Profit & Loss) is used, so the screen opens on the live Tally period
-    by default.
+    Reads Tally's native Ratio Analysis report directly first, falling back
+    to component report computation only if the native XML is unavailable.
     """
+    from app.tally.client import TallyClient
     from app.tally.service import (
         fetch_balance_sheet_report,
         fetch_profit_loss,
     )
+    from app.tally.xml_builders.financial import build_native_data_report_request
 
     # Discover the live period when the caller did not supply one.
     if from_date is None or to_date is None:
@@ -746,6 +997,24 @@ async def fetch_ratio_analysis(
 
     if from_date > to_date:
         raise ValueError("from_date cannot be later than to_date")
+
+    try:
+        native_xml = await TallyClient().send_xml(
+            build_native_data_report_request(
+                "Ratio Analysis",
+                company_name=company_name,
+                from_date=from_date,
+                to_date=to_date,
+            )
+        )
+        native_report = parse_native_ratio_analysis(native_xml, from_date, to_date)
+        if native_report:
+            return native_report
+    except Exception:
+        logger.warning(
+            "Ratio Analysis: native report unavailable, falling back to component ratios",
+            exc_info=True,
+        )
 
     profit_loss = await fetch_profit_loss(
         from_date=from_date,

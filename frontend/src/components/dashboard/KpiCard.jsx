@@ -119,7 +119,7 @@ function KpiCard({
           ) : null}
         </div>
         {body}
-        {reason && <span className="db-kpi-hint db-kpi-hint--alert">{reason}</span>}
+        {reason && <span className="db-kpi-hint db-kpi-hint--alert" title={reason}>{reason}</span>}
       </div>
       <span className="db-kpi-spark db-kpi-spark--full">
         {showSpark ? (

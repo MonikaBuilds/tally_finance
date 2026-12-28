@@ -52,6 +52,7 @@ from app.tally.parsers.ledger import (
     merge_ledger_rows,
     build_continuous_monthly_summary,
     parse_ledger_report,
+    parse_ledger_monthly_opening,
 )
 
 
@@ -107,6 +108,7 @@ __all__ = [
     "merge_ledger_rows",
     "build_continuous_monthly_summary",
     "parse_ledger_report",
+    "parse_ledger_monthly_opening",
 
     # Inventory
     "parse_stock_item_list",

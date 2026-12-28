@@ -38,6 +38,11 @@ from app.tally.native_reports import (
     group_identity,
     ledgers_under_groups,
 )
+from app.tally.tax_summary import (
+    is_gst_ledger as _is_tax_gst_ledger,
+    resolve_duties_and_taxes_groups,
+    resolve_tds_groups,
+)
 
 import logging
 
@@ -292,12 +297,23 @@ async def _load_profit_loss_summary(
 
     revenue = _amount(lines["sales_accounts"])
 
-    expense_lines = [
-        line
-        for line in (
-            lines.get("cost_of_sales") or lines["purchase_accounts"],
+    cost_of_sales = lines.get("cost_of_sales")
+    has_cost_of_sales = (
+        cost_of_sales is not None
+        and cost_of_sales.get("amount") is not None
+    )
+    if has_cost_of_sales:
+        primary_expense_lines = (cost_of_sales, lines["indirect_expenses"])
+    else:
+        primary_expense_lines = (
+            lines["purchase_accounts"],
+            lines.get("direct_expenses"),
             lines["indirect_expenses"],
         )
+
+    expense_lines = [
+        line
+        for line in primary_expense_lines
         if line and line.get("amount") is not None
     ]
     expenses = (
@@ -3561,6 +3577,158 @@ async def get_supplier_statement_tool(
         ),
     })
     
+_TDS_LIABILITY_PARENT_GROUPS = {
+    "Duties & Taxes",
+    "Current Liabilities",
+    "Provisions",
+}
+_TDS_ALL_PARENT_GROUPS = _TDS_LIABILITY_PARENT_GROUPS | {"Current Assets"}
+
+
+def _classify_gst_direction(name: str, closing_balance: float) -> str | None:
+    """
+    Classify a Duties & Taxes GST ledger as 'input' (ITC) or 'output'.
+    Unlabelled GST ledgers use their Tally Dr/Cr closing balance side.
+    """
+    lower = (name or "").strip().casefold()
+    if "input" in lower or "itc" in lower:
+        return "input"
+    if "output" in lower or "payable" in lower:
+        return "output"
+    if closing_balance < 0:
+        return "output"
+    if closing_balance > 0:
+        return "input"
+    return None
+
+
+async def _load_tax_ledger_entries(
+    *,
+    parent_names: set[str],
+    company_name: str | None,
+    from_date: date | None,
+    to_date: date | None,
+    ledger_filter,
+) -> list[dict]:
+    """
+    Return normalized tax ledger closing balances (positive = Dr, negative = Cr)
+    alongside period transactions when a date range is specified.
+    """
+    # For point-in-time balance queries without a from_date, read closing balances
+    # directly from Tally's native Ledger collection in a single round-trip.
+    if from_date is None:
+        try:
+            native_ledgers = await fetch_native_balances(
+                "Ledger", company_name, as_of=to_date
+            )
+        except Exception:
+            native_ledgers = []
+
+        if native_ledgers:
+            try:
+                groups = await fetch_native_balances(
+                    "Group", company_name, as_of=to_date
+                )
+            except Exception:
+                groups = []
+
+            if groups:
+                matched_pairs = ledgers_under_groups(
+                    groups, native_ledgers, set(parent_names)
+                )
+                candidates = [ledger for ledger, _root in matched_pairs]
+            else:
+                normalized_parents = {p.strip().casefold() for p in parent_names}
+                candidates = [
+                    ledger
+                    for ledger in native_ledgers
+                    if (ledger.get("parent") or "").strip().casefold()
+                    in normalized_parents
+                ]
+
+            return [
+                {
+                    "ledger_name": ledger["name"],
+                    "parent": ledger.get("parent") or "",
+                    "closing_balance": round(
+                        -float(ledger.get("amount") or 0.0) + 0.0, 2
+                    ),
+                    "transactions": [],
+                }
+                for ledger in candidates
+                if ledger.get("name") and ledger_filter(ledger, groups)
+            ]
+
+    groups = []
+    try:
+        groups = await fetch_native_balances("Group", company_name, as_of=to_date)
+    except Exception:
+        groups = []
+
+    scoped = await _load_ledgers_by_parent(
+        parent_names=parent_names,
+        company_name=company_name,
+    )
+    filtered = [
+        ledger
+        for ledger in scoped
+        if ledger.get("name") and ledger_filter(ledger, groups)
+    ]
+
+    results = []
+    for ledger in filtered:
+        ledger_name = ledger["name"]
+        report = await fetch_ledger_report(
+            ledger_name=ledger_name,
+            company_name=company_name,
+            from_date=from_date,
+            to_date=to_date,
+        )
+        results.append({
+            "ledger_name": ledger_name,
+            "parent": ledger.get("parent") or "",
+            "closing_balance": round(
+                float(report.get("closing_balance", 0) or 0), 2
+            ),
+            "transactions": report.get("entries", []),
+        })
+    return results
+
+
+async def _collect_gst_ledgers_by_direction(
+    *,
+    direction: str,
+    company_name: str | None = None,
+    from_date: date | None = None,
+    to_date: date | None = None,
+) -> list[dict]:
+    def _is_gst(ledger: dict, groups: list[dict]) -> bool:
+        duties_groups = resolve_duties_and_taxes_groups(groups) if groups else None
+        return _is_tax_gst_ledger(
+            ledger.get("name") or "",
+            ledger.get("parent") or "",
+            duties_groups=duties_groups,
+        )
+
+    all_gst = await _load_tax_ledger_entries(
+        parent_names={"Duties & Taxes"},
+        company_name=company_name,
+        from_date=from_date,
+        to_date=to_date,
+        ledger_filter=_is_gst,
+    )
+    matched = []
+    for row in all_gst:
+        side = _classify_gst_direction(row["ledger_name"], row["closing_balance"])
+        if side == direction:
+            matched.append({
+                "ledger_name": row["ledger_name"],
+                "closing_balance": row["closing_balance"],
+                "transactions": row["transactions"],
+            })
+    return matched
+
+
 async def get_input_gst_tool(
     company_name: str | None = None,
     from_date: date | None = None,
@@ -3569,62 +3737,22 @@ async def get_input_gst_tool(
     """
     Return Input GST balances and transactions from Tally.
     """
-
-    # GST ledgers are normally kept under the "Duties & Taxes" group in Tally.
-    gst_ledgers = await _load_ledgers_by_parent(
-        parent_names={"Duties & Taxes"},
+    ledger_results = await _collect_gst_ledgers_by_direction(
+        direction="input",
         company_name=company_name,
+        from_date=from_date,
+        to_date=to_date,
     )
 
-    # Keep only Input GST ledgers.
-    # Example: Input CGST, Input SGST, Input IGST.
-    input_ledgers = [
-        ledger
-        for ledger in gst_ledgers
-        if (
-            ledger.get("name")
-            and ledger["name"].strip().lower().startswith("input ")
-        )
-    ]
-
-    # If the company has no Input GST ledgers,
-    # return a clear no-data response.
-    if not input_ledgers:
+    if not ledger_results:
         return _no_data(
             "No Input GST ledgers were found in Tally."
         )
 
-    ledger_results = []
-    total_input_gst = 0.0
-
-    # Read each Input GST ledger separately because
-    # every tax component can have its own balance and transactions.
-    for ledger in input_ledgers:
-        ledger_name = ledger["name"]
-
-        report = await fetch_ledger_report(
-            ledger_name=ledger_name,
-            company_name=company_name,
-            from_date=from_date,
-            to_date=to_date,
-        )
-
-        # Closing balance shows the current balance of this GST ledger.
-        closing_balance = float(
-            report.get("closing_balance", 0) or 0
-        )
-
-        # Use the absolute value while calculating the total
-        # so Tally's debit/credit sign does not reduce the GST amount.
-        total_input_gst += abs(closing_balance)
-
-        # Keep ledger-wise details so the chatbot can also show
-        # individual CGST, SGST or IGST values if required.
-        ledger_results.append({
-            "ledger_name": ledger_name,
-            "closing_balance": closing_balance,
-            "transactions": report.get("entries", []),
-        })
+    total_input_gst = round(
+        sum(abs(float(item.get("closing_balance", 0) or 0)) for item in ledger_results),
+        2,
+    )
 
     return _success({
         "gst_type": "input",
@@ -3651,58 +3779,22 @@ async def get_output_gst_tool(
     """
     Return Output GST balances and transactions from Tally.
     """
-
-    # Load all GST-related ledgers from the Duties & Taxes group.
-    gst_ledgers = await _load_ledgers_by_parent(
-        parent_names={"Duties & Taxes"},
+    ledger_results = await _collect_gst_ledgers_by_direction(
+        direction="output",
         company_name=company_name,
+        from_date=from_date,
+        to_date=to_date,
     )
 
-    # Keep only Output GST ledgers.
-    # Example: Output CGST, Output SGST, Output IGST.
-    output_ledgers = [
-        ledger
-        for ledger in gst_ledgers
-        if (
-            ledger.get("name")
-            and ledger["name"].strip().lower().startswith("output ")
-        )
-    ]
-
-    # Return a clear response if Output GST is not configured in Tally.
-    if not output_ledgers:
+    if not ledger_results:
         return _no_data(
             "No Output GST ledgers were found in Tally."
         )
 
-    ledger_results = []
-    total_output_gst = 0.0
-
-    # Read every Output GST ledger separately.
-    for ledger in output_ledgers:
-        ledger_name = ledger["name"]
-
-        report = await fetch_ledger_report(
-            ledger_name=ledger_name,
-            company_name=company_name,
-            from_date=from_date,
-            to_date=to_date,
-        )
-
-        # Get the current balance of this GST ledger.
-        closing_balance = float(
-            report.get("closing_balance", 0) or 0
-        )
-
-        # Add all Output GST balances together.
-        total_output_gst += abs(closing_balance)
-
-        # Save ledger-level data for detailed chatbot responses.
-        ledger_results.append({
-            "ledger_name": ledger_name,
-            "closing_balance": closing_balance,
-            "transactions": report.get("entries", []),
-        })
+    total_output_gst = round(
+        sum(abs(float(item.get("closing_balance", 0) or 0)) for item in ledger_results),
+        2,
+    )
 
     return _success({
         "gst_type": "output",
@@ -4251,22 +4343,19 @@ async def get_negative_stock_items_tool(
         "count": len(negative_items),
     })
     
-def _is_tds_ledger(ledger_name: str | None) -> bool:
+def _is_tds_ledger(
+    ledger_name: str | None,
+    parent_group: str | None = None,
+) -> bool:
     """
-    Check whether a ledger name looks like a TDS ledger.
+    Check whether a ledger is a TDS ledger by name or TDS parent sub-group.
     """
-
-    if not ledger_name:
-        return False
-
-    name = ledger_name.strip().lower()
-
-    # TDS ledgers can have different names depending on
-    # how the company configured them in Tally.
+    name = (ledger_name or "").strip().casefold()
+    parent = (parent_group or "").strip().casefold()
     return (
-        name.startswith("tds")
-        or "tds payable" in name
+        "tds" in name
         or "tax deducted at source" in name
+        or "tds" in parent
     )
 
 
@@ -4278,57 +4367,35 @@ async def get_tds_summary_tool(
     """
     Return a summary of TDS ledgers available in Tally.
     """
-
-    # TDS ledgers are normally grouped under Duties & Taxes.
-    tax_ledgers = await _load_ledgers_by_parent(
-        parent_names={"Duties & Taxes"},
+    ledger_results = await _load_tax_ledger_entries(
+        parent_names=_TDS_LIABILITY_PARENT_GROUPS,
         company_name=company_name,
+        from_date=from_date,
+        to_date=to_date,
+        ledger_filter=lambda l, _g: _is_tds_ledger(l.get("name"), l.get("parent")),
     )
 
-    # Keep only ledgers that clearly look related to TDS.
-    tds_ledgers = [
-        ledger
-        for ledger in tax_ledgers
-        if _is_tds_ledger(
-            ledger.get("name")
-        )
-    ]
-
-    if not tds_ledgers:
+    if not ledger_results:
         return _no_data(
             "No TDS ledgers were found in Tally."
         )
 
-    ledger_results = []
-    total_tds = 0.0
-
-    for ledger in tds_ledgers:
-        ledger_name = ledger["name"]
-
-        # Read the ledger report so we can return both
-        # the balance and the underlying TDS transactions.
-        report = await fetch_ledger_report(
-            ledger_name=ledger_name,
-            company_name=company_name,
-            from_date=from_date,
-            to_date=to_date,
-        )
-
-        closing_balance = float(
-            report.get("closing_balance", 0) or 0
-        )
-
-        total_tds += abs(closing_balance)
-
-        ledger_results.append({
-            "ledger_name": ledger_name,
-            "closing_balance": closing_balance,
-            "transactions": report.get("entries", []),
-        })
+    clean_ledgers = [
+        {
+            "ledger_name": item["ledger_name"],
+            "closing_balance": item["closing_balance"],
+            "transactions": item["transactions"],
+        }
+        for item in ledger_results
+    ]
+    total_tds = round(
+        sum(abs(float(item.get("closing_balance", 0) or 0)) for item in clean_ledgers),
+        2,
+    )
 
     return _success({
         "total_tds": total_tds,
-        "ledgers": ledger_results,
+        "ledgers": clean_ledgers,
         "from_date": (
             from_date.isoformat()
             if from_date
@@ -4357,7 +4424,7 @@ async def get_tds_transactions_tool(
     """
 
     tax_ledgers = await _load_ledgers_by_parent(
-        parent_names={"Duties & Taxes"},
+        parent_names=_TDS_ALL_PARENT_GROUPS,
         company_name=company_name,
     )
 
@@ -4365,7 +4432,8 @@ async def get_tds_transactions_tool(
         ledger
         for ledger in tax_ledgers
         if _is_tds_ledger(
-            ledger.get("name")
+            ledger.get("name"),
+            ledger.get("parent"),
         )
     ]
 
@@ -4421,20 +4489,15 @@ async def get_tds_receivable_tool(
     a debit balance and is treated as TDS receivable.
     """
 
-    tax_ledgers = await _load_ledgers_by_parent(
-        parent_names={"Duties & Taxes"},
+    ledger_entries = await _load_tax_ledger_entries(
+        parent_names=_TDS_ALL_PARENT_GROUPS,
         company_name=company_name,
+        from_date=from_date,
+        to_date=to_date,
+        ledger_filter=lambda l, _g: _is_tds_ledger(l.get("name"), l.get("parent")),
     )
 
-    tds_ledgers = [
-        ledger
-        for ledger in tax_ledgers
-        if _is_tds_ledger(
-            ledger.get("name")
-        )
-    ]
-
-    if not tds_ledgers:
+    if not ledger_entries:
         return _no_data(
             "No TDS ledgers were found in Tally."
         )
@@ -4442,22 +4505,9 @@ async def get_tds_receivable_tool(
     receivable_ledgers = []
     total_receivable = 0.0
 
-    for ledger in tds_ledgers:
-
-        ledger_name = ledger.get("name")
-
-        if not ledger_name:
-            continue
-
-        report = await fetch_ledger_report(
-            ledger_name=ledger_name,
-            company_name=company_name,
-            from_date=from_date,
-            to_date=to_date,
-        )
-
+    for item in ledger_entries:
         closing_balance = float(
-            report.get("closing_balance", 0)
+            item.get("closing_balance", 0)
             or 0
         )
 
@@ -4474,7 +4524,7 @@ async def get_tds_receivable_tool(
         )
 
         receivable_ledgers.append({
-            "ledger_name": ledger_name,
+            "ledger_name": item["ledger_name"],
             "closing_balance": round(
                 closing_balance,
                 2
@@ -4483,8 +4533,8 @@ async def get_tds_receivable_tool(
                 receivable_amount,
                 2
             ),
-            "transactions": report.get(
-                "entries",
+            "transactions": item.get(
+                "transactions",
                 []
             ),
         })
@@ -4528,20 +4578,15 @@ async def get_tds_payable_tool(
     a credit balance and is treated as TDS payable.
     """
 
-    tax_ledgers = await _load_ledgers_by_parent(
-        parent_names={"Duties & Taxes"},
+    ledger_entries = await _load_tax_ledger_entries(
+        parent_names=_TDS_LIABILITY_PARENT_GROUPS,
         company_name=company_name,
+        from_date=from_date,
+        to_date=to_date,
+        ledger_filter=lambda l, _g: _is_tds_ledger(l.get("name"), l.get("parent")),
     )
 
-    tds_ledgers = [
-        ledger
-        for ledger in tax_ledgers
-        if _is_tds_ledger(
-            ledger.get("name")
-        )
-    ]
-
-    if not tds_ledgers:
+    if not ledger_entries:
         return _no_data(
             "No TDS ledgers were found in Tally."
         )
@@ -4549,22 +4594,9 @@ async def get_tds_payable_tool(
     payable_ledgers = []
     total_payable = 0.0
 
-    for ledger in tds_ledgers:
-
-        ledger_name = ledger.get("name")
-
-        if not ledger_name:
-            continue
-
-        report = await fetch_ledger_report(
-            ledger_name=ledger_name,
-            company_name=company_name,
-            from_date=from_date,
-            to_date=to_date,
-        )
-
+    for item in ledger_entries:
         closing_balance = float(
-            report.get("closing_balance", 0)
+            item.get("closing_balance", 0)
             or 0
         )
 
@@ -4581,7 +4613,7 @@ async def get_tds_payable_tool(
         )
 
         payable_ledgers.append({
-            "ledger_name": ledger_name,
+            "ledger_name": item["ledger_name"],
             "closing_balance": round(
                 closing_balance,
                 2
@@ -4590,8 +4622,8 @@ async def get_tds_payable_tool(
                 payable_amount,
                 2
             ),
-            "transactions": report.get(
-                "entries",
+            "transactions": item.get(
+                "transactions",
                 []
             ),
         })
@@ -4631,100 +4663,48 @@ async def get_cash_flow_summary_tool(
     to_date: date | None = None,
 ) -> dict:
     """
-    Build a simple cash flow summary using Cash and Bank ledgers.
+    Return Cash Flow summary directly from Tally's native Cash Flow report
+    (falling back to Day Book cash/bank movement if native figures are unavailable).
     """
+    from app.tally.cash_flow import fetch_cash_flow_report
 
-    # Cash flow should come from actual cash and bank movement,
-    # because these ledgers represent money coming in and going out.
-    money_ledgers = await _load_ledgers_by_parent(
-        parent_names={
-            "Cash-in-Hand",
-            "Bank Accounts",
-            "Bank OD A/c",
-        },
-        company_name=company_name,
-    )
-
-    if not money_ledgers:
-        return _no_data(
-            "No cash or bank ledgers were found in Tally."
-        )
-
-    money_names = {
-        (ledger.get("name") or "").strip().casefold()
-        for ledger in money_ledgers
-    }
-
-    total_inflow = 0.0
-    total_outflow = 0.0
-    transactions = []
-    internal_transfers = []
-
-    for ledger in money_ledgers:
-        ledger_name = ledger.get("name")
-
-        if not ledger_name:
-            continue
-
-        report = await fetch_ledger_report(
-            ledger_name=ledger_name,
+    try:
+        report = await fetch_cash_flow_report(
             company_name=company_name,
             from_date=from_date,
             to_date=to_date,
         )
+    except Exception:
+        report = None
 
-        for entry in report.get("entries", []):
-            debit = float(
-                entry.get("debit", 0) or 0
-            )
+    if not report or not report.get("months"):
+        return _no_data(
+            "No cash flow entries were found in Tally for the selected period."
+        )
 
-            credit = float(
-                entry.get("credit", 0) or 0
-            )
+    totals = report.get("totals") or {}
+    total_inflow = float(totals.get("inflow") or 0.0)
+    total_outflow = float(totals.get("outflow") or 0.0)
+    net_flow = float(totals.get("net") or (total_inflow - total_outflow))
 
-            row = {**entry, "ledger_name": ledger_name}
-
-            # Cash deposited into a bank (or moved between two bank
-            # accounts) is a contra entry: money moves between the
-            # business's own cash/bank ledgers, so it is neither an
-            # inflow nor an outflow. Each ledger's own entry is kept
-            # (no cross-ledger de-duplication, which could drop real
-            # entries that merely look alike).
-            counter = (entry.get("particulars") or "").strip().casefold()
-            if counter in money_names:
-                internal_transfers.append(row)
-                continue
-
-            total_inflow += abs(debit)
-            total_outflow += abs(credit)
-            transactions.append(row)
-
-    net_flow = (
-        total_inflow
-        - total_outflow
-    )
+    transactions = []
+    for entries in (report.get("ledger_vouchers") or {}).values():
+        transactions.extend(entries or [])
 
     return _success({
         "total_inflow": round(total_inflow, 2),
         "total_outflow": round(total_outflow, 2),
         "net_flow": round(net_flow, 2),
         "calculation_note": (
-            "Derived from Tally cash and bank ledger entries; "
-            "transfers between your own cash/bank ledgers are excluded."
+            "Fetched directly from Tally's native Cash Flow report; "
+            "contra transfers between your own cash/bank ledgers are excluded."
         ),
         "transactions": transactions,
-        "internal_transfers": internal_transfers,
+        "internal_transfers": [],
         "count": len(transactions),
-        "from_date": (
-            from_date.isoformat()
-            if from_date
-            else None
-        ),
-        "to_date": (
-            to_date.isoformat()
-            if to_date
-            else None
-        ),
+        "months": report.get("months", []),
+        "from_date": report.get("from_date") or (from_date.isoformat() if from_date else None),
+        "to_date": report.get("to_date") or (to_date.isoformat() if to_date else None),
     })
   
   

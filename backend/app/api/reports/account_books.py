@@ -222,7 +222,7 @@ async def _get_shared_day_book(
     Registers, Group Vouchers, and Voucher Clarification reuses one Tally fetch.
     """
     cache_res = await _cached_report(
-        report_name="account_books_day_book_v3",
+        report_name="account_books_day_book_v4",
         company_name=company_name,
         current_user=current_user,
         params={"from_date": start.isoformat(), "to_date": end.isoformat()},
@@ -1002,7 +1002,7 @@ async def get_account_register(
 
     try:
         cache_res = await _cached_report(
-            report_name=f"account_register_v5_{register_key}",
+            report_name=f"account_register_v6_{register_key}",
             company_name=company_name,
             current_user=current_user,
             params={"from_date": start.isoformat(), "to_date": end.isoformat()},

@@ -461,6 +461,104 @@ def build_cash_flow(
     }
 
 
+def parse_native_period_series(
+    xml_text: str,
+    from_date: date,
+    to_date: date,
+) -> list[tuple[dict, float, float, float, bool]]:
+    """
+    Parse Tally <DSPPERIOD> + <DSPACCINFO> monthly series from native reports
+    (Cash Flow, Funds Flow) and align each row to `month_windows(from_date, to_date)`.
+    Returns [(window_dict, dr_raw, cr_raw, cl_raw, has_cl), ...].
+    """
+    from app.tally.parsers.common import _first_text, parse_xml, to_float
+
+    windows = month_windows(from_date, to_date)
+    if not windows or not xml_text:
+        return []
+
+    root = parse_xml(xml_text)
+    children = list(root)
+    raw_pairs: list[tuple[str, float, float, float, bool]] = []
+    idx = 0
+    while idx < len(children):
+        elem = children[idx]
+        if elem.tag == "DSPPERIOD":
+            period_label = (elem.text or "").strip()
+            acc = children[idx + 1] if idx + 1 < len(children) and children[idx + 1].tag == "DSPACCINFO" else None
+            if period_label and acc is not None:
+                dr_txt = _first_text(acc, "DSPDRAMT/DSPDRAMTA", "DSPDRAMTA")
+                cr_txt = _first_text(acc, "DSPCRAMT/DSPCRAMTA", "DSPCRAMTA")
+                cl_txt = _first_text(acc, "DSPCLAMT/DSPCLAMTA", "DSPCLAMTA")
+                raw_pairs.append((
+                    period_label,
+                    to_float(dr_txt),
+                    to_float(cr_txt),
+                    to_float(cl_txt),
+                    bool((cl_txt or "").strip()),
+                ))
+                idx += 2
+                continue
+        idx += 1
+
+    if not raw_pairs:
+        return []
+
+    # Map Tally's monthly periods (e.g. "April", "May") onto exact windows.
+    by_month_full = {}
+    by_month_short = {}
+    for label, dr_raw, cr_raw, cl_raw, has_cl in raw_pairs:
+        key = label.strip().casefold()
+        by_month_full.setdefault(key, (dr_raw, cr_raw, cl_raw, has_cl))
+        short = key[:3]
+        if len(short) == 3:
+            by_month_short.setdefault(short, (dr_raw, cr_raw, cl_raw, has_cl))
+
+    aligned: list[tuple[dict, float, float, float, bool]] = []
+    for pos, window in enumerate(windows):
+        full_key = window["month"].casefold()
+        short_key = full_key[:3]
+        matched = (
+            by_month_full.get(full_key)
+            or by_month_full.get(window["label"].casefold())
+            or (raw_pairs[pos][1:] if pos < len(raw_pairs) and len(raw_pairs) == len(windows) else None)
+            or by_month_short.get(short_key)
+        )
+        if matched is None:
+            aligned.append((window, 0.0, 0.0, 0.0, False))
+        else:
+            aligned.append((window, *matched))
+
+    return aligned
+
+
+def parse_native_cash_flow(
+    xml_text: str,
+    from_date: date,
+    to_date: date,
+) -> list[dict]:
+    """
+    Parse Tally's native <ID>Cash Flow</ID> XML monthly Inflow / Outflow / Nett Flow.
+    Verified Tally convention: Inflow = -DSPDRAMTA, Outflow = DSPCRAMTA, Net = -DSPCLAMTA.
+    """
+    series = parse_native_period_series(xml_text, from_date, to_date)
+    if not series:
+        return []
+
+    months = []
+    for window, dr_raw, cr_raw, cl_raw, has_cl in series:
+        inflow = round(-dr_raw + 0.0, 2)
+        outflow = round(cr_raw + 0.0, 2)
+        net = round(-cl_raw + 0.0, 2) if has_cl else round(inflow - outflow, 2)
+        months.append({
+            **window,
+            "inflow": inflow,
+            "outflow": outflow,
+            "net": net,
+        })
+    return months
+
+
 def _parse_iso_date(value) -> date | None:
     if isinstance(value, date):
         return value
@@ -482,13 +580,15 @@ async def fetch_cash_flow_report(
     from_date: date | None = None,
     to_date: date | None = None,
 ) -> dict:
-    """Read the Day Book and ledger masters, then build the cash flow."""
+    """Read Tally's native Cash Flow report, plus Day Book for group/ledger drill-down."""
+    from app.tally.client import TallyClient
     from app.tally.service import (
         fetch_day_book,
         fetch_group_list,
         fetch_ledger_list,
         fetch_profit_loss,
     )
+    from app.tally.xml_builders.financial import build_native_data_report_request
 
     if from_date is None or to_date is None:
         try:
@@ -537,10 +637,35 @@ async def fetch_cash_flow_report(
             from_date = from_date or fy_start
             to_date = to_date or fy_end
 
-    return build_cash_flow(
+    report = build_cash_flow(
         rows,
         ledger_parents,
         from_date,
         to_date,
         group_parents=group_parents,
     )
+
+    try:
+        native_xml = await TallyClient().send_xml(
+            build_native_data_report_request(
+                "Cash Flow",
+                company_name=company_name,
+                from_date=from_date,
+                to_date=to_date,
+            )
+        )
+        native_months = parse_native_cash_flow(native_xml, from_date, to_date)
+        if native_months:
+            report["months"] = native_months
+            total_inflow = round(sum(m["inflow"] for m in native_months), 2)
+            total_outflow = round(sum(m["outflow"] for m in native_months), 2)
+            report["totals"] = {
+                "inflow": total_inflow,
+                "outflow": total_outflow,
+                "net": round(sum(m["net"] for m in native_months), 2),
+            }
+            report["source"] = "tally_native"
+    except Exception:
+        pass
+
+    return report

@@ -128,3 +128,25 @@ def test_tax_center_endpoint():
                     assert len(exp.content) > 0
     finally:
         app.dependency_overrides.clear()
+
+
+def test_tds_subgroups_under_duties_and_taxes_are_included():
+    groups = [
+        {"name": "Duties & Taxes", "parent": "Current Liabilities"},
+        {"name": "TDS", "parent": "Duties & Taxes"},
+        {"name": "Current Assets", "parent": "Primary"},
+    ]
+    ledgers = [
+        {"name": "TDS on Professional Fees", "parent": "TDS", "amount": 156286.0},
+        {"name": "TDS on Salary", "parent": "TDS", "amount": 214463.0},
+        # Asset-side TDS receivable must stay out of Duties & Taxes liability TDS
+        {"name": "TDS Receivable for FY 2020-21", "parent": "Current Assets", "amount": -2113145.13},
+    ]
+    summary = build_tax_center_summary(ledgers, as_of=date(2021, 3, 31), groups=groups)
+    assert summary["tds"]["status_code"] == "active"
+    assert summary["tds"]["ledger_count"] == 2
+    assert summary["tds"]["total_payable"] == 370749.0
+    assert [row["name"] for row in summary["tds"]["ledgers"]] == [
+        "TDS on Professional Fees",
+        "TDS on Salary",
+    ]

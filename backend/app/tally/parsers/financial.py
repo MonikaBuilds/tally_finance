@@ -872,6 +872,48 @@ def parse_trial_balance(xml_text: str):
     }
 
 
+def parse_trial_balance_opening_difference(html_text: str) -> dict | None:
+    """
+    Extract Tally's 'Difference in opening balances' row from Trial Balance HTML
+    when Tally's XML export omits that synthetic balancing row.
+    """
+    import re
+    from html import unescape as html_unescape
+
+    if not html_text or "difference in opening balances" not in html_text.casefold():
+        return None
+
+    for tr in re.findall(r"<TR[^>]*>(?:(?!</TR>)(?!<TR[^>]*>).)*?</TR>", html_text, re.S | re.I):
+        if "difference in opening balances" not in tr.casefold():
+            continue
+        right_cells = re.findall(
+            r'<TD[^>]*Align=["\']?Right["\']?[^>]*>(.*?)</TD>',
+            tr,
+            re.S | re.I,
+        )
+        if len(right_cells) < 2:
+            continue
+
+        def _parse_cell(cell_html: str) -> float:
+            cleaned = html_unescape(re.sub(r"<[^>]+>", "", cell_html))
+            cleaned = cleaned.replace("\xa0", "").replace(",", "").strip()
+            if not cleaned:
+                return 0.0
+            if cleaned.startswith("(-)"):
+                cleaned = "-" + cleaned[3:].strip()
+            return round(abs(to_float(cleaned)), 2)
+
+        debit = _parse_cell(right_cells[0])
+        credit = _parse_cell(right_cells[1])
+        if debit > 0 or credit > 0:
+            return {
+                "name": "Difference in opening balances",
+                "debit": debit,
+                "credit": credit,
+            }
+    return None
+
+
 # ============================================================
 # GROUP SUMMARY
 # ============================================================

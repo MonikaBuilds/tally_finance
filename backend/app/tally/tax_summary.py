@@ -31,13 +31,15 @@ DUTIES_AND_TAXES_GROUP = "duties & taxes"
 GST_PARENT_GROUPS: frozenset[str] = frozenset({DUTIES_AND_TAXES_GROUP})
 
 
-def resolve_duties_and_taxes_groups(
-    groups: list[dict[str, Any]] | None = None,
+def _resolve_subgroups(
+    groups: list[dict[str, Any]] | None,
+    seed_groups: frozenset[str],
 ) -> frozenset[str]:
     """
-    Return "duties & taxes" plus any user-created sub-groups underneath it.
+    Return `seed_groups` plus any user-created sub-groups underneath them
+    (e.g. "GST" -> "Duties & Taxes", "TDS" -> "Duties & Taxes").
     """
-    allowed = {DUTIES_AND_TAXES_GROUP}
+    allowed = set(seed_groups)
     if not groups:
         return frozenset(allowed)
 
@@ -53,6 +55,20 @@ def resolve_duties_and_taxes_groups(
     return frozenset(allowed)
 
 
+def resolve_duties_and_taxes_groups(
+    groups: list[dict[str, Any]] | None = None,
+) -> frozenset[str]:
+    """Return 'duties & taxes' plus any user-created sub-groups underneath it."""
+    return _resolve_subgroups(groups, GST_PARENT_GROUPS)
+
+
+def resolve_tds_groups(
+    groups: list[dict[str, Any]] | None = None,
+) -> frozenset[str]:
+    """Return statutory/liability TDS groups plus any sub-groups underneath them."""
+    return _resolve_subgroups(groups, TDS_PARENT_GROUPS)
+
+
 def classify_gst_head(ledger_name: str) -> str:
     """Map a Tally GST ledger name to its tax head (CGST, SGST, IGST, UTGST, Other GST)."""
     lower = (ledger_name or "").strip().casefold()
@@ -62,11 +78,21 @@ def classify_gst_head(ledger_name: str) -> str:
     return "Other GST"
 
 
-def is_tds_ledger(ledger_name: str, parent_group: str) -> bool:
-    """Return True if a ledger represents a TDS account under statutory/liability groups."""
+def is_tds_ledger(
+    ledger_name: str,
+    parent_group: str,
+    tds_groups: frozenset[str] | set[str] | None = None,
+) -> bool:
+    """
+    Return True if a ledger represents a TDS account under statutory/liability
+    groups (or a sub-group nested under them, e.g. TDS -> Duties & Taxes).
+    """
     name_lower = (ledger_name or "").strip().casefold()
     parent_lower = (parent_group or "").strip().casefold()
-    return TDS_KEYWORD in name_lower and parent_lower in TDS_PARENT_GROUPS
+    allowed_parents = tds_groups if tds_groups is not None else TDS_PARENT_GROUPS
+    if parent_lower not in allowed_parents:
+        return False
+    return TDS_KEYWORD in name_lower or TDS_KEYWORD in parent_lower
 
 
 def is_gst_ledger(
@@ -108,6 +134,7 @@ def build_tax_center_summary(
     summary directly from Tally ledger closing balances.
     """
     duties_groups = resolve_duties_and_taxes_groups(groups)
+    tds_groups = resolve_tds_groups(groups)
     gst_rows: list[dict[str, Any]] = []
     tds_rows: list[dict[str, Any]] = []
     duties_count = 0
@@ -134,7 +161,7 @@ def build_tax_center_summary(
             elif signed < 0:
                 duties_debit += abs(signed)
 
-        if is_tds_ledger(name, parent):
+        if is_tds_ledger(name, parent, tds_groups=tds_groups):
             payable = round(signed, 2) if signed > 0 else 0.0
             advance = round(abs(signed), 2) if signed < 0 else 0.0
             tds_rows.append({

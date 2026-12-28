@@ -99,6 +99,14 @@ test('buildBrowserCacheKey: enforces strict company isolation and normalizes cas
   // Fallback when no company selected
   const keyNoCompany = buildBrowserCacheKey(path, null)
   assert.ok(keyNoCompany.includes('_all_'))
+
+  // Company list endpoint shares a global key across selected-company switches
+  sessionStorage.setItem('selected_company', 'Acme Corp')
+  const coListA = buildBrowserCacheKey('/tally/companies')
+  sessionStorage.setItem('selected_company', 'Beta Ltd')
+  const coListB = buildBrowserCacheKey('/tally/companies')
+  assert.equal(coListA, coListB)
+  sessionStorage.removeItem('selected_company')
 })
 
 test('setBrowserCache and getBrowserCache: stores data, returns fresh, and identifies stale entries', () => {
