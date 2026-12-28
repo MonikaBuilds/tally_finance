@@ -26,6 +26,8 @@ from app.tally.xml_builders import (
     build_ledger_report_request,
     build_ledger_voucher_collection_request,
     build_voucher_detail_request,
+    build_voucher_register_request,
+    build_ledger_monthly_summary_request,
     build_stock_summary_request,
     build_stock_item_request,
     build_stock_group_request,
@@ -50,6 +52,7 @@ from app.tally.parsers import (
     parse_outstanding_report,
     parse_ledger_list,
     parse_ledger_report,
+    parse_ledger_monthly_opening,
     parse_voucher_detail,
     build_continuous_monthly_summary,
     parse_stock_summary,
@@ -364,15 +367,34 @@ async def fetch_trial_balance(
     to_date: date | None = None,
     company_name: str | None = None,
 ):
-    response = await client.send_xml(
-        build_trial_balance_request(
-            company_name=company_name,
-            from_date=from_date,
-            to_date=to_date,
-        )
-    )
+    from app.tally.parsers.financial import parse_trial_balance_opening_difference
 
-    return parse_trial_balance(response)
+    request_xml = build_trial_balance_request(
+        company_name=company_name,
+        from_date=from_date,
+        to_date=to_date,
+    )
+    response = await client.send_xml(request_xml)
+
+    report = parse_trial_balance(response)
+    rows = report.get("rows") or []
+    sum_dr = round(sum(float(r.get("debit") or 0) for r in rows), 2)
+    sum_cr = round(sum(float(r.get("credit") or 0) for r in rows), 2)
+
+    if rows and abs(sum_dr - sum_cr) >= 0.01:
+        try:
+            html_response = await client.send_xml(report_request(request_xml, html=True))
+            diff_row = parse_trial_balance_opening_difference(html_response)
+            if diff_row is not None and not any(
+                (r.get("name") or "").strip().casefold() == "difference in opening balances"
+                for r in rows
+            ):
+                rows.append(diff_row)
+                report["count"] = len(rows)
+        except Exception:
+            pass
+
+    return report
 
 
 # ============================================================
@@ -889,9 +911,34 @@ async def fetch_ledger_report(
         f"Ledger query from date: {query_from_date}"
     )
 
+    if query_from_date or to_date:
+        try:
+            summary_response = await client.send_xml(
+                build_ledger_monthly_summary_request(
+                    ledger_name=ledger_name,
+                    from_date=query_from_date,
+                    to_date=to_date,
+                    company_name=company_name,
+                )
+            )
+            monthly_opening = parse_ledger_monthly_opening(
+                summary_response
+            )
+            if monthly_opening is not None:
+                opening_balance = monthly_opening
+                _debug_print(
+                    f"Ledger monthly opening balance: {opening_balance}"
+                )
+        except Exception as exc:
+            _debug_print(
+                f"WARNING: Unable to fetch ledger monthly summary: {exc}"
+            )
+
     # --------------------------------------------------------
     # 3. Try native Tally Ledger Vouchers report
     # --------------------------------------------------------
+
+    native_report = None
 
     try:
         request_xml = build_ledger_report_request(
@@ -905,7 +952,7 @@ async def fetch_ledger_report(
             request_xml
         )
 
-        report = parse_ledger_report(
+        native_report = parse_ledger_report(
             response,
             ledger_name,
             opening_balance=opening_balance,
@@ -922,7 +969,7 @@ async def fetch_ledger_report(
             ),
         )
 
-        native_entries = report.get(
+        native_entries = native_report.get(
             "entries",
             [],
         )
@@ -932,18 +979,15 @@ async def fetch_ledger_report(
             f"{len(native_entries)}"
         )
 
-        if native_entries:
+        if native_entries and from_date is None and to_date is None:
             _debug_print(
                 "Native Tally ledger report returned "
                 "usable entries."
             )
-            return report
+            return native_report
 
         _debug_print(
-            "Native ledger report returned no entries."
-        )
-        _debug_print(
-            "Trying voucher collection fallback..."
+            "Fetching full-period voucher collection..."
         )
 
     except Exception as exc:
@@ -953,7 +997,7 @@ async def fetch_ledger_report(
         )
 
     # --------------------------------------------------------
-    # 4. Fallback: fetch actual voucher collection
+    # 4. Full-period voucher collection (with Voucher Register fallback)
     # --------------------------------------------------------
 
     try:
@@ -980,6 +1024,23 @@ async def fetch_ledger_report(
                 ledger_name,
             )
         )
+
+        if not voucher_rows and not parse_day_book(voucher_response):
+            vr_request = build_voucher_register_request(
+                company_name=company_name,
+                from_date=query_from_date,
+                to_date=to_date,
+            )
+            vr_response = await client.send_xml(
+                vr_request
+            )
+            voucher_rows = _parse_custom_voucher_ledger_rows(
+                vr_response,
+                ledger_name,
+            )
+
+        if not voucher_rows and native_report and native_report.get("entries"):
+            return native_report
 
         _debug_print(
             f"Voucher fallback rows parsed: "
@@ -1355,7 +1416,18 @@ async def fetch_day_book(
     if isinstance(response, Exception):
         raise response
 
-    vouchers = clip_vouchers(parse_day_book(response), from_date, to_date)
+    parsed_vouchers = parse_day_book(response)
+    if not parsed_vouchers:
+        vr_response = await client.send_xml(
+            build_voucher_register_request(
+                company_name=company_name,
+                from_date=from_date,
+                to_date=to_date,
+            )
+        )
+        parsed_vouchers = parse_day_book(vr_response)
+
+    vouchers = clip_vouchers(parsed_vouchers, from_date, to_date)
 
     # Tally lists each day's vouchers by voucher type (its own voucher-type
     # order), then by voucher number. If the types cannot be read, the

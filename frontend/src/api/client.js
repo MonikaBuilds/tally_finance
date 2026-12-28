@@ -43,7 +43,6 @@ export function getSelectedCompany() {
 
 
 export function setSelectedCompany(company) {
-  clearBrowserCache();
   setStoredSelectedCompany(company);
 }
 

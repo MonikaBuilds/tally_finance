@@ -246,3 +246,55 @@ def test_day_book_request_includes_tally_date_filter():
 
     unfiltered = build_day_book_request(company_name="ABC Pvt Ltd")
     assert "DayBookDateFilter" not in unfiltered
+
+
+def test_parse_native_cash_flow_and_funds_flow_signs():
+    from app.tally.cash_flow import parse_native_cash_flow
+    from app.tally.funds_flow import parse_native_funds_flow
+
+    cash_xml = """
+    <ENVELOPE>
+      <DSPPERIOD>April</DSPPERIOD>
+      <DSPACCINFO>
+        <DSPDRAMT><DSPDRAMTA>-2120000.00</DSPDRAMTA></DSPDRAMT>
+        <DSPCRAMT><DSPCRAMTA>3969443.55</DSPCRAMTA></DSPCRAMT>
+        <DSPCLAMT><DSPCLAMTA>1849443.55</DSPCLAMTA></DSPCLAMT>
+      </DSPACCINFO>
+      <DSPPERIOD>May</DSPPERIOD>
+      <DSPACCINFO>
+        <DSPDRAMT><DSPDRAMTA>-2240082.00</DSPDRAMTA></DSPDRAMT>
+        <DSPCRAMT><DSPCRAMTA>1727132.30</DSPCRAMTA></DSPCRAMT>
+        <DSPCLAMT><DSPCLAMTA>-512949.70</DSPCLAMTA></DSPCLAMT>
+      </DSPACCINFO>
+    </ENVELOPE>
+    """
+    cf_rows = parse_native_cash_flow(cash_xml, date(2020, 4, 1), date(2020, 5, 31))
+    assert cf_rows[0]["month"] == "April"
+    assert cf_rows[0]["inflow"] == 2120000.0
+    assert cf_rows[0]["outflow"] == 3969443.55
+    assert cf_rows[0]["net"] == -1849443.55
+    assert cf_rows[1]["net"] == 512949.70
+
+    funds_xml = """
+    <ENVELOPE>
+      <DSPPERIOD>April</DSPPERIOD>
+      <DSPACCINFO>
+        <DSPDRAMT><DSPDRAMTA>-1399401.75</DSPDRAMTA></DSPDRAMT>
+        <DSPCRAMT><DSPCRAMTA>763155.89</DSPCRAMTA></DSPCRAMT>
+        <DSPCLAMT><DSPCLAMTA>2162557.64</DSPCLAMTA></DSPCLAMT>
+      </DSPACCINFO>
+      <DSPPERIOD>May</DSPPERIOD>
+      <DSPACCINFO>
+        <DSPDRAMT><DSPDRAMTA>763155.89</DSPDRAMTA></DSPDRAMT>
+        <DSPCRAMT><DSPCRAMTA>670377.69</DSPCRAMTA></DSPCRAMT>
+        <DSPCLAMT><DSPCLAMTA>-92778.20</DSPCLAMTA></DSPCLAMT>
+      </DSPACCINFO>
+    </ENVELOPE>
+    """
+    ff_rows = parse_native_funds_flow(funds_xml, date(2020, 4, 1), date(2020, 5, 31))
+    assert ff_rows[0]["opening"] == 1399401.75
+    assert ff_rows[0]["closing"] == -763155.89
+    assert ff_rows[0]["funds_flow"] == -2162557.64
+    assert ff_rows[1]["opening"] == -763155.89
+    assert ff_rows[1]["closing"] == -670377.69
+    assert ff_rows[1]["funds_flow"] == 92778.20

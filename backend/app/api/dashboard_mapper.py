@@ -332,9 +332,11 @@ def map_dashboard_summary(reports, start, end, company):
         is_gst_ledger,
         is_tds_ledger,
         resolve_duties_and_taxes_groups,
+        resolve_tds_groups,
     )
 
     duties_groups = resolve_duties_and_taxes_groups(groups)
+    tds_groups = resolve_tds_groups(groups)
     gst_ledgers = []
     tds_ledgers = []
 
@@ -343,7 +345,7 @@ def map_dashboard_summary(reports, start, end, company):
         if not name:
             continue
         parent = (ledger.get("parent") or "").strip()
-        if is_tds_ledger(name, parent):
+        if is_tds_ledger(name, parent, tds_groups=tds_groups):
             tds_ledgers.append(ledger)
         elif is_gst_ledger(name, parent, duties_groups=duties_groups):
             gst_ledgers.append(ledger)

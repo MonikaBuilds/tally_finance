@@ -8,13 +8,16 @@ Tally XML builders for company-related requests.
 # ============================================================
 
 def build_company_request() -> str:
+    # Custom collection name ("TFI Company List"): Tally ignores <FETCH> and
+    # <NATIVEMETHOD> on the reserved built-in "List of Companies" collection,
+    # omitting STARTINGFROM, BOOKSFROM, GUID, and GSTIN.
     return """
 <ENVELOPE>
     <HEADER>
         <VERSION>1</VERSION>
         <TALLYREQUEST>Export</TALLYREQUEST>
         <TYPE>Collection</TYPE>
-        <ID>List of Companies</ID>
+        <ID>TFI Company List</ID>
     </HEADER>
 
     <BODY>
@@ -26,10 +29,10 @@ def build_company_request() -> str:
             <TDL>
                 <TDLMESSAGE>
 
-                    <COLLECTION NAME="List of Companies">
+                    <COLLECTION NAME="TFI Company List">
                         <TYPE>Company</TYPE>
 
-                        <FETCH>
+                        <NATIVEMETHOD>
                             NAME,
                             GUID,
                             BOOKSFROM,
@@ -42,7 +45,7 @@ def build_company_request() -> str:
                             TANNUMBER,
                             TANDEDUCTORTYPE,
                             GSTREGISTRATIONDETAILS.LIST
-                        </FETCH>
+                        </NATIVEMETHOD>
                     </COLLECTION>
 
                 </TDLMESSAGE>

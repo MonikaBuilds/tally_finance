@@ -1,6 +1,7 @@
 from datetime import date
 
 from app.tally.xml_builders.common import build_company_variable
+from app.tally.xml_builders.company import build_company_request
 from app.tally.xml_builders.financial import (
     build_profit_loss_request,
     build_trial_balance_request,
@@ -55,3 +56,13 @@ def test_voucher_collection_contains_date_range():
 
     assert "<SVFROMDATE>20250401</SVFROMDATE>" in xml
     assert "<SVTODATE>20250430</SVTODATE>" in xml
+
+
+def test_company_request_uses_custom_collection_and_nativemethod():
+    xml = build_company_request()
+
+    assert "<ID>TFI Company List</ID>" in xml
+    assert '<COLLECTION NAME="TFI Company List">' in xml
+    assert "<NATIVEMETHOD>" in xml
+    for field in ("NAME", "GUID", "BOOKSFROM", "STARTINGFROM", "GSTREGISTRATIONTYPE", "GSTIN"):
+        assert field in xml

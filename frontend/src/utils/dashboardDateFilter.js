@@ -3,6 +3,11 @@
  * Zero hardcoded dates or years. All ranges are derived at runtime.
  */
 
+import {
+  getStoredSelectedCompany,
+  normalizeCompanyName,
+} from './companySelection.js'
+
 const STORAGE_KEY = 'tfi.dashboard.date_filter'
 
 /**
@@ -78,14 +83,39 @@ export function getDynamicFinancialYearEnd(refDate = new Date()) {
  * FROM = Dynamic FY Start
  * TO   = Today
  */
-export function getInitialDashboardFilter() {
+export function hasSavedCompanyFilter(
+  activeCompany = getStoredSelectedCompany(),
+  storage = typeof sessionStorage !== 'undefined' ? sessionStorage : null
+) {
   try {
-    const saved = sessionStorage.getItem(STORAGE_KEY)
+    const raw = storage?.getItem(STORAGE_KEY)
+    if (!raw) return false
+    const parsed = JSON.parse(raw)
+    if (!parsed?.fromDate || !parsed?.toDate) return false
+    const currentCompany = normalizeCompanyName(activeCompany)
+    const savedCompany = normalizeCompanyName(parsed?.company)
+    return !currentCompany || (savedCompany !== null && savedCompany === currentCompany)
+  } catch {
+    return false
+  }
+}
+
+export function getInitialDashboardFilter(
+  activeCompany = getStoredSelectedCompany(),
+  storage = typeof sessionStorage !== 'undefined' ? sessionStorage : null
+) {
+  try {
+    const saved = storage?.getItem(STORAGE_KEY)
 
     if (saved) {
       const parsed = JSON.parse(saved)
+      const currentCompany = normalizeCompanyName(activeCompany)
+      const savedCompany = normalizeCompanyName(parsed?.company)
+      const sameCompany =
+        !currentCompany ||
+        (savedCompany !== null && savedCompany === currentCompany)
 
-      if (parsed?.fromDate && parsed?.toDate) {
+      if (sameCompany && parsed?.fromDate && parsed?.toDate) {
         return {
           fromDate: parsed.fromDate,
           toDate: parsed.toDate,
@@ -101,16 +131,23 @@ export function getInitialDashboardFilter() {
 }
 
 /**
- * Persist dashboard filter state.
+ * Persist dashboard filter state scoped to the active company.
  *
- * Only date/filter information is stored.
+ * Only date/filter information and the active company name are stored.
  * No financial data is stored here.
  */
-export function saveDashboardFilter(filter) {
+export function saveDashboardFilter(
+  filter,
+  activeCompany = getStoredSelectedCompany(),
+  storage = typeof sessionStorage !== 'undefined' ? sessionStorage : null
+) {
   try {
-    sessionStorage.setItem(
+    storage?.setItem(
       STORAGE_KEY,
-      JSON.stringify(filter)
+      JSON.stringify({
+        ...filter,
+        company: normalizeCompanyName(activeCompany),
+      })
     )
   } catch {
     // sessionStorage quota exceeded or unavailable.
@@ -120,11 +157,13 @@ export function saveDashboardFilter(filter) {
 /**
  * Clear stored dashboard filter.
  *
- * Used during logout.
+ * Used during logout and company switches.
  */
-export function clearDashboardFilter() {
+export function clearDashboardFilter(
+  storage = typeof sessionStorage !== 'undefined' ? sessionStorage : null
+) {
   try {
-    sessionStorage.removeItem(STORAGE_KEY)
+    storage?.removeItem(STORAGE_KEY)
   } catch {
     // Ignore storage errors.
   }

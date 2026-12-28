@@ -354,3 +354,78 @@ async def test_expenses_reconcile_with_tallys_own_nett_loss(monkeypatch):
 )
 def test_currency_display_is_exact(value, expected):
     assert format_indian_currency(value) == expected
+
+
+@pytest.mark.asyncio
+async def test_expenses_include_direct_expenses_when_cost_of_sales_absent(monkeypatch):
+    async def fake_pl(company_name, from_date, to_date):
+        return {
+            "period_verified": True,
+            "tally_from_date": "2020-04-01",
+            "tally_to_date": "2021-03-31",
+            "lines": {
+                "sales_accounts": {"name": "Sales Accounts", "amount": 500000.0, "raw": "500000.00"},
+                "direct_incomes": None,
+                "indirect_incomes": None,
+                "cost_of_sales": None,
+                "purchase_accounts": None,
+                "direct_expenses": {"name": "Direct Expenses", "amount": -120000.0, "raw": "-120000.00"},
+                "indirect_expenses": {"name": "Indirect Expenses", "amount": -80000.0, "raw": "-80000.00"},
+                "opening_stock": None,
+                "closing_stock": None,
+            },
+            "nett_profit": {"name": "Nett Profit", "amount": 300000.0, "raw": "300000.00"},
+            "nett_loss": None,
+        }
+
+    monkeypatch.setattr(tools, "fetch_native_profit_loss_summary", fake_pl)
+
+    result = await tools.get_expenses_tool(
+        company_name="Service Co",
+        from_date=date(2020, 4, 1),
+        to_date=date(2021, 3, 31),
+    )
+    assert result["success"] is True
+    assert result["data"]["expenses"] == 200000.0
+    assert {line["name"] for line in result["data"]["expense_lines"]} == {
+        "Direct Expenses",
+        "Indirect Expenses",
+    }
+
+
+@pytest.mark.asyncio
+async def test_tds_and_gst_tools_include_subgroup_ledgers(monkeypatch):
+    groups = [
+        {"name": "Duties & Taxes", "parent": "Current Liabilities"},
+        {"name": "TDS", "parent": "Duties & Taxes"},
+        {"name": "GST", "parent": "Duties & Taxes"},
+        {"name": "Current Assets", "parent": "Primary"},
+        {"name": "Indirect Expenses", "parent": "Primary"},
+    ]
+    ledgers = [
+        {"name": "TDS on Professional Fees", "parent": "TDS", "amount": 156286.0},
+        {"name": "TDS on Salary", "parent": "TDS", "amount": 214463.0},
+        {"name": "TDS Receivable for FY 2020-21", "parent": "Current Assets", "amount": -2113145.13},
+        {"name": "INPUT TAX Credit CGST", "parent": "GST", "amount": -5000.0},
+        {"name": "OUTPUT TAX CGST", "parent": "GST", "amount": 18000.0},
+        {"name": "GST Late Fee", "parent": "Indirect Expenses", "amount": -500.0},
+    ]
+
+    async def fake_balances(kind, company_name=None, as_of=None):
+        return groups if kind == "Group" else ledgers
+
+    monkeypatch.setattr(tools, "fetch_native_balances", fake_balances)
+
+    payable = await tools.get_tds_payable_tool(company_name="INF")
+    assert payable["success"] is True
+    assert payable["data"]["total_tds_payable"] == 370749.0
+
+    receivable = await tools.get_tds_receivable_tool(company_name="INF")
+    assert receivable["success"] is True
+    assert receivable["data"]["total_tds_receivable"] == 2113145.13
+
+    gst = await tools.get_gst_summary_tool(company_name="INF")
+    assert gst["success"] is True
+    assert gst["data"]["total_input_gst"] == 5000.0
+    assert gst["data"]["total_output_gst"] == 18000.0
+    assert gst["data"]["net_gst"] == 13000.0

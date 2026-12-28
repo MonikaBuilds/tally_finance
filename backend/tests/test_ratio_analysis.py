@@ -296,3 +296,73 @@ def test_missing_groups_leave_ratio_blank_not_zero():
     assert rows["sundry_debtors"]["amount"] is None
     assert ratios["current_ratio"]["display"] is None
     assert ratios["nett_profit_pct"]["display"] is None
+
+
+def test_parse_native_ratio_analysis_from_tally_xml():
+    from app.tally.ratio_analysis import parse_native_ratio_analysis
+
+    xml = """
+    <ENVELOPE>
+      <RATIONAME>Working Capital</RATIONAME>
+      <RATIOVALUE>30,17,640.01 Dr</RATIOVALUE>
+      <RATIONAME>Cash-in-Hand</RATIONAME>
+      <RATIOVALUE>903.00 Dr</RATIOVALUE>
+      <RATIONAME>Bank Accounts</RATIONAME>
+      <RATIOVALUE>23,51,017.05 Dr</RATIOVALUE>
+      <RATIONAME>Bank OD A/c</RATIONAME>
+      <RATIOVALUE></RATIOVALUE>
+      <RATIONAME>Sundry Debtors</RATIONAME>
+      <RATIOVALUE>11,01,384.17 Dr</RATIOVALUE>
+      <RATIONAME>(due till today)</RATIONAME>
+      <RATIOVALUE>68,51,384.17 Dr</RATIOVALUE>
+      <RATIONAME>Sundry Creditors</RATIONAME>
+      <RATIOVALUE>20,34,807.80 Cr</RATIOVALUE>
+      <RATIONAME>(due till today)</RATIONAME>
+      <RATIOVALUE>33,69,493.30 Cr</RATIOVALUE>
+      <RATIONAME>Sales Accounts</RATIONAME>
+      <RATIOVALUE>2,74,51,802.00 Cr</RATIOVALUE>
+      <RATIONAME>Purchase Accounts</RATIONAME>
+      <RATIOVALUE></RATIOVALUE>
+      <RATIONAME>Stock-in-Hand</RATIONAME>
+      <RATIOVALUE></RATIOVALUE>
+      <RATIONAME>Nett Profit</RATIONAME>
+      <RATIOVALUE>19,62,650.86 Cr</RATIOVALUE>
+      <RATIONAME>Wkg. Capital Turnover</RATIONAME>
+      <RATIOVALUE>9.10</RATIOVALUE>
+      <RATIONAME>Inventory Turnover</RATIONAME>
+      <RATIOVALUE>0.00</RATIOVALUE>
+      <RATIONAME>Current Ratio</RATIONAME>
+      <RATIOVALUE>1.56 : 1</RATIOVALUE>
+      <RATIONAME>Quick Ratio</RATIONAME>
+      <RATIOVALUE>1.56 : 1</RATIOVALUE>
+      <RATIONAME>Debt/Equity Ratio</RATIONAME>
+      <RATIOVALUE>0.32 : 1</RATIOVALUE>
+      <RATIONAME>Gross Profit %</RATIONAME>
+      <RATIOVALUE>89.51 %</RATIOVALUE>
+      <RATIONAME>Nett Profit %</RATIONAME>
+      <RATIOVALUE>7.15 %</RATIOVALUE>
+      <RATIONAME>Operating Cost %</RATIONAME>
+      <RATIOVALUE>92.85 %</RATIOVALUE>
+      <RATIONAME>Recv. Turnover in days</RATIONAME>
+      <RATIOVALUE>13.33 days</RATIOVALUE>
+      <RATIONAME>Return on Investment %</RATIONAME>
+      <RATIOVALUE>49.85 %</RATIOVALUE>
+      <RATIONAME>Return on Wkg. Capital %</RATIONAME>
+      <RATIOVALUE>65.04 %</RATIOVALUE>
+    </ENVELOPE>
+    """
+    report = parse_native_ratio_analysis(xml, date(2020, 4, 1), date(2021, 3, 31))
+    assert report is not None
+    assert report["source"] == "tally_native"
+    groups = {r["key"]: r for r in report["principal_groups"]}
+    ratios = {r["key"]: r for r in report["principal_ratios"]}
+
+    assert groups["working_capital"]["amount"] == 3017640.01
+    assert groups["sundry_debtors"]["children"][0]["amount"] == 6851384.17
+    assert groups["sundry_creditors"]["children"][0]["amount"] == 3369493.30
+    assert groups["nett_result"]["label"] == "Nett Profit"
+    assert groups["nett_result"]["amount"] == 1962650.86
+    assert ratios["gross_profit_pct"]["display"] == "89.51 %"
+    assert ratios["gross_profit_pct"]["value"] == 89.51
+    assert ratios["receivable_turnover_days"]["display"] == "13.33 days"
+    assert ratios["current_ratio"]["display"] == "1.56 : 1"

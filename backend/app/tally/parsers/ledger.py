@@ -389,6 +389,17 @@ def _ledger_entry_particular(
 # NATIVE LEDGER REPORT ROW
 # ============================================================
 
+def _clean_native_voucher_number(raw: str) -> str:
+    """Extract clean voucher number from formats like '(No. :331)'."""
+    text = (raw or "").strip()
+    if text.startswith("(No.") and text.endswith(")"):
+        inner = text[4:-1].strip()
+        if inner.startswith(":"):
+            return inner[1:].strip()
+        return inner
+    return text
+
+
 def _ledger_report_row_from_node(
     node,
     target_ledger="",
@@ -409,15 +420,19 @@ def _ledger_report_row_from_node(
         "VOUCHERTYPENAME",
     )
 
-    voucher_number = _first_text(
-        node,
-        "DSPVCHNO",
-        "VOUCHERNUMBER",
+    voucher_number = _clean_native_voucher_number(
+        _first_text(
+            node,
+            "DSPVCHNO",
+            "DSPEXPLVCHNUMBER",
+            "VOUCHERNUMBER",
+        )
     )
 
     particulars = _first_text(
         node,
         "DSPPARTY",
+        "DSPVCHLEDACCOUNT",
         "DSPLEDGERNAME",
         "LEDGERNAME",
         "DSPDISPNAME",
@@ -425,20 +440,28 @@ def _ledger_report_row_from_node(
 
     narration = _first_text(
         node,
+        "VCHLEDNARREXPLOSION",
         "DSPNARRATION",
         "NARRATION",
     )
 
     debit_text = _first_text(
         node,
+        "DSPVCHDRAMT",
         "DSPDEBIT",
         "DEBIT",
     )
 
     credit_text = _first_text(
         node,
+        "DSPVCHCRAMT",
         "DSPCREDIT",
         "CREDIT",
+    )
+
+    tally_bal_text = _first_text(
+        node,
+        "DSPVCHLEDBALANCE",
     )
 
     running_text = _first_text(
@@ -473,8 +496,15 @@ def _ledger_report_row_from_node(
         "REFERENCE",
     )
 
-    debit = to_float(debit_text)
-    credit = to_float(credit_text)
+    debit = abs(to_float(debit_text)) if debit_text else 0.0
+    credit = abs(to_float(credit_text)) if credit_text else 0.0
+
+    if tally_bal_text:
+        running_balance = -to_float(tally_bal_text) + 0.0
+    elif running_text:
+        running_balance = to_float(running_text)
+    else:
+        running_balance = None
 
     return {
         "date": format_tally_date(date_value),
@@ -485,11 +515,7 @@ def _ledger_report_row_from_node(
         "debit": debit,
         "credit": credit,
 
-        "running_balance": (
-            to_float(running_text)
-            if running_text
-            else None
-        ),
+        "running_balance": running_balance,
 
         "diff_in_tax_amount": (
             to_float(diff_tax_text)
@@ -508,12 +534,96 @@ def _ledger_report_row_from_node(
     }
 
 
+def _parse_flat_native_ledger_rows(root, target_ledger):
+    """
+    Parse Tally's flat <ID>Ledger Vouchers</ID> response where each row
+    starts at a non-empty <DSPVCHDATE> and continues through sibling
+    elements (DSPVCHLEDACCOUNT, DSPVCHTYPE, DSPVCHDRAMT, DSPVCHCRAMT,
+    DSPVCHLEDBALANCE, VCHLEDNARREXPLOSION, DSPEXPLVCHNUMBER) until the
+    next non-empty <DSPVCHDATE>.
+    """
+    rows = []
+    current = None
+    narrations = []
+
+    def _flush():
+        if current is None:
+            return
+        if not current["particulars"]:
+            current["particulars"] = target_ledger
+        current["narration"] = "; ".join(narrations) if narrations else ""
+        rows.append(current)
+
+    for elem in root.iter():
+        tag = elem.tag
+        text = (elem.text or "").strip()
+
+        if tag == "DSPVCHDATE":
+            if text:
+                formatted_date = format_tally_date(text)
+                if formatted_date:
+                    _flush()
+                    current = {
+                        "date": formatted_date,
+                        "particulars": "",
+                        "voucher_type": "",
+                        "voucher_number": "",
+                        "reference_number": "",
+                        "debit": 0.0,
+                        "credit": 0.0,
+                        "running_balance": None,
+                        "diff_in_tax_amount": 0.0,
+                        "balance_after_diff_in_tax": None,
+                        "status": "",
+                        "narration": "",
+                    }
+                    narrations = []
+            continue
+
+        if current is None or not text:
+            continue
+
+        if tag in ("DSPVCHLEDACCOUNT", "DSPPARTY", "DSPLEDGERNAME", "LEDGERNAME", "DSPDISPNAME"):
+            if not current["particulars"]:
+                current["particulars"] = text
+        elif tag in ("DSPVCHTYPE", "VOUCHERTYPENAME"):
+            if not current["voucher_type"]:
+                current["voucher_type"] = text
+        elif tag in ("DSPEXPLVCHNUMBER", "DSPVCHNO", "VOUCHERNUMBER"):
+            if not current["voucher_number"]:
+                current["voucher_number"] = _clean_native_voucher_number(text)
+        elif tag in ("DSPREFERENCE", "REFERENCE"):
+            if not current["reference_number"]:
+                current["reference_number"] = text
+        elif tag in ("VCHLEDNARREXPLOSION", "DSPNARRATION", "NARRATION"):
+            if text not in narrations:
+                narrations.append(text)
+        elif tag in ("DSPVCHDRAMT", "DSPDEBIT", "DEBIT"):
+            if current["debit"] == 0.0 and current["credit"] == 0.0:
+                current["debit"] = abs(to_float(text))
+        elif tag in ("DSPVCHCRAMT", "DSPCREDIT", "CREDIT"):
+            if current["debit"] == 0.0 and current["credit"] == 0.0:
+                current["credit"] = abs(to_float(text))
+        elif tag == "DSPVCHLEDBALANCE":
+            if current["running_balance"] is None:
+                current["running_balance"] = -to_float(text) + 0.0
+        elif tag in ("DSPCLAMT", "DSPRUNBAL", "RUNNINGBALANCE", "BALANCE"):
+            if current["running_balance"] is None:
+                current["running_balance"] = to_float(text)
+        elif tag in ("DSPSTATUS", "STATUS") and not current["status"]:
+            current["status"] = text
+
+    _flush()
+    return rows
+
+
 def _parse_native_ledger_rows(
     root,
     target_ledger,
 ):
     """
-    Parse ledger rows when Tally returns its native LEDINFO structure.
+    Parse ledger rows when Tally returns its native LEDINFO or flat
+    DSPVCHDATE sibling structure.
     """
 
     rows = []
@@ -529,23 +639,38 @@ def _parse_native_ledger_rows(
         if row["date"]:
             rows.append(row)
 
-    # Some Tally responses expose DSPVCHDATE blocks without LEDINFO.
-    # Keep the existing fallback behaviour.
+    # TallyPrime's native <ID>Ledger Vouchers</ID> returns flat sibling
+    # tags starting at <DSPVCHDATE> without <LEDINFO> wrappers.
     if not rows:
-
-        for node in root.findall(
-            ".//DSPVCHDATE"
-        ):
-
-            row = _ledger_report_row_from_node(
-                node,
-                target_ledger,
-            )
-
-            if row["date"]:
-                rows.append(row)
+        rows = _parse_flat_native_ledger_rows(root, target_ledger)
 
     return rows
+
+
+def parse_ledger_monthly_opening(xml_text: str) -> float | None:
+    """
+    Derive the period-start opening balance in ledger-report sign convention
+    (positive = Dr, negative = Cr) from Tally's native <ID>Ledger Monthly Summary</ID>
+    XML response using the first <DSPPERIOD>/<DSPACCINFO> block:
+        closing_raw = opening_raw + dr_raw + cr_raw
+        => opening_raw = closing_raw - dr_raw - cr_raw
+    """
+    root = parse_xml(xml_text)
+    first_info = root.find(".//DSPACCINFO")
+    if first_info is None:
+        return None
+
+    dr_text = _first_text(first_info, "DSPDRAMT/DSPDRAMTA", "DSPDRAMTA")
+    cr_text = _first_text(first_info, "DSPCRAMT/DSPCRAMTA", "DSPCRAMTA")
+    cl_text = _first_text(first_info, "DSPCLAMT/DSPCLAMTA", "DSPCLAMTA")
+    if not (dr_text or cr_text or cl_text):
+        return None
+
+    dr_raw = to_float(dr_text)
+    cr_raw = to_float(cr_text)
+    cl_raw = to_float(cl_text)
+    opening_raw = cl_raw - dr_raw - cr_raw
+    return -opening_raw + 0.0
 
 
 # ============================================================

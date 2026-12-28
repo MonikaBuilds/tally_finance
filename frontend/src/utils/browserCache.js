@@ -133,6 +133,11 @@ export function getCurrentSelectedCompany() {
  * Build a deterministic, company-isolated and request-aware browser cache key.
  */
 export function buildBrowserCacheKey(path, company = null) {
+  const normalizedPath = normalizePathForCacheKey(path)
+  if (company === null && normalizedPath === '/tally/companies') {
+    return `${STORAGE_PREFIX}_global_:${normalizedPath}`
+  }
+
   const resolvedCompany = (
     company ||
     getCurrentSelectedCompany() ||
@@ -141,7 +146,6 @@ export function buildBrowserCacheKey(path, company = null) {
     .trim()
     .toLowerCase()
 
-  const normalizedPath = normalizePathForCacheKey(path)
   return `${STORAGE_PREFIX}${resolvedCompany}:${normalizedPath}`
 }
 

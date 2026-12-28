@@ -787,12 +787,46 @@ async def fetch_funds_flow_detail(
     )
 
 
+def parse_native_funds_flow(
+    xml_text: str,
+    from_date: date,
+    to_date: date,
+) -> list[dict]:
+    """
+    Parse Tally's native <ID>Funds Flow</ID> XML response into monthly
+    Opening Working Capital, Closing Working Capital, and Funds Flow.
+    Verified Tally convention:
+      Opening WC = -DSPDRAMTA, Closing WC = -DSPCRAMTA, Funds Flow = -DSPCLAMTA.
+    """
+    from app.tally.cash_flow import parse_native_period_series
+
+    series = parse_native_period_series(xml_text, from_date, to_date)
+    if not series:
+        return []
+
+    months = []
+    for window, dr_raw, cr_raw, cl_raw, has_cl in series:
+        opening = round(-dr_raw + 0.0, 2)
+        closing = round(-cr_raw + 0.0, 2)
+        funds_flow = round(-cl_raw + 0.0, 2) if has_cl else round(closing - opening, 2)
+        months.append({
+            **window,
+            "opening": opening,
+            "closing": closing,
+            "funds_flow": funds_flow,
+        })
+    return months
+
+
 async def fetch_funds_flow_months(
     company_name: str | None,
     from_date: date | None = None,
     to_date: date | None = None,
 ) -> dict:
-    """Month-by-month Opening / Closing Working Capital and Funds Flow."""
+    """Month-by-month Opening / Closing Working Capital and Funds Flow directly from Tally."""
+    from app.tally.client import TallyClient
+    from app.tally.xml_builders.financial import build_native_data_report_request
+
     if from_date is None or to_date is None:
         try:
             from app.tally.service import fetch_profit_loss
@@ -821,6 +855,38 @@ async def fetch_funds_flow_months(
             "months": [],
             "totals": {"opening": 0.0, "closing": 0.0, "funds_flow": 0.0},
         }
+
+    try:
+        native_xml = await TallyClient().send_xml(
+            build_native_data_report_request(
+                "Funds Flow",
+                company_name=company_name,
+                from_date=from_date,
+                to_date=to_date,
+            )
+        )
+        native_months = parse_native_funds_flow(native_xml, from_date, to_date)
+        if native_months:
+            return {
+                "success": True,
+                "from_date": from_date.isoformat(),
+                "to_date": to_date.isoformat(),
+                "opening_source": "tally_native",
+                "months": native_months,
+                "totals": {
+                    "opening": native_months[0]["opening"],
+                    "closing": native_months[-1]["closing"],
+                    "funds_flow": round(
+                        native_months[-1]["closing"] - native_months[0]["opening"],
+                        2,
+                    ),
+                },
+            }
+    except Exception:
+        logger.warning(
+            "Native Funds Flow unavailable, falling back to Balance Sheet snapshots",
+            exc_info=True,
+        )
 
     books = await _Books.load(company_name, from_date, to_date)
 
