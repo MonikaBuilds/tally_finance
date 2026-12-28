@@ -8,10 +8,102 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.api.reports.common import _cached_report, _check_format, _safe_name, _spec_response
 from app.export import report_specs as specs
 from app.security.auth import UserContext, get_authorized_company, get_current_user
-from app.tally.gst_reports import fetch_gst_vouchers
+from app.tally.gst_reports import (
+    fetch_einvoice_vouchers,
+    fetch_gst_vouchers,
+    fetch_native_gst_report,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+# These are TallyPrime report definition names. Keeping them in one allowlist
+# prevents callers from using this endpoint to request arbitrary TDL reports.
+NATIVE_GST_REPORTS = {
+    "track": "Track GST Return Activities",
+    "eway-bill": "e-Way Bill",
+    "gstr1-reconciliation": "GSTR-1 Reconciliation",
+    "gstr2a-reconciliation": "GSTR-2A Reconciliation",
+    "gstr2b-reconciliation": "GSTR-2B Reconciliation",
+    "challan-reconciliation": "Challan Reconciliation",
+    "ims": "IMS Inward Supplies",
+    "gst-utilities": "GST Utilities",
+    "other-gst-reports": "GST Reports",
+}
+
+
+@router.get("/gst/einvoice")
+async def get_einvoice_report(
+    from_date: date | None = None,
+    to_date: date | None = None,
+    company_name: str | None = Depends(get_authorized_company),
+    current_user: UserContext = Depends(get_current_user),
+):
+    """Return e-Invoice metadata as stored on Tally vouchers."""
+    if not (from_date and to_date):
+        from app.api.reports.ledgers import _company_financial_year
+
+        fy_start, fy_end = await _company_financial_year(company_name, current_user)
+        from_date = from_date or fy_start
+        to_date = to_date or fy_end or date.today()
+    if from_date > to_date:
+        raise HTTPException(status_code=400, detail="From date cannot be later than To date")
+    try:
+        payload = await fetch_einvoice_vouchers(company_name, from_date, to_date)
+    except Exception as exc:
+        logger.exception("Tally e-Invoice voucher fetch failed")
+        detail = str(exc).strip() or "Tally returned an unreadable voucher response"
+        raise HTTPException(
+            status_code=502,
+            detail=f"Unable to fetch e-Invoice fields from Tally: {detail}",
+        ) from exc
+    return {
+        "success": True,
+        "from_date": from_date.isoformat(),
+        "to_date": to_date.isoformat(),
+        "company": payload.get("company") or {},
+        "vouchers": payload.get("vouchers") or [],
+    }
+
+
+@router.get("/gst/native/{report_key}")
+async def get_native_gst_report(
+    report_key: str,
+    from_date: date | None = None,
+    to_date: date | None = None,
+    company_name: str | None = Depends(get_authorized_company),
+    current_user: UserContext = Depends(get_current_user),
+):
+    """Return the requested built-in Tally GST report without recalculation."""
+    report_name = NATIVE_GST_REPORTS.get(report_key)
+    if not report_name:
+        raise HTTPException(status_code=404, detail="GST report not found")
+    if not (from_date and to_date):
+        from app.api.reports.ledgers import _company_financial_year
+
+        fy_start, fy_end = await _company_financial_year(company_name, current_user)
+        from_date = from_date or fy_start
+        to_date = to_date or fy_end or date.today()
+    if from_date > to_date:
+        raise HTTPException(status_code=400, detail="From date cannot be later than To date")
+    try:
+        table = await fetch_native_gst_report(report_name, company_name, from_date, to_date)
+    except Exception as exc:
+        logger.exception("Native Tally GST report fetch failed: %s", report_key)
+        detail = str(exc).strip() or "Tally returned an empty or unreadable report response"
+        raise HTTPException(
+            status_code=502,
+            detail=f"Tally could not export '{report_name}': {detail}",
+        ) from exc
+    return {
+        "success": True,
+        "report": report_name,
+        "from_date": from_date.isoformat(),
+        "to_date": to_date.isoformat(),
+        "rows": table.get("rows", []),
+        "tally_from_date": table.get("from_date"),
+        "tally_to_date": table.get("to_date"),
+    }
 
 
 def _gstr1_sections_for_export(vouchers: list[dict]) -> list[dict]:

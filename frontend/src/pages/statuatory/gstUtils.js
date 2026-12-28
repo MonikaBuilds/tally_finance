@@ -248,9 +248,27 @@ const payable = [
   split('a-exp', 'Exports with Payment of Tax Including Credit/Debit Note', taxed(exp), 'Export'),
   split('a-sez', 'SEZ Supplies with Payment of Tax Including Credit/Debit Note', taxed(sez), 'SEZ'),
   split('a-dee', 'Deemed Exports Including Credit/Debit Note', taxed(deemed), 'Deemed export'),
-  s('a-rcm', 'Inward Supplies on Which Tax Is to Be Paid on Reverse Charge Basis', none),
+  s('a-rcm', 'Inward Supplies on Which Tax Is to Be Paid on Reverse Charge Basis', (v) => !v.outward && Boolean(v.is_rcm) && tax(v) > 0),
 ]
 const exempt = (v) => v.outward && tax(v) === 0
+const taxability = (v) => String(v.taxability || '').toLowerCase()
+const nature = (v) => String(v.nature_of_txn || '').toLowerCase()
+const registrationType = (v) => String(v.reg_type || '').toLowerCase()
+const country = (v) => String(v.country || '').toLowerCase()
+const nilRated = (v) =>
+  exempt(v) && (taxability(v).includes('nil') || registrationType(v).includes('nil') || nature(v).includes('nil') || String(v.type || '').toLowerCase().includes('nil'))
+const exemptRated = (v) =>
+  exempt(v) && !nilRated(v) && (taxability(v).includes('exempt') || registrationType(v).includes('exempt') || nature(v).includes('exempt') || String(v.type || '').toLowerCase().includes('exempt') || v.is_nil_exempt)
+const exportWithoutTax = (v) =>
+  v.outward && tax(v) === 0 && (nature(v).includes('export') || (country(v) && country(v) !== 'india'))
+const exportInvoiceWithoutTax = (v) => exportWithoutTax(v) && !note(v)
+const exportCreditNoteWithoutTax = (v) => exportWithoutTax(v) && v.base === 'Credit Note'
+const exportDebitNoteWithoutTax = (v) => exportWithoutTax(v) && v.base === 'Debit Note'
+const sezWithoutTax = (v) =>
+  v.outward && tax(v) === 0 && (registrationType(v).includes('sez') || nature(v).includes('sez'))
+const outwardReverseCharge = (v) => v.outward && Boolean(v.is_rcm)
+const nonPayable = (v) =>
+  exportWithoutTax(v) || sezWithoutTax(v) || outwardReverseCharge(v) || exemptRated(v) || nilRated(v)
 const itc = (v) => v.relevant && !v.outward && v.base !== 'Debit Note' && tax(v) > 0
 const itcReversal = (v) => v.relevant && !v.outward && v.base === 'Debit Note' && tax(v) > 0
 const itcNet = (v) => v.relevant && !v.outward && tax(v) > 0
@@ -259,8 +277,20 @@ export const ANNUAL = [
   s('payable', 'Outward and Inward Supplies on Which Tax is Payable (Including Advances)', (v) => v.outward && tax(v) > 0, {
     children: payable,
   }),
-  s('nil', 'Outward Supplies on Which Tax Is Not Payable', exempt, {
-    children: [s('nil-s', 'Supplies without tax', exempt)],
+  s('nil', 'Outward Supplies on Which Tax Is Not Payable', nonPayable, {
+    children: [
+      s('nil-export', 'Exports without Payment of Tax Including Credit/Debit Note', exportWithoutTax, {
+        children: [
+          s('nil-export-invoices', 'Exports without Payment of Tax', exportInvoiceWithoutTax),
+          s('nil-export-credit-notes', 'Credit Notes Issued for Exports without Payment of Tax', exportCreditNoteWithoutTax),
+          s('nil-export-debit-notes', 'Debit Notes Issued for Exports without Payment of Tax', exportDebitNoteWithoutTax),
+        ],
+      }),
+      split('nil-sez', 'SEZ Supplies without Payment of Tax Including Credit/Debit Note', sezWithoutTax, 'SEZ'),
+      split('nil-rcm', 'Outward Supplies Subject to Reverse Charge Including Credit/Debit Note', outwardReverseCharge, 'Reverse charge'),
+      split('nil-exempt', 'Exempted Supplies Including Credit/Debit Note', exemptRated, 'Exempted'),
+      split('nil-rated', 'Nil Rated Supplies Including Credit/Debit Note', nilRated, 'Nil rated'),
+    ],
   }),
   s('missing-inv', 'Missing Invoice Reported in Current Period', none),
   s('itc', 'Input Tax Credit', itc, {

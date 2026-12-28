@@ -47,15 +47,18 @@ export default function AnnualComputationView({
   const itcNetItem = findItem('itc-net')
   const interestItem = findItem('interest')
 
-  const payableList = included.filter(payable.match)
-  const nilList = included.filter(nilItem.match)
-  const missingList = included.filter(missingItem.match)
+  const payableList = scoped.filter(payable.match)
+  // Keep the Tally tax-not-payable classification available even when a
+  // voucher has an unrelated GST validation issue. Its category comes from
+  // the live voucher taxability, export/SEZ, and reverse-charge fields.
+  const nilList = scoped.filter(nilItem.match)
+  const missingList = scoped.filter(missingItem.match)
   const totalLiabilityList = [...payableList, ...nilList, ...missingList]
 
-  const itcGrossList = included.filter(itcItem.match)
-  const itcRevList = included.filter(itcRevItem.match)
-  const itcNetList = included.filter(itcNetItem.match)
-  const interestList = included.filter(interestItem.match)
+  const itcGrossList = scoped.filter(itcItem.match)
+  const itcRevList = scoped.filter(itcRevItem.match)
+  const itcNetList = scoped.filter(itcNetItem.match)
+  const interestList = scoped.filter(interestItem.match)
 
   const makeRow = (label, list, open, extra = {}) => ({
     cells: [label, list.length || '', ...MONEY.map((f) => formatAmount(total(list, f)))],

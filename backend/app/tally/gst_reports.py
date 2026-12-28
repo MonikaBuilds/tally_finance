@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import date
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+from xml.etree import ElementTree as ET
 
 from app.tally.client import TallyClient
 from app.tally.parsers.common import parse_xml
@@ -14,6 +16,8 @@ from app.tally.tax_summary import (
     resolve_duties_and_taxes_groups,
 )
 from app.tally.xml_builders.common import _date_variable, build_company_variable
+from app.tally.xml_builders.financial import build_profit_loss_request
+from app.tally.dashboard import parse_native_table, report_request
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +49,26 @@ def _request(kind: str, fetch: str, company: str | None, start: date, end: date,
         f"<TDL><TDLMESSAGE><COLLECTION NAME=\"Gst{kind}\" ISMODIFY=\"No\"><TYPE>{kind}</TYPE>"
         f"<FETCH>{fetch}</FETCH>{extra}</COLLECTION></TDLMESSAGE></TDL></DESC></BODY></ENVELOPE>"
     )
+
+
+def _company_object_request(company: str) -> str:
+    """Fetch Company fields whose native Tally definition is a collection."""
+    envelope = ET.Element("ENVELOPE")
+    header = ET.SubElement(envelope, "HEADER")
+    ET.SubElement(header, "VERSION").text = "1"
+    ET.SubElement(header, "TALLYREQUEST").text = "Export"
+    ET.SubElement(header, "TYPE").text = "Object"
+    ET.SubElement(header, "SUBTYPE").text = "Company"
+    ET.SubElement(header, "ID", {"TYPE": "Name"}).text = company
+
+    body = ET.SubElement(envelope, "BODY")
+    desc = ET.SubElement(body, "DESC")
+    variables = ET.SubElement(desc, "STATICVARIABLES")
+    ET.SubElement(variables, "SVEXPORTFORMAT").text = "$$SysName:XML"
+    fetch_list = ET.SubElement(desc, "FETCHLIST")
+    for field in ("Name", "Address", "Email", "PinCode", "PhoneNumber"):
+        ET.SubElement(fetch_list, "FETCH").text = field
+    return ET.tostring(envelope, encoding="unicode")
 
 
 def _text(node, tag: str) -> str:
@@ -591,6 +615,7 @@ def parse_gst_vouchers_from_xml(
             "place_of_supply": place_of_supply,
             "country": country,
             "nature_of_txn": nature_of_txn,
+            "taxability": taxability,
             "relevant": relevant,
             "outward": relevant and outward,
             "gstr1_relevant": relevant and outward,
@@ -679,3 +704,393 @@ async def fetch_gst_vouchers(company: str | None, start: date, end: date) -> dic
         start=start,
         end=end,
     )
+
+
+async def fetch_native_gst_report(
+    report_name: str,
+    company: str | None,
+    start: date,
+    end: date,
+) -> dict:
+    """Export a built-in Tally GST report and preserve its displayed cells.
+
+    This path deliberately does not aggregate voucher data. Tally owns the
+    report calculations; Python only reads the returned native HTML table.
+    """
+    request = ET.fromstring(build_profit_loss_request(start, end, company))
+    request.find("./HEADER/ID").text = report_name
+    raw = await TallyClient().send_xml(
+        report_request(ET.tostring(request, encoding="unicode"), html=True),
+        timeout=90.0,
+    )
+    return parse_native_table(raw)
+
+
+async def fetch_einvoice_vouchers(
+    company: str | None,
+    start: date,
+    end: date,
+) -> dict:
+    """Read e-Invoice fields stored on vouchers directly from TallyPrime."""
+    fetch = (
+        "GUID, DATE, VOUCHERTYPENAME, VOUCHERNUMBER, PARTYLEDGERNAME, AMOUNT, "
+        "IRN, IRNAckNo, IRNAckDate, IRNCancelled, IRNCancelReason, IRNCancelDate, "
+        "IRNCancelCode, IRNJSONExported, ExchErrorCode, ExchErrorMsg, IRNErrorList.*, "
+        "VCHGSTSTATUSISUNCERTAIN, VCHGSTSTATUSISAPPLICABLE, VCHGSTSTATUSISEXCLUDED, "
+        "VCHGSTSTATUSISINCLUDED, GSTREGISTRATION, CMPGSTIN, CMPGSTREGISTRATIONTYPE, "
+        "CMPGSTSTATE, CMPGSTISOTHTERRITORYASSESSEE, PARTYGSTIN, PLACEOFSUPPLY, "
+        "GSTREGISTRATIONTYPE, STATENAME, COUNTRYOFRESIDENCE, ISINVOICE, ISOPTIONAL, "
+        "ISCANCELLED, ADDRESS.LIST, BASICBUYERADDRESS.LIST, "
+        "LEDGERENTRIES.LIST, ALLLEDGERENTRIES.LIST"
+    )
+    client = TallyClient()
+    group_xml = await client.send_xml(
+        _request("Group", "NAME, PARENT", company, start, end), timeout=60.0
+    )
+    ledger_xml = await client.send_xml(
+        _request("Ledger", "NAME, PARENT", company, start, end), timeout=60.0
+    )
+    voucher_xml = await client.send_xml(
+        _request(
+            "Voucher",
+            fetch + ", BASETYPE",
+            company,
+            start,
+            end,
+            "<COMPUTE>BASETYPE : $Parent:VoucherType:$VoucherTypeName</COMPUTE>",
+        ),
+        timeout=90.0,
+    )
+    company_xml = await client.send_xml(
+        _request(
+            "Company",
+            "NAME, GSTIN, CMPGSTIN, GSTREGISTRATIONTYPE, STATENAME, "
+            "Address, AddressName, Address.List, Address.List.*, PinCode, PhoneNumber, "
+            "Email, EmailID, CountryName, "
+            "GSTREGISTRATIONDETAILS.LIST, GSTREGISTRATIONDETAILS.LIST.*, "
+            "GSTREGISTRATIONDETAILS.LIST.ADDRESS.LIST, "
+            "GSTREGISTRATIONDETAILS.LIST.ADDRESS.LIST.*",
+            company,
+            start,
+            end,
+        )
+    )
+    company_object_xml = ""
+    if company:
+        company_object_xml = await client.send_xml(
+            _company_object_request(company), timeout=60.0
+        )
+    try:
+        tax_unit_xml = await client.send_xml(
+            _request(
+                "TaxUnit",
+                "Name, GSTIN, GSTRegNumber, GSTRegistrationType, StateName, "
+                "IsGSTeInvApplicable, GSTeInvBillFromPlace, GSTeInvApplicableDate, "
+                "Address, AddressName, Address.List, Address.List.*, PinCode, PhoneNumber, "
+                "Email, EmailID, IsOthTerritoryAssessee, GSTRegistrationDetails, "
+                "GSTREGISTRATIONDETAILS.LIST.*, GSTREGISTRATIONDETAILS.LIST.ADDRESS.LIST, "
+                "GSTREGISTRATIONDETAILS.LIST.ADDRESS.LIST.*",
+                company,
+                start,
+                end,
+            )
+        )
+    except Exception:
+        tax_unit_xml = ""
+    company_info = _extract_company_gst(company_xml, tax_unit_xml, company)
+    vouchers = []
+
+    def field_value(node, name: str) -> str:
+        target = name.casefold()
+        for child in node.iter():
+            if child.tag.rsplit(".", 1)[-1].casefold() == target and child.text:
+                return child.text.strip()
+        return ""
+
+    def address_values(node) -> list[str]:
+        return list(dict.fromkeys(
+            (child.text or "").strip()
+            for child in node.iter()
+            if child.tag.upper().split(".")[0] == "ADDRESS"
+            and child.text
+            and child.text.strip()
+        ))
+
+    company_node = next(
+        (
+            node for node in parse_xml(company_xml).iter("COMPANY")
+            if not company
+            or not (_text(node, "NAME") or node.get("NAME"))
+            or (_text(node, "NAME") or node.get("NAME")).casefold() == company.casefold()
+        ),
+        None,
+    )
+    company_object_node = next(
+        (
+            node for node in parse_xml(company_object_xml).iter("COMPANY")
+            if node.get("NAME") or _text(node, "NAME")
+        ),
+        None,
+    ) if company_object_xml else None
+    company_address_node = company_object_node or company_node
+    company_address = ", ".join(address_values(company_address_node)) if company_address_node is not None else ""
+    company_email = (
+        field_value(company_address_node, "EMAIL") or field_value(company_address_node, "EMAILID")
+        if company_address_node is not None else ""
+    )
+
+    group_parents = {}
+    for group in parse_xml(group_xml).iter("GROUP"):
+        name = (_text(group, "NAME") or group.get("NAME") or "").strip()
+        if name:
+            group_parents[name.casefold()] = _text(group, "PARENT")
+
+    party_roots = {}
+    for ledger in parse_xml(ledger_xml).iter("LEDGER"):
+        name = (ledger.get("NAME") or _text(ledger, "NAME")).strip()
+        parent = _text(ledger, "PARENT")
+        root = ""
+        visited = set()
+        while parent and parent.casefold() not in visited:
+            normalized = parent.strip().casefold()
+            if normalized in {"sundry debtors", "sundry creditors"}:
+                root = "Sundry Debtors" if normalized == "sundry debtors" else "Sundry Creditors"
+                break
+            visited.add(normalized)
+            parent = group_parents.get(normalized, "")
+        if name:
+            party_roots[name.casefold()] = root
+
+    registrations = []
+    registration_nodes = [
+        node
+        for node in parse_xml(company_xml).iter()
+        if node.tag.upper() == "GSTREGISTRATIONDETAILS.LIST"
+    ]
+    tax_units = list(parse_xml(tax_unit_xml).iter("TAXUNIT")) if tax_unit_xml else []
+    if tax_unit_xml:
+        registration_nodes.extend(
+            node
+            for node in parse_xml(tax_unit_xml).iter()
+            if node.tag.upper() == "GSTREGISTRATIONDETAILS.LIST"
+        )
+    registrations_by_key = {}
+    for unit in registration_nodes:
+        addresses = address_values(unit)
+        record = {
+            "name": field_value(unit, "NAME"),
+            "address": ", ".join(dict.fromkeys(addresses)),
+            "email": field_value(unit, "EMAIL") or field_value(unit, "EMAILID"),
+            "state": field_value(unit, "STATENAME"),
+            "registration_type": field_value(unit, "GSTREGISTRATIONTYPE"),
+            "assessee_other_territory": field_value(unit, "ISASSESSEEOTHERTERITORY"),
+            "gstin": field_value(unit, "GSTIN") or field_value(unit, "GSTREGNUMBER"),
+        }
+        # Tally may return both a Tax Unit wrapper (often named "Default Tax
+        # Unit") and its GST registration detail. Merge those records by GSTIN
+        # and omit wrappers that contain no registration data.
+        if not any(
+            record[key]
+            for key in (
+                "address", "email", "state", "registration_type",
+                "assessee_other_territory", "gstin",
+            )
+        ):
+            continue
+        identity = (record["gstin"] or record["name"]).casefold()
+        if not identity:
+            continue
+        existing = registrations_by_key.setdefault(identity, {})
+        for key, value in record.items():
+            is_registration_detail = unit.tag.upper() == "GSTREGISTRATIONDETAILS.LIST"
+            prefer_detail_name = (
+                key == "name"
+                and is_registration_detail
+                and existing.get("name", "").casefold() == "default tax unit"
+            )
+            if value and (not existing.get(key) or prefer_detail_name):
+                existing[key] = value
+    registrations = list(registrations_by_key.values())
+    for record in registrations:
+        matching_units = [
+            unit for unit in tax_units
+            if record.get("gstin")
+            and (
+                field_value(unit, "GSTIN") or field_value(unit, "GSTREGNUMBER")
+            ).casefold() == record["gstin"].casefold()
+        ]
+        if not matching_units and len(registrations) == 1 and len(tax_units) == 1:
+            matching_units = tax_units
+        for unit in matching_units:
+            fallback = {
+                "address": ", ".join(address_values(unit)),
+                "email": field_value(unit, "EMAIL") or field_value(unit, "EMAILID"),
+                "state": field_value(unit, "STATENAME"),
+                "registration_type": field_value(unit, "GSTREGISTRATIONTYPE"),
+                "assessee_other_territory": field_value(unit, "ISASSESSEEOTHERTERITORY"),
+            }
+            for key, value in fallback.items():
+                if value and not record.get(key):
+                    record[key] = value
+        if not record.get("address"):
+            record["address"] = company_address
+        if not record.get("email"):
+            record["email"] = company_email
+        if not record.get("state"):
+            record["state"] = field_value(company_node, "STATENAME") if company_node is not None else ""
+        if not record.get("registration_type"):
+            record["registration_type"] = (
+                field_value(company_node, "GSTREGISTRATIONTYPE")
+                if company_node is not None else ""
+            )
+    company_info["registrations"] = registrations
+
+    for node in parse_xml(voucher_xml).iter("VOUCHER"):
+        row = {
+            "guid": field_value(node, "GUID"),
+            "date": field_value(node, "DATE"),
+            "voucher_type": field_value(node, "VOUCHERTYPENAME"),
+            "voucher_number": field_value(node, "VOUCHERNUMBER"),
+            "party": field_value(node, "PARTYLEDGERNAME"),
+        }
+        for field in (
+            "AMOUNT", "IRN", "IRNAckNo", "IRNAckDate", "IRNCancelled",
+            "IRNCancelReason", "IRNCancelDate", "IRNCancelCode",
+            "IRNJSONExported", "ExchErrorCode", "ExchErrorMsg",
+            "VCHGSTSTATUSISUNCERTAIN", "VCHGSTSTATUSISAPPLICABLE",
+            "VCHGSTSTATUSISEXCLUDED", "VCHGSTSTATUSISINCLUDED",
+            "CMPGSTIN", "CMPGSTREGISTRATIONTYPE", "CMPGSTSTATE",
+            "CMPGSTISOTHTERRITORYASSESSEE", "PARTYGSTIN", "PLACEOFSUPPLY",
+            "GSTREGISTRATIONTYPE", "STATENAME", "COUNTRYOFRESIDENCE",
+            "ISINVOICE", "ISOPTIONAL", "ISCANCELLED",
+        ):
+            row[field] = field_value(node, field)
+        registration = next(
+            (child for child in node if child.tag.upper() == "GSTREGISTRATION"),
+            None,
+        )
+        row["GSTREGISTRATION"] = (registration.text or "").strip() if registration is not None else ""
+        row["GSTREGISTRATION_TAXREGISTRATION"] = (
+            registration.get("TAXREGISTRATION", "") if registration is not None else ""
+        )
+        row["BASETYPE"] = field_value(node, "BASETYPE")
+        row["PARTY_GROUP"] = party_roots.get(row["party"].casefold(), "")
+        base_type = row["BASETYPE"].casefold()
+        row["ISOUTWARDSUPPLY"] = "Yes" if (
+            base_type == "sales"
+            or (base_type in {"credit note", "debit note"} and row["PARTY_GROUP"] == "Sundry Debtors")
+        ) else "No"
+        if not row["AMOUNT"]:
+            party_entry = next(
+                (
+                    entry for entry in node.findall("LEDGERENTRIES.LIST")
+                    if _text(entry, "ISPARTYLEDGER").casefold() == "yes"
+                ),
+                None,
+            )
+            if party_entry is not None:
+                row["AMOUNT"] = _text(party_entry, "AMOUNT")
+        # Tally's voucher AMOUNT is the signed party-ledger posting. The
+        # e-Invoice report presents the invoice-side value, which is the
+        # opposite posting sign. Keep the raw Tally value intact and expose a
+        # separate report value so the UI never guesses by voucher type.
+        raw_amount = row["AMOUNT"].strip().replace(",", "")
+        if raw_amount.startswith("(-)"):
+            raw_amount = "-" + raw_amount[3:]
+        try:
+            row["INVOICEAMOUNT"] = format(-Decimal(raw_amount), ".2f") if raw_amount else ""
+        except InvalidOperation:
+            row["INVOICEAMOUNT"] = ""
+        row["exceptions"] = [
+            {
+                "code": field_value(error, "ExchErrorCode"),
+                "message": field_value(error, "ExchErrorMsg"),
+            }
+            for error in node.iter()
+            if error.tag.upper().startswith("IRNERRORLIST")
+            and (field_value(error, "ExchErrorCode") or field_value(error, "ExchErrorMsg"))
+        ]
+        # A Tally Voucher collection can return the full company history even
+        # when SVFROMDATE/SVTODATE are supplied. Keep the report period exact
+        # using the voucher date that Tally returned; do not derive or alter
+        # any financial values here.
+        raw_date = str(row["date"] or "").strip()
+        voucher_date = None
+        if len(raw_date) == 8 and raw_date.isdigit():
+            try:
+                voucher_date = date(
+                    int(raw_date[:4]), int(raw_date[4:6]), int(raw_date[6:8])
+                )
+            except ValueError:
+                pass
+        else:
+            for date_format in ("%Y-%m-%d", "%d-%b-%y", "%d-%b-%Y", "%d-%m-%Y"):
+                try:
+                    voucher_date = datetime.strptime(raw_date, date_format).date()
+                    break
+                except ValueError:
+                    continue
+        if voucher_date is None:
+            continue
+        if not start <= voucher_date <= end:
+            continue
+        if row["ISCANCELLED"].casefold() == "yes" or row["ISOPTIONAL"].casefold() == "yes":
+            continue
+        vouchers.append(row)
+    if vouchers:
+        company_info["gstin"] = company_info.get("gstin") or next(
+            (row["CMPGSTIN"] for row in vouchers if row.get("CMPGSTIN")), ""
+        )
+        company_info["gst_registration_type"] = company_info.get("gst_registration_type") or next(
+            (row["CMPGSTREGISTRATIONTYPE"] for row in vouchers if row.get("CMPGSTREGISTRATIONTYPE")), ""
+        )
+        company_info["state"] = company_info.get("state") or next(
+            (row["CMPGSTSTATE"] for row in vouchers if row.get("CMPGSTSTATE")), ""
+        )
+        if not registrations:
+            seen_registrations = set()
+            for row in vouchers:
+                registration_name = row.get("GSTREGISTRATION") or ""
+                registration_gstin = row.get("GSTREGISTRATION_TAXREGISTRATION") or row.get("CMPGSTIN") or ""
+                identity = (registration_name, registration_gstin)
+                if not registration_name or identity in seen_registrations:
+                    continue
+                seen_registrations.add(identity)
+                registrations.append({
+                    "name": registration_name,
+                    "address": "",
+                    "email": "",
+                    "state": row.get("CMPGSTSTATE") or "",
+                    "registration_type": row.get("CMPGSTREGISTRATIONTYPE") or "",
+                    "assessee_other_territory": row.get("CMPGSTISOTHTERRITORYASSESSEE") or "",
+                    "gstin": registration_gstin,
+                })
+        company_info["registrations"] = registrations
+    if registrations:
+        voucher_metadata = next(iter(vouchers), {})
+        for record in registrations:
+            matching_voucher = next(
+                (
+                    row for row in vouchers
+                    if record.get("gstin")
+                    and (
+                        row.get("GSTREGISTRATION_TAXREGISTRATION")
+                        or row.get("CMPGSTIN")
+                    ).casefold() == record["gstin"].casefold()
+                ),
+                voucher_metadata,
+            )
+            if not record.get("name"):
+                record["name"] = matching_voucher.get("GSTREGISTRATION", "")
+            record["gstin"] = record.get("gstin") or company_info.get("gstin") or ""
+            record["state"] = record.get("state") or company_info.get("state") or voucher_metadata.get("CMPGSTSTATE", "")
+            record["registration_type"] = (
+                record.get("registration_type")
+                or company_info.get("gst_registration_type")
+                or voucher_metadata.get("CMPGSTREGISTRATIONTYPE", "")
+            )
+            record["assessee_other_territory"] = (
+                record.get("assessee_other_territory")
+                or voucher_metadata.get("CMPGSTISOTHTERRITORYASSESSEE", "")
+            )
+    return {"company": company_info, "vouchers": vouchers}

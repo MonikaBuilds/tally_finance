@@ -15,6 +15,8 @@ import StatutoryTable from './StatutoryTable'
 import Gstr1View from './Gstr1View'
 import Gstr3bView from './Gstr3bView'
 import AnnualComputationView from './AnnualComputationView'
+import NativeGstReport, { NATIVE_GST_REPORTS } from './NativeGstReport'
+import EInvoiceReport from './EInvoiceReport'
 import TdsReportsView from './TdsReportsView'
 import {
   MsmeForm1View,
@@ -66,11 +68,25 @@ const LEGACY_VIEW_TO_PATH = {
   tds: '/reports/statutory/tds',
 }
 
+const ANNUAL_ITEM_KEYS = new Set(ANNUAL.flatMap((section) => [
+  section.key,
+  ...(section.children || []).flatMap((child) => [
+    child.key,
+    ...(child.children || []).map((nested) => nested.key),
+  ]),
+]))
+
 function resolveScreen(pathname, legacyView) {
   const clean = pathname.replace(/\/+$/, '') || '/reports/statutory'
   if (clean === '/reports/statutory' && legacyView && LEGACY_VIEW_TO_PATH[legacyView]) {
     return resolveScreen(LEGACY_VIEW_TO_PATH[legacyView], null)
   }
+  if (clean === '/reports/statutory/gst/native/einvoice') return 'einvoice'
+  if (/^\/reports\/statutory\/gst\/e-invoice$/.test(clean)) return 'einvoice'
+  if (/^\/reports\/statutory\/gst\/e-invoice\/uncertain$/.test(clean)) return 'einvoice-uncertain'
+  if (/^\/reports\/statutory\/gst\/e-invoice\/uncertain\/transactions$/.test(clean)) return 'einvoice-resolution'
+  if (/^\/reports\/statutory\/gst\/e-invoice\/uncertain\/company-registration$/.test(clean)) return 'einvoice-registration-resolution'
+  if (/^\/reports\/statutory\/gst\/native\/[a-z0-9-]+$/.test(clean)) return 'native-gst'
   switch (clean) {
     case '/reports/statutory':
       return 'menu'
@@ -122,11 +138,15 @@ export default function Statutory() {
   const [refreshTick, setRefreshTick] = useState(0)
 
   const screen = resolveScreen(location.pathname, params.get('view'))
+  const nativeReportKey = location.pathname.replace(/\/+$/, '').split('/').pop()
+  const nativeReport = NATIVE_GST_REPORTS[nativeReportKey]
   const key = params.get('k')
   const month = params.get('m')
-  const msmeGroup = params.get('group') || 'All Items'
+  const msmeGroup = params.get('group') || ''
   const msmeLedger = params.get('ledger') || ''
   const msmeMode = params.get('mode') || 'incomplete'
+  const isAnnualDataRoute = screen === 'annual' || screen.startsWith('annual-') ||
+    (screen === 'vouchers' && ANNUAL_ITEM_KEYS.has(key))
 
   const hasExplicitDates = Boolean(params.get('from') && params.get('to'))
   const periodReady = Boolean(companyFy.ready) || hasExplicitDates
@@ -138,6 +158,7 @@ export default function Statutory() {
   if (from) apiQuery.set('from_date', from)
   if (to) apiQuery.set('to_date', to)
   if (refreshTick) apiQuery.set('refresh', String(refreshTick))
+  if (isAnnualDataRoute) apiQuery.set('force_refresh', 'true')
 
   const isMenu = screen === 'menu' || screen === 'gst' || screen === 'msme'
   const isTds = screen === 'tds'
@@ -145,11 +166,17 @@ export default function Statutory() {
   const isMsmePartyOnly = screen === 'msme-party-details' || screen === 'msme-party-ledger'
   const msmeQuery = new URLSearchParams(apiQuery)
   if (isMsmePartyOnly) msmeQuery.set('include_bills', 'false')
+  // Bump when the response shape changes, so an older browser-cached copy is not reused.
+  msmeQuery.set('v', '2')
   const fetchPath =
     isMenu || !periodReady
       ? null
       : isTds
         ? `/reports/tds?${apiQuery}`
+        : screen.startsWith('einvoice')
+          ? `/reports/gst/einvoice?${apiQuery}`
+        : screen === 'native-gst' || screen === 'track'
+          ? null
         : isMsme
           ? `/reports/msme?${msmeQuery}`
           : `/reports/gst/vouchers?${apiQuery}`
@@ -203,8 +230,6 @@ export default function Statutory() {
   const effectiveDocuments = month
     ? buildDocumentSummaryFromVouchers(scoped)
     : data?.document_summary || []
-  const activeGstin = companyInfo.gstin || companyFy.gstin || ''
-
   const money = (list) => MONEY.map((f) => formatAmount(total(list, f)))
   const line = (label, list, open) => ({ cells: [label, list.length || '', ...money(list)], open })
   const moneyHead = [
@@ -296,15 +321,15 @@ export default function Statutory() {
       ['GSTR-1', openRoute('/reports/statutory/gst/gstr-1')],
       ['GSTR-3B', openRoute('/reports/statutory/gst/gstr-3b')],
       ['Annual Computation', openRoute('/reports/statutory/gst/annual-computation')],
-      ['e-Invoice'],
-      ['e-Way Bill'],
-      ['GSTR-1 Reconciliation'],
-      ['GSTR-2A Reconciliation'],
-      ['GSTR-2B Reconciliation'],
-      ['Challan Reconciliation'],
-      ['Invoice Management System (IMS)'],
-      ['GST Utilities'],
-      ['Other Reports'],
+      ['e-Invoice', openRoute('/reports/statutory/gst/e-invoice')],
+      ['e-Way Bill', openRoute('/reports/statutory/gst/native/eway-bill')],
+      ['GSTR-1 Reconciliation', openRoute('/reports/statutory/gst/native/gstr1-reconciliation')],
+      ['GSTR-2A Reconciliation', openRoute('/reports/statutory/gst/native/gstr2a-reconciliation')],
+      ['GSTR-2B Reconciliation', openRoute('/reports/statutory/gst/native/gstr2b-reconciliation')],
+      ['Challan Reconciliation', openRoute('/reports/statutory/gst/native/challan-reconciliation')],
+      ['Invoice Management System (IMS)', openRoute('/reports/statutory/gst/native/ims')],
+      ['GST Utilities', openRoute('/reports/statutory/gst/native/utilities')],
+      ['Other Reports', openRoute('/reports/statutory/gst/native/other')],
     ]
     body = (
       <div className="reports-grid">
@@ -380,7 +405,7 @@ export default function Statutory() {
     )
     body = <MsmeForm1View report={data} from={from} to={to} openRoute={openRoute} />
   } else if (screen === 'msme-party-details') {
-    title = 'Update Party MSME Details'
+    title = 'Update Party MSME Registration Details'
     const msmeMenuUrl = buildStatutoryUrl('/reports/statutory/msme', { from, to })
     backFallback = msmeMenuUrl
     breadcrumbs.push(
@@ -391,30 +416,30 @@ export default function Statutory() {
       <MsmePartyDetailsView
         report={data}
         group={msmeGroup}
-        ledger={msmeLedger || 'All Items'}
+        ledger={msmeLedger}
         mode={msmeMode}
         onFilterChange={({ group: nextGroup, ledger: nextLedger, mode: nextMode }) => {
           navigate(
             buildStatutoryUrl('/reports/statutory/msme/party-details', {
               from,
               to,
-              ...(nextGroup && nextGroup !== 'All Items' ? { group: nextGroup } : {}),
-              ...(nextLedger && nextLedger !== 'All Items' ? { ledger: nextLedger } : {}),
+              ...(nextGroup ? { group: nextGroup } : {}),
+              ...(nextLedger ? { ledger: nextLedger } : {}),
               ...(nextMode && nextMode !== 'incomplete' ? { mode: nextMode } : {}),
-            }),
-            { replace: true }
+            })
           )
         }}
         openRoute={openRoute}
       />
     )
   } else if (screen === 'msme-party-ledger') {
-    title = msmeLedger ? `Party MSME Details — ${msmeLedger}` : 'Party MSME Details'
+    title = 'Ledger Alteration (Secondary)'
     const msmeMenuUrl = buildStatutoryUrl('/reports/statutory/msme', { from, to })
     const partyDetailsUrl = buildStatutoryUrl('/reports/statutory/msme/party-details', {
       from,
       to,
-      ...(msmeGroup && msmeGroup !== 'All Items' ? { group: msmeGroup } : {}),
+      ...(msmeGroup ? { group: msmeGroup } : {}),
+      ...(params.get('sel') ? { ledger: params.get('sel') } : {}),
       ...(msmeMode && msmeMode !== 'incomplete' ? { mode: msmeMode } : {}),
     })
     backFallback = partyDetailsUrl
@@ -431,62 +456,40 @@ export default function Statutory() {
       { label: 'GST Reports', to: buildStatutoryUrl('/reports/statutory/gst', { from, to }) },
       { label: 'Track GST Return Activities' }
     )
-    const activeMonths = monthsBetween(data?.from_date, data?.to_date).filter((m) =>
-      all.some((v) => inMonth(v, m) && (v.relevant || v.outward || v.igst + v.cgst + v.sgst + v.cess > 0))
+    body = <NativeGstReport report={NATIVE_GST_REPORTS.track} query={apiQuery.toString()} />
+  } else if (screen.startsWith('einvoice')) {
+    const titles = {
+      einvoice: 'e-Invoice',
+      'einvoice-uncertain': 'e-Invoice - Uncertain Transactions',
+      'einvoice-resolution': 'e-Invoice - Resolution of Uncertain Transactions',
+      'einvoice-registration-resolution': 'e-Invoice - Resolution of Uncertain Transactions',
+    }
+    title = titles[screen]
+    const eInvoiceUrl = buildStatutoryUrl('/reports/statutory/gst/e-invoice', { from, to })
+    const uncertainUrl = buildStatutoryUrl('/reports/statutory/gst/e-invoice/uncertain', { from, to })
+    backFallback = screen === 'einvoice' ? buildStatutoryUrl('/reports/statutory/gst', { from, to }) : uncertainUrl
+    breadcrumbs.push(
+      { label: 'GST Reports', to: buildStatutoryUrl('/reports/statutory/gst', { from, to }) },
+      ...(screen === 'einvoice' ? [{ label: 'e-Invoice' }] : [
+        { label: 'e-Invoice', to: eInvoiceUrl },
+        { label: 'Uncertain Transactions', ...(screen === 'einvoice-uncertain' ? {} : { to: uncertainUrl }) },
+        ...(screen === 'einvoice-resolution'
+          ? [{ label: 'Resolution of Uncertain Transactions' }]
+          : screen === 'einvoice-registration-resolution'
+            ? [{ label: 'Resolution of Uncertain Transactions', to: buildStatutoryUrl('/reports/statutory/gst/e-invoice/uncertain/transactions', { from, to }) }, { label: 'GST Registration Details' }]
+            : []),
+      ])
     )
-    const rows = activeMonths.flatMap((m) => {
-      const list = all.filter((v) => inMonth(v, m))
-      return [
-        { cells: [monthName(m), '', '', '', ''], section: true },
-        ...['GSTR-1', 'GSTR-2A', 'GSTR-2B', 'GSTR-3B'].map((name) => {
-          const side = list.filter((v) =>
-            name === 'GSTR-1' ? isGstr1Relevant(v) : name === 'GSTR-3B' ? v.relevant : v.relevant && !v.outward
-          )
-          const open =
-            name === 'GSTR-1'
-              ? openRoute('/reports/statutory/gst/gstr-1', { m })
-              : name === 'GSTR-3B'
-                ? openRoute('/reports/statutory/gst/gstr-3b', { m })
-                : openRoute('/reports/statutory/gst/vouchers', { k: 'inward', m })
-          const corrections = side.some((v) => v.issue) || !activeGstin
-          const filedReturn = name === 'GSTR-1' || name === 'GSTR-3B'
-          return {
-            cells: [
-              name,
-              corrections ? 'Yes' : 'No',
-              filedReturn ? 'No' : '',
-              'No',
-              filedReturn ? 'Yes' : '',
-            ],
-            open,
-          }
-        }),
-      ]
-    })
-    body = (
-      <>
-        <div className="st-meta-grid">
-          <div className="st-meta-item">
-            <span>GST Registration</span>
-            <strong>{activeGstin || 'Not available'}</strong>
-          </div>
-          <div className="st-meta-item">
-            <span>Reports to Display</span>
-            <strong>All Returns</strong>
-          </div>
-        </div>
-        <StatutoryTable
-          head={[
-            'Particulars',
-            'Corrections Needed',
-            'Pending for Upload',
-            'Exceptions in Reconciliation',
-            'Pending to Be Filed',
-          ]}
-          rows={rows}
-        />
-      </>
+    body = <EInvoiceReport data={data} pathname={location.pathname} from={from} to={to} navigate={navigate} />
+  } else if (screen === 'native-gst' && nativeReport) {
+    title = nativeReport.title
+    const gstUrl = buildStatutoryUrl('/reports/statutory/gst', { from, to })
+    backFallback = gstUrl
+    breadcrumbs.push(
+      { label: 'GST Reports', to: gstUrl },
+      { label: nativeReport.title }
     )
+    body = <NativeGstReport report={nativeReport} query={apiQuery.toString()} />
   } else if (screen === 'gstr1') {
     title = 'GSTR-1'
     backFallback = buildStatutoryUrl('/reports/statutory/gst', { from, to })
@@ -619,14 +622,13 @@ export default function Statutory() {
       { label: 'Annual Computation', to: buildStatutoryUrl('/reports/statutory/gst/annual-computation', { from, to, m: month }) },
       { label: item.label }
     )
-    const includedAnnual = scoped.filter((v) => isGstr3bRelevant(v) && !v.issue)
     body = (
       <StatutoryTable
         head={moneyHead}
         rows={(item.children || []).map((c) =>
           line(
             c.label,
-            includedAnnual.filter(c.match),
+            scoped.filter(c.match),
             openRoute(
               c.children
                 ? '/reports/statutory/gst/annual-computation/summary'
@@ -651,7 +653,10 @@ export default function Statutory() {
         rows={monthsBetween(data?.from_date, data?.to_date).map((m) =>
           line(
             monthName(m),
-            all.filter((v) => inMonth(v, m) && isGstr3bRelevant(v) && !v.issue && item.match(v)),
+            all.filter((v) =>
+              inMonth(v, m) &&
+              item.match(v)
+            ),
             openRoute('/reports/statutory/gst/vouchers', { k: key, m })
           )
         )}
@@ -735,7 +740,7 @@ export default function Statutory() {
       ? (v) => {
           if (isGstr1Section && !isGstr1Relevant(v)) return false
           if (isGstr3bSection && item.requireRelevant !== false && !isGstr3bRelevant(v)) return false
-          return !v.issue && item.match(v)
+          return (ANNUAL_ITEM_KEYS.has(item.key) || !v.issue) && item.match(v)
         }
       : special[key] || (() => false)
 
@@ -848,7 +853,7 @@ export default function Statutory() {
     ) : screen === 'msme-party-details' ? (
       <ExportButtons
         basePath="/reports/msme/export"
-        params={{ from_date: from, to_date: to, scope: 'party_details', ...(msmeGroup ? { group: msmeGroup } : {}) }}
+        params={{ from_date: from, to_date: to, scope: 'party_details', mode: msmeMode, ...(msmeGroup ? { group: msmeGroup } : {}), ...(msmeLedger ? { ledger: msmeLedger } : {}) }}
         filenameBase="msme_party_details"
         disabled={!from || !to}
       />

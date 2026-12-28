@@ -95,6 +95,21 @@ def _resolve_root_group(parent: str, group_parents: dict[str, str]) -> str:
     return matched or (parent or "").strip() or "Other"
 
 
+def _clean(value: str | None) -> str:
+    """Drop the control-character prefix Tally puts on reserved values."""
+    return "".join(c for c in (value or "") if c.isprintable()).strip()
+
+
+def _group_path(parent: str, group_parents: dict[str, str]) -> list[str]:
+    """Immediate group first, primary group last."""
+    path: list[str] = []
+    cur = (parent or "").strip()
+    while _clean(cur) and _clean(cur) != "Primary" and _clean(cur) not in path:
+        path.append(_clean(cur))
+        cur = group_parents.get(cur.casefold(), "")
+    return path
+
+
 def _normalize_billwise(raw: str) -> str:
     val = (raw or "").strip().casefold()
     if val in ("yes", "true", "1"):
@@ -174,15 +189,15 @@ def parse_msme_report_from_xml(
     party_by_name: dict[str, dict] = {}
     allowed_roots_ci = {g.casefold() for g in MSME_ROOT_GROUPS}
 
+    ledgers: list[dict] = []
+
     for node in parse_xml(ledger_xml).iter("LEDGER"):
         name = (node.get("NAME") or _text(node, "NAME")).strip()
         if not name:
             continue
         parent = _text(node, "PARENT")
         root_group = _resolve_root_group(parent, group_parents)
-        if root_group.casefold() not in allowed_roots_ci:
-            continue
-
+        group_path = _group_path(parent, group_parents)
         billwise = _normalize_billwise(_text(node, "ISBILLWISEON"))
         credit_period = _first_nonempty(node, "BILLCREDITPERIOD", "DEFAULTCREDITPERIOD")
         state = _first_nonempty(
@@ -270,6 +285,21 @@ def parse_msme_report_from_xml(
         missing = _missing_msme_fields(row)
         row["missing_fields"] = missing
         row["is_incomplete"] = len(missing) > 0
+        names = [_clean(n.text) for n in node.findall(".//LANGUAGENAME.LIST/NAME.LIST/NAME")]
+        address = node.findall(".//LEDMAILINGDETAILS.LIST/ADDRESS.LIST/ADDRESS") or node.findall(".//ADDRESS.LIST/ADDRESS")
+        row.update({
+            "group_path": group_path,
+            "alias": ", ".join(n for n in names if n and n.casefold() != name.casefold()),
+            "mailing_name": _first_nonempty(node, ".//LEDMAILINGDETAILS.LIST/MAILINGNAME", ".//MAILINGNAME"),
+            "address": [_clean(a.text) for a in address if _clean(a.text)],
+            "pincode": _first_nonempty(node, ".//LEDMAILINGDETAILS.LIST/PINCODE", "PINCODE"),
+            "account_number": _first_nonempty(node, "BANKDETAILS", ".//PAYMENTDETAILS.LIST/ACCOUNTNUMBER"),
+            "ifsc": _first_nonempty(node, "IFSCODE", ".//PAYMENTDETAILS.LIST/IFSCODE"),
+            "bank_name": _first_nonempty(node, "BANKNAME", ".//PAYMENTDETAILS.LIST/BANKNAME"),
+        })
+        ledgers.append(row)
+        if root_group.casefold() not in allowed_roots_ci:
+            continue
         parties.append(row)
         party_by_name[name.casefold()] = row
 
@@ -498,6 +528,8 @@ def parse_msme_report_from_xml(
         "summary": summary,
         "groups": groups,
         "parties": parties,
+        "ledgers": sorted(ledgers, key=lambda r: r["name"].casefold()),
+        "ledger_groups": sorted({_clean(g) for g in all_group_names}, key=str.casefold),
         "annexure_rows": annexure_rows,
         "all_overdue_bills": all_overdue_bills,
         "all_msme_bills": [r for r in all_bills if r["is_micro_small"]],
@@ -524,7 +556,9 @@ async def fetch_msme_report(
             "NAME, PARENT, ISBILLWISEON, BILLCREDITPERIOD, "
             "LEDSTATENAME, PRIORSTATENAME, COUNTRYOFRESIDENCE, "
             "INCOMETAXNUMBER, PARTYGSTIN, GSTREGISTRATIONTYPE, "
-            "MSMEREGDETAILS.LIST, LEDGSTREGDETAILS.LIST",
+            "MSMEREGDETAILS.LIST, LEDGSTREGDETAILS.LIST, LANGUAGENAME.LIST, "
+            "LEDMAILINGDETAILS.LIST, MAILINGNAME, ADDRESS, PINCODE, "
+            "BANKDETAILS, IFSCODE, BANKNAME, PAYMENTDETAILS.LIST",
             company,
             start,
             end,

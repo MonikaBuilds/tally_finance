@@ -287,3 +287,89 @@
   text-align: center;
   border-bottom: 1px solid var(--border);
 }
+
+.st-msme-pick { max-width: 480px; }
+.st-msme-pick input { width: 100%; }
+.st-msme-pick ul { list-style: none; padding: 0; max-height: 60vh; overflow-y: auto; }
+.st-msme-pick button { width: 100%; text-align: left; padding: 6px 10px; background: none; border: 0; color: inherit; cursor: pointer; }
+.st-msme-pick button:hover, .st-msme-pick button:focus-visible { background: #ffc531; color: #000; }
+.st-msme-alter { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; }
+.st-msme-alter dl > div { display: grid; grid-template-columns: 45% 1fr; padding: 3px 0; }
+.st-msme-alter dd { margin: 0; font-weight: 600; }
+.st-link-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 1rem;
+  padding: 0.8rem 1rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: var(--surface-subtle, #f2f6f5);
+  color: var(--text-primary, #153b39);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.st-link-row strong {
+  flex: 0 0 auto;
+  min-width: 1.5rem;
+  text-align: right;
+}
+
+.st-einvoice-hierarchy {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.85rem 0 0.15rem 0.4rem;
+  color: var(--text-primary, #153b39);
+}
+
+.st-einvoice-category {
+  padding: 0.4rem 0.6rem;
+  font-weight: 650;
+}
+
+.st-einvoice-category--nested {
+  padding-left: 1.5rem;
+  font-weight: 600;
+}
+
+.st-einvoice-reason {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.4rem 0.6rem 0.4rem 2.6rem;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary, #153b39);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.st-einvoice-reason:hover span,
+.st-einvoice-reason:focus-visible span {
+  text-decoration: underline;
+}
+
+.st-einvoice-reason strong {
+  flex: 0 0 auto;
+}
+
+.st-link-row:hover,
+.st-link-row:focus-visible {
+  background: var(--surface-hover, #e6efed);
+}
+
+.st-inline-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent, #087b74);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}

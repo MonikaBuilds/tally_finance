@@ -1,41 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { AlertTriangle, CheckCircle2, ExternalLink, Search } from 'lucide-react'
+import { AlertTriangle, Search } from 'lucide-react'
 
 import StatCard from '../../components/common/StatCard'
 import StatutoryTable from './StatutoryTable'
-import { buildStatutoryUrl, formatAmount, formatDay } from './gstUtils'
-
-export function filterPartiesForMsme(parties = [], { group = 'All Items', ledger = 'All Items', mode = 'incomplete', query = '' } = {}) {
-  const q = query.trim().toLowerCase()
-  return parties.filter((p) => {
-    if (group && group !== 'All Items' && p.root_group !== group && p.parent !== group) {
-      return false
-    }
-    if (ledger && ledger !== 'All Items' && p.name !== ledger) {
-      return false
-    }
-    if (mode !== 'all' && !p.is_incomplete) {
-      return false
-    }
-    if (q) {
-      const hay = [
-        p.name,
-        p.parent,
-        p.root_group,
-        p.state,
-        p.country,
-        p.enterprise_type,
-        p.udyam_no,
-        p.activity_type,
-      ]
-        .join(' ')
-        .toLowerCase()
-      if (!hay.includes(q)) return false
-    }
-    return true
-  })
-}
+import { formatAmount, formatDay } from './gstUtils'
 
 export function MsmeForm1View({ report, from, to, openRoute }) {
   const navigate = useNavigate()
@@ -419,278 +388,122 @@ export function MsmeForm1View({ report, from, to, openRoute }) {
   )
 }
 
-export function MsmePartyDetailsView({ report, group, ledger, mode, onFilterChange, openRoute }) {
+const ALL = 'All Items'
+
+function PickList({ title, items, onPick }) {
   const [query, setQuery] = useState('')
-  const groups = useMemo(() => report?.groups || ['All Items'], [report?.groups])
-  const parties = useMemo(() => report?.parties || [], [report?.parties])
-
-  const selectedGroup = group || 'All Items'
-  const selectedLedger = ledger || 'All Items'
-  const activeMode = mode === 'all' ? 'all' : 'incomplete'
-
-  const ledgersInGroup = useMemo(() => {
-    const scoped =
-      selectedGroup === 'All Items'
-        ? parties
-        : parties.filter((p) => p.root_group === selectedGroup || p.parent === selectedGroup)
-    return ['All Items', ...scoped.map((p) => p.name)]
-  }, [parties, selectedGroup])
-
-  const filtered = useMemo(
-    () =>
-      filterPartiesForMsme(parties, {
-        group: selectedGroup,
-        ledger: selectedLedger,
-        mode: activeMode,
-        query,
-      }),
-    [parties, selectedGroup, selectedLedger, activeMode, query]
+  const shown = items.filter((i) => i.toLowerCase().includes(query.trim().toLowerCase()))
+  return (
+    <div className="st-msme-pick">
+      <h3 className="st-subheading">{title}</h3>
+      <input type="search" autoFocus value={query} placeholder="Type to search..." aria-label={title}
+        onChange={(e) => setQuery(e.target.value)} />
+      <ul>
+        {shown.map((item) => (
+          <li key={item}>
+            <button type="button" onClick={() => onPick(item)}>{item}</button>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
+}
 
-  const totalInGroup = useMemo(() => {
-    if (selectedGroup === 'All Items') return parties.length
-    return parties.filter((p) => p.root_group === selectedGroup || p.parent === selectedGroup).length
-  }, [parties, selectedGroup])
+export function MsmePartyDetailsView({ report, group, ledger, mode, onFilterChange, openRoute }) {
+  if (!report) return null
+  if (!report.ledgers) {
+    return (
+      <p className="empty-state">
+        The server did not send the ledger list. Restart the backend with the updated files, then click Refresh.
+      </p>
+    )
+  }
+  const all = report.ledgers
+  const inGroup = group === ALL ? all : all.filter((p) => p.group_path.includes(group))
 
-  const incompleteInGroup = useMemo(() => {
-    const scoped =
-      selectedGroup === 'All Items'
-        ? parties
-        : parties.filter((p) => p.root_group === selectedGroup || p.parent === selectedGroup)
-    return scoped.filter((p) => p.is_incomplete).length
-  }, [parties, selectedGroup])
+  if (!group) {
+    return <PickList key="group" title="Name of Group" items={[ALL, ...(report.ledger_groups || [])]}
+      onPick={(g) => onFilterChange({ group: g })} />
+  }
+  if (!ledger) {
+    return <PickList key="ledger" title={`Name of Ledger (Group: ${group})`} items={[ALL, ...inGroup.map((p) => p.name)]}
+      onPick={(l) => onFilterChange({ group, ledger: l })} />
+  }
 
-  const head = [
-    'Sl. No.',
-    'Particulars',
-    'Maintain Balance Bill-by-Bill',
-    'Default Credit Period',
-    'State',
-    'Country',
-    'Type of Enterprise',
-    'UDYAM Reg No.',
-    'Activity Type',
-  ]
-
-  const rows = filtered.map((p, idx) => ({
-    cells: [
-      idx + 1,
-      p.name,
-      p.billwise || '—',
-      p.credit_period || '—',
-      p.state || '—',
-      p.country || '—',
-      p.enterprise_type || '—',
-      p.udyam_no || '—',
-      p.activity_type || '—',
-    ],
+  const single = ledger !== ALL
+  const showAll = mode === 'all'
+  const list = single
+    ? inGroup.filter((p) => p.name === ledger)
+    : inGroup.filter((p) => showAll || p.is_incomplete)
+  const head = ['Sl. No.', 'Particulars', 'Maintain Balance Bill-by-Bill', 'Default Credit Period',
+    'State', 'Country', 'Type of Enterprise', 'UDYAM Reg No.', 'Activity Type']
+  const rows = list.map((p, i) => ({
+    cells: [i + 1, p.name, p.billwise, p.credit_period, p.state, p.country,
+      p.enterprise_type, p.udyam_no, p.activity_type],
     open: openRoute('/reports/statutory/msme/party-details/ledger', {
-      ledger: p.name,
-      ...(selectedGroup !== 'All Items' && { group: selectedGroup }),
-      ...(activeMode === 'all' && { mode: 'all' }),
+      group, ledger: p.name, sel: ledger, ...(showAll && { mode: 'all' }),
     }),
   }))
 
   return (
     <>
-      <div className="st-msme-toolbar">
-        <div className="st-msme-filters">
-          <div className="form-field">
-            <label htmlFor="msme-group-select">Name of Group</label>
-            <select
-              id="msme-group-select"
-              value={selectedGroup}
-              onChange={(e) =>
-                onFilterChange({
-                  group: e.target.value,
-                  ledger: 'All Items',
-                  mode: activeMode,
-                })
-              }
-            >
-              {groups.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="form-field">
-            <label htmlFor="msme-ledger-select">Name of Ledger</label>
-            <select
-              id="msme-ledger-select"
-              value={ledgersInGroup.includes(selectedLedger) ? selectedLedger : 'All Items'}
-              onChange={(e) =>
-                onFilterChange({
-                  group: selectedGroup,
-                  ledger: e.target.value,
-                  mode: activeMode,
-                })
-              }
-            >
-              {ledgersInGroup.map((l) => (
-                <option key={l} value={l}>
-                  {l}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="form-field">
-            <label htmlFor="msme-party-search">Filter</label>
-            <input
-              id="msme-party-search"
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search party, state, UDYAM..."
-            />
-          </div>
-        </div>
-
-        <div className="st-msme-tabs" style={{ marginBottom: 0 }}>
-          <button
-            type="button"
-            className={`btn btn-sm ${activeMode === 'incomplete' ? '' : 'btn-secondary'}`}
-            onClick={() =>
-              onFilterChange({
-                group: selectedGroup,
-                ledger: selectedLedger,
-                mode: 'incomplete',
-              })
-            }
-          >
-            Incomplete Details ({incompleteInGroup})
+      <div className="st-msme-tabs">
+        <button type="button" className="btn btn-sm btn-secondary" onClick={() => onFilterChange({})}>
+          Change Group
+        </button>
+        <button type="button" className="btn btn-sm btn-secondary" onClick={() => onFilterChange({ group })}>
+          Change Ledger
+        </button>
+        {!single && (
+          <button type="button" className="btn btn-sm"
+            onClick={() => onFilterChange({ group, ledger, mode: showAll ? '' : 'all' })}>
+            {showAll ? 'Show Incomplete Only' : 'Show All Ledgers'}
           </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${activeMode === 'all' ? '' : 'btn-secondary'}`}
-            onClick={() =>
-              onFilterChange({
-                group: selectedGroup,
-                ledger: selectedLedger,
-                mode: 'all',
-              })
-            }
-          >
-            All Ledgers ({totalInGroup})
-          </button>
-        </div>
+        )}
       </div>
-
       <h3 className="st-subheading">
-        {activeMode === 'all'
-          ? `All Ledgers under : ${selectedGroup}`
-          : `Parties with Incomplete Details under : ${selectedGroup}`}
+        {single ? `Party Name : ${ledger}`
+          : `${showAll ? 'All Ledgers' : 'Parties with Incomplete Details'} under : ${group}`}
       </h3>
-
       <StatutoryTable head={head} rows={rows} pageSize={25} />
     </>
   )
 }
 
-export function MsmePartyLedgerDetailView({ report, ledgerName, from, to }) {
-  const navigate = useNavigate()
-  const parties = report?.parties || []
-  const party = parties.find((p) => p.name === ledgerName)
+export function MsmePartyLedgerDetailView({ report, ledgerName }) {
+  if (!report) return null
+  const p = (report.ledgers || []).find((l) => l.name === ledgerName)
+  if (!p) return <p className="empty-state">Ledger "{ledgerName}" was not found in Tally.</p>
 
-  if (!ledgerName || !party) {
-    return (
-      <p className="empty-state">
-        Party ledger {ledgerName ? `"${ledgerName}"` : ''} was not found in the MSME ledger list.
-      </p>
-    )
-  }
-
-  const fields = [
-    { label: 'Particulars (Ledger Name)', value: party.name, required: true },
-    { label: 'Primary Group', value: party.root_group, required: true },
-    { label: 'Parent Group', value: party.parent, required: true },
-    { label: 'Maintain Balance Bill-by-Bill', value: party.billwise, required: true },
-    { label: 'Default Credit Period', value: party.credit_period, required: true },
-    { label: 'State', value: party.state, required: true },
-    { label: 'Country', value: party.country, required: true },
-    { label: 'Type of Enterprise', value: party.enterprise_type, required: true },
-    {
-      label: 'UDYAM Reg No.',
-      value: party.udyam_no,
-      required: party.is_msme,
-    },
-    {
-      label: 'Activity Type',
-      value: party.activity_type,
-      required: party.is_msme,
-    },
-    { label: 'PAN', value: party.pan, required: false },
-    { label: 'GSTIN', value: party.gstin, required: false },
-  ]
-
-  const rows = fields.map((f) => {
-    const present = Boolean(f.value)
-    const status = present ? (
-      <span className="st-msme-badge st-msme-badge--ok">
-        <CheckCircle2 size={12} style={{ marginRight: 4 }} />
-        Available
-      </span>
-    ) : f.required ? (
-      <span className="st-msme-badge st-msme-badge--warn">
-        <AlertTriangle size={12} style={{ marginRight: 4 }} />
-        Missing in Tally
-      </span>
-    ) : (
-      'Optional'
-    )
-    return {
-      cells: [f.label, f.value || '—', status],
-    }
-  })
-
-  const openLedgerVouchers = () => {
-    const qp = new URLSearchParams({ ledger: party.name })
-    if (from) qp.set('from', from)
-    if (to) qp.set('to', to)
-    navigate(`/reports/ledger?${qp.toString()}`)
-  }
+  const [under, ...above] = p.group_path
+  const hasBank = Boolean(p.account_number || p.ifsc || p.bank_name)
+  const section = (title, fields) => (
+    <section>
+      {title && <h4>{title}</h4>}
+      <dl>
+        {fields.map(([label, value]) => (
+          <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>
+        ))}
+      </dl>
+    </section>
+  )
 
   return (
-    <>
-      <div className="st-meta-grid">
-        <div className="st-meta-item">
-          <span>Particulars</span>
-          <strong>{party.name}</strong>
-        </div>
-        <div className="st-meta-item">
-          <span>Group</span>
-          <strong>{party.root_group}</strong>
-        </div>
-        <div className="st-meta-item">
-          <span>Type of Enterprise</span>
-          <strong>{party.enterprise_type || 'Not specified'}</strong>
-        </div>
-        <div className="st-meta-item">
-          <span>UDYAM Reg No.</span>
-          <strong>{party.udyam_no || '—'}</strong>
-        </div>
-        <div className="st-meta-item">
-          <span>Closing Balance</span>
-          <strong>
-            {party.closing_balance
-              ? `₹ ${formatAmount(Math.abs(party.closing_balance))} ${party.closing_balance > 0 ? 'Cr' : 'Dr'}`
-              : '₹ 0.00'}
-          </strong>
-        </div>
+    <div className="st-msme-alter">
+      <div>
+        {section('', [['Name', p.name], ['(alias)', p.alias]])}
+        {section('', [['Under', under && `${under}${above.length ? ` (${above[above.length - 1]})` : ''}`],
+          ['Maintain balances bill-by-bill', p.billwise], ['Default credit period', p.credit_period]])}
+        {section('MSME Registration Details', [['Type of Enterprise', p.enterprise_type],
+          ['UDYAM Reg No.', p.udyam_no], ['Activity Type', p.activity_type]])}
       </div>
-
-      <div className="st-msme-toolbar">
-        <h3 className="st-subheading" style={{ margin: 0 }}>
-          Party MSME Registration &amp; Bill-wise Fields
-        </h3>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={openLedgerVouchers}>
-          <ExternalLink size={14} style={{ marginRight: 6 }} />
-          Open Ledger Vouchers
-        </button>
+      <div>
+        {section('Mailing Details', [['Name', p.mailing_name], ['Address', p.address.join(', ')],
+          ['State', p.state], ['Country', p.country], ['Pincode', p.pincode]])}
+        {section('Banking Details', [['Provide bank details', hasBank ? 'Yes' : 'No'],
+          ...(hasBank ? [['A/c No.', p.account_number], ['IFS Code', p.ifsc], ['Bank Name', p.bank_name]] : [])])}
+        {section('Tax Registration Details', [['PAN/IT No.', p.pan], ['GSTIN/UIN', p.gstin]])}
       </div>
-
-      <StatutoryTable head={['Field', 'Tally Value', 'Status']} rows={rows} />
-    </>
+    </div>
   )
 }

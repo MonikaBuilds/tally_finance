@@ -3,7 +3,7 @@
 import logging
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.api.reports.common import _cached_report, _check_format, _safe_name, _spec_response
 from app.export import report_specs as specs
@@ -35,7 +35,7 @@ async def _load_msme_payload(
         raise HTTPException(status_code=400, detail="From date cannot be later than To date")
 
     cache = await _cached_report(
-        report_name="msme_report_v1" if include_bills else "msme_party_details_v1",
+        report_name="msme_report_v2" if include_bills else "msme_party_details_v2",
         company_name=company_name,
         current_user=current_user,
         params={"from_date": from_date.isoformat(), "to_date": to_date.isoformat()},
@@ -95,6 +95,7 @@ async def get_msme_report(
 
 @router.get("/msme/export/{file_format}")
 async def export_msme_report(
+    request: Request,
     file_format: str,
     from_date: date | None = None,
     to_date: date | None = None,
@@ -116,9 +117,15 @@ async def export_msme_report(
     co_name = company_name or company_info.get("name") or ""
 
     if scope == "party_details":
-        parties = payload.get("parties") or []
+        parties = payload.get("ledgers") or []
         if group and group != "All Items":
-            parties = [p for p in parties if p.get("root_group") == group or p.get("parent") == group]
+            parties = [p for p in parties if group in p.get("group_path", [])]
+        query = request.query_params
+        ledger = query.get("ledger")
+        if ledger and ledger != "All Items":
+            parties = [p for p in parties if p.get("name") == ledger]
+        elif query.get("mode") != "all":
+            parties = [p for p in parties if p.get("is_incomplete")]
         rows = [
             {
                 "sl_no": idx,
