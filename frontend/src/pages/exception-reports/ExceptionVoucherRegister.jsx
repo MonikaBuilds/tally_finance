@@ -64,7 +64,7 @@ function ExceptionVoucherRegister({ view }) {
   }
 
   const { data: response, loading, error } = useFetch(
-    fromDate && toDate ? `/reports/day-book?${query.toString()}` : null,
+    fromDate && toDate ? `/reports/exception-reports/vouchers?${query.toString()}` : null,
   )
 
   function applyDates(event) {

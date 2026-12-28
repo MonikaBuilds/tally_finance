@@ -21,7 +21,7 @@ function NegativeStock() {
 
   const { data: response, loading, error } = useFetch(
     toDate
-      ? `/reports/negative-stock?to_date=${encodeURIComponent(toDate)}`
+      ? `/reports/exception-reports/negative-stock?to_date=${encodeURIComponent(toDate)}`
       : null,
   )
 

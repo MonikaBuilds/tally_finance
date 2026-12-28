@@ -23,6 +23,7 @@ from app.api.reports.common import (
     _spec_response,
 )
 from app.export import report_specs as specs
+from app.export.invoke import invoke_endpoint
 from app.security.auth import UserContext, get_authorized_company, get_current_user
 from app.tally.dashboard import (
     checked_xml,
@@ -1473,4 +1474,73 @@ async def export_voucher_clarification(
             period=specs.period_label(res.get("from_date"), res.get("to_date")),
         ),
         "voucher_clarification",
+    )
+
+
+@router.get("/account-books/ledgers")
+async def get_account_books_ledger_list(
+    company_name: str | None = Depends(get_authorized_company),
+    current_user: UserContext = Depends(get_current_user),
+    force_refresh: bool = False,
+    refresh: str | int | None = None,
+):
+    """Account Books > Ledger index, scoped to the `account_books` permission."""
+    from app.api.reports.ledgers import get_ledger_list
+
+    return await invoke_endpoint(
+        get_ledger_list,
+        company_name=company_name,
+        current_user=current_user,
+        force_refresh=force_refresh,
+        refresh=refresh,
+    )
+
+
+@router.get("/account-books/ledger")
+async def get_account_books_ledger_report(
+    ledger_name: str,
+    company_name: str | None = Depends(get_authorized_company),
+    from_date: date | None = None,
+    to_date: date | None = None,
+    current_user: UserContext = Depends(get_current_user),
+    force_refresh: bool = False,
+    refresh: str | int | None = None,
+):
+    """Account Books > Ledger Vouchers, scoped to the `account_books` permission."""
+    from app.api.reports.ledgers import get_ledger_report
+
+    return await invoke_endpoint(
+        get_ledger_report,
+        ledger_name=ledger_name,
+        company_name=company_name,
+        from_date=from_date,
+        to_date=to_date,
+        current_user=current_user,
+        force_refresh=force_refresh,
+        refresh=refresh,
+    )
+
+
+@router.get("/account-books/ledger/export/{file_format}")
+async def export_account_books_ledger_report(
+    file_format: str,
+    ledger_name: str = Query(...),
+    company_name: str | None = Depends(get_authorized_company),
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    view: str = Query(default="monthly"),
+    current_user: UserContext = Depends(get_current_user),
+):
+    """Account Books > Ledger export, scoped to the `account_books` permission."""
+    from app.api.reports.ledgers import export_ledger_report
+
+    return await invoke_endpoint(
+        export_ledger_report,
+        file_format=file_format,
+        ledger_name=ledger_name,
+        company_name=company_name,
+        from_date=from_date,
+        to_date=to_date,
+        view=view,
+        current_user=current_user,
     )

@@ -108,7 +108,7 @@ const CASH_BANK_COMPANY_KEY = 'tfi.dateCompany.cashBank'
 function CashBankTab() {
   const navigate = useNavigate()
   const companyFy = useCompanyFinancialYear()
-  const canOpenLedger = canOpen(readCurrentUser(), '/reports/ledger')
+  const canOpenLedger = canOpen(readCurrentUser(), '/reports/account-books/ledger')
   const {
     urlValue: urlTo,
     value: asOf,
@@ -259,13 +259,13 @@ function CashBankTab() {
 
 function LedgerDirectoryTab() {
   const navigate = useNavigate()
-  const canOpenLedger = canOpen(readCurrentUser(), '/reports/ledger')
+  const canOpenLedger = canOpen(readCurrentUser(), '/reports/account-books/ledger')
   const [query, setQuery] = useState('')
   const companyFy = useCompanyFinancialYear()
   const fromDate = companyFy?.from || ''
   const toDate = companyFy?.to || ''
   const { data: response, loading, error, refresh } = useFetch(
-    canOpenLedger ? '/reports/ledgers' : null
+    canOpenLedger ? '/reports/account-books/ledgers' : null
   )
 
   const filtered = useMemo(() => {
@@ -283,7 +283,7 @@ function LedgerDirectoryTab() {
 
   if (!canOpenLedger) {
     return (
-      <ErrorMessage message="You need the 'ledger' and 'sensitive_data' permissions to view ledgers." />
+      <ErrorMessage message="You need the 'account_books' and 'sensitive_data' permissions to view ledgers." />
     )
   }
 
@@ -763,7 +763,7 @@ function VoucherClarificationTab() {
 
 function AccountBooks() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const canOpenLedger = canOpen(readCurrentUser(), '/reports/ledger')
+  const canOpenLedger = canOpen(readCurrentUser(), '/reports/account-books/ledger')
   const visibleTabs = useMemo(
     () => ACCOUNT_BOOK_TABS.filter((tab) => tab.key !== 'ledger' || canOpenLedger),
     [canOpenLedger]

@@ -42,10 +42,12 @@ test('formatTaxBalance and buildTaxLedgerLink format cleanly', () => {
   )
 })
 
-test('canOpen gates /reports/tax-center with trial_balance + sensitive_data', () => {
-  const allowed = { roles: ['user'], permissions: ['trial_balance', 'sensitive_data'] }
+test('canOpen gates /reports/tax-center with tax_center + sensitive_data', () => {
+  const allowed = { roles: ['user'], permissions: ['tax_center', 'sensitive_data'] }
+  const trialBalanceOnly = { roles: ['user'], permissions: ['trial_balance', 'sensitive_data'] }
   const blocked = { roles: ['user'], permissions: ['inventory_books'] }
   assert.equal(canOpen(allowed, '/reports/tax-center'), true)
+  assert.equal(canOpen(trialBalanceOnly, '/reports/tax-center'), false)
   assert.equal(canOpen(blocked, '/reports/tax-center'), false)
 })
 

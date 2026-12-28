@@ -28,7 +28,7 @@ function OverdueBills({ type }) {
 
   const { data: response, loading, error } = useFetch(
     toDate
-      ? `/reports/${type}?as_on=${encodeURIComponent(toDate)}`
+      ? `/reports/exception-reports/overdue-bills?bill_type=${encodeURIComponent(type)}&as_on=${encodeURIComponent(toDate)}`
       : null,
   )
 

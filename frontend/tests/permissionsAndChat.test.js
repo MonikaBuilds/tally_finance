@@ -24,6 +24,9 @@ const {
   getVisibleNavSections,
   sortPermissionsForDisplay,
   getUserPermissionNotice,
+  groupReportPermissions,
+  applyPermissionPreset,
+  PERMISSION_ROLE_PRESETS,
   formatPermissionBadges,
   filterAdminUsers,
   diffPermissionChanges,
@@ -54,81 +57,112 @@ test('pages map to the permission the backend enforces', () => {
   assert.equal(requiredPermission('/reports/godowns/Main'), 'inventory_books')
   assert.equal(requiredPermission('/reports/trial-balance/opening-stock'), 'inventory_books')
   assert.equal(requiredPermission('/reports/registers/stock-journal/vouchers'), 'inventory_books')
-  assert.equal(requiredPermission('/reports/account-books'), 'profit_loss')
-  assert.equal(requiredPermission('/reports/account-books/registers/contra/vouchers'), 'profit_loss')
-  assert.equal(requiredPermission('/reports/account-books/ledger'), 'ledger')
+  assert.equal(requiredPermission('/reports/account-books'), 'account_books')
+  assert.equal(requiredPermission('/reports/account-books/registers/contra/vouchers'), 'account_books')
+  assert.equal(requiredPermission('/reports/account-books/ledger'), 'account_books')
   assert.equal(
     requiredPermission('/reports/account-books/ledger?ledger=HDFC+Bank&from=2025-04-01&to=2026-03-31'),
-    'ledger'
+    'account_books'
   )
   assert.equal(
     requiredPermission('/reports/account-books/registers/sales/vouchers?from=2025-05-01&to=2025-05-31'),
-    'profit_loss'
+    'account_books'
   )
+  assert.equal(requiredPermission('/reports/funds-flow'), 'funds_flow')
+  assert.equal(requiredPermission('/reports/ratio-analysis'), 'ratio_analysis')
+  assert.equal(requiredPermission('/reports/tax-center'), 'tax_center')
+  assert.equal(requiredPermission('/reports/exception-reports'), 'exception_reports')
+  assert.equal(requiredPermission('/reports/exception-reports/negative-stock'), 'exception_reports')
+  assert.equal(requiredPermission('/reports/exception-reports/overdue-receivables'), 'exception_reports')
   assert.equal(requiredPermission('/reports/voucher'), 'ledger')
   assert.equal(requiredPermission('/chatbot'), null)
   assert.equal(requiredPermission('/reports/'), null)
 })
 
-test('account books register and ledger drill-downs align with backend permissions', () => {
+test('account books, funds flow, ratio analysis, tax center, and exception reports work independently', () => {
   const plOnly = { roles: ['user'], permissions: ['profit_loss', 'sensitive_data'] }
-  assert.equal(canOpen(plOnly, '/reports/account-books'), true)
-  assert.equal(canOpen(plOnly, '/reports/account-books/registers/contra/vouchers'), true)
+  assert.equal(canOpen(plOnly, '/reports/profit-loss'), true)
+  assert.equal(canOpen(plOnly, '/reports/account-books'), false)
+  assert.equal(canOpen(plOnly, '/reports/account-books/registers/contra/vouchers'), false)
   assert.equal(canOpen(plOnly, '/reports/account-books/ledger'), false)
-  assert.equal(canOpen(plOnly, '/reports/ledger'), false)
-  assert.equal(canOpen(plOnly, '/reports/registers/stock-journal/vouchers'), false)
 
-  const plAndLedger = { roles: ['user'], permissions: ['profit_loss', 'ledger', 'sensitive_data'] }
-  assert.equal(canOpen(plAndLedger, '/reports/account-books/ledger'), true)
-  assert.equal(canOpen(plAndLedger, '/reports/ledger'), true)
+  const abOnly = { roles: ['user'], permissions: ['account_books', 'sensitive_data'] }
+  assert.equal(canOpen(abOnly, '/reports/account-books'), true)
+  assert.equal(canOpen(abOnly, '/reports/account-books/ledger'), true)
+  assert.equal(canOpen(abOnly, '/reports/account-books/registers/contra/vouchers'), true)
+  assert.equal(canOpen(abOnly, '/reports/profit-loss'), false)
+  assert.equal(canOpen(abOnly, '/reports/ledger'), false)
+  assert.equal(canOpen(abOnly, '/reports/registers/stock-journal/vouchers'), false)
 
-  const ledgerNoSensitive = { roles: ['user'], permissions: ['profit_loss', 'ledger'] }
-  assert.equal(canOpen(ledgerNoSensitive, '/reports/account-books/ledger'), false)
+  const ffOnly = { roles: ['user'], permissions: ['funds_flow', 'sensitive_data'] }
+  assert.equal(canOpen(ffOnly, '/reports/funds-flow'), true)
+  assert.equal(canOpen(ffOnly, '/reports/funds-flow/summary'), true)
+  assert.equal(canOpen(ffOnly, '/reports/cash-flow'), false)
+
+  const ratioOnly = { roles: ['user'], permissions: ['ratio_analysis', 'sensitive_data'] }
+  assert.equal(canOpen(ratioOnly, '/reports/ratio-analysis'), true)
+  assert.equal(canOpen(ratioOnly, '/reports/balance-sheet'), false)
+
+  const taxOnly = { roles: ['user'], permissions: ['tax_center', 'sensitive_data'] }
+  assert.equal(canOpen(taxOnly, '/reports/tax-center'), true)
+  assert.equal(canOpen(taxOnly, '/reports/trial-balance'), false)
+
+  const excOnly = { roles: ['user'], permissions: ['exception_reports', 'sensitive_data'] }
+  assert.equal(canOpen(excOnly, '/reports/exception-reports'), true)
+  assert.equal(canOpen(excOnly, '/reports/exception-reports/optional-vouchers'), true)
+  assert.equal(canOpen(excOnly, '/reports/exception-reports/negative-stock'), true)
+  assert.equal(canOpen(excOnly, '/reports/exception-reports/overdue-receivables'), true)
+  assert.equal(canOpen(excOnly, '/reports/day-book'), false)
+  assert.equal(canOpen(excOnly, '/reports/inventory'), false)
+  assert.equal(canOpen(excOnly, '/reports/receivables'), false)
 
   const inventoryClerk = { roles: ['user'], permissions: ['inventory_books'] }
   assert.equal(canOpen(inventoryClerk, '/reports/account-books/registers/contra/vouchers'), false)
-  assert.equal(canOpen(inventoryClerk, '/reports/account-books/ledger'), false)
+  assert.equal(canOpen(inventoryClerk, '/reports/exception-reports'), false)
+  assert.equal(canOpen(inventoryClerk, '/reports/exception-reports/negative-stock'), false)
   assert.equal(canOpen(inventoryClerk, '/reports/registers/stock-journal/vouchers'), true)
 })
 
-test('cash flow and funds flow require sensitive_data on routes and sidebar', () => {
+test('cash flow and funds flow require sensitive_data and stay independent on routes and sidebar', () => {
   assert.equal(requiredPermission('/reports/cash-flow'), 'cash_flow')
   assert.equal(requiredPermission('/reports/cash-flow/summary'), 'cash_flow')
-  assert.equal(requiredPermission('/reports/funds-flow'), 'cash_flow')
-  assert.equal(requiredPermission('/reports/funds-flow/summary'), 'cash_flow')
+  assert.equal(requiredPermission('/reports/funds-flow'), 'funds_flow')
+  assert.equal(requiredPermission('/reports/funds-flow/summary'), 'funds_flow')
 
   const cashFlowWithoutSensitive = { roles: ['user'], permissions: ['cash_flow'] }
   assert.equal(canOpen(cashFlowWithoutSensitive, '/reports/cash-flow'), false)
   assert.equal(canOpen(cashFlowWithoutSensitive, '/reports/cash-flow/summary'), false)
-  assert.equal(canOpen(cashFlowWithoutSensitive, '/reports/funds-flow'), false)
-  assert.equal(canOpen(cashFlowWithoutSensitive, '/reports/funds-flow/summary'), false)
 
   const cashFlowWithSensitive = { roles: ['user'], permissions: ['cash_flow', 'sensitive_data'] }
   assert.equal(canOpen(cashFlowWithSensitive, '/reports/cash-flow'), true)
   assert.equal(canOpen(cashFlowWithSensitive, '/reports/cash-flow/summary'), true)
-  assert.equal(canOpen(cashFlowWithSensitive, '/reports/funds-flow'), true)
-  assert.equal(canOpen(cashFlowWithSensitive, '/reports/funds-flow/summary'), true)
+  assert.equal(canOpen(cashFlowWithSensitive, '/reports/funds-flow'), false)
 
+  const fundsFlowWithSensitive = { roles: ['user'], permissions: ['funds_flow', 'sensitive_data'] }
   const navSections = [
     {
       label: 'Reports',
-      links: [{ to: '/reports/cash-flow' }, { to: '/reports/funds-flow' }],
+      links: [{ to: '/reports/cash-flow' }, { to: '/reports/funds-flow' }, { to: '/reports/exception-reports' }],
     },
   ]
   assert.deepEqual(getVisibleNavSections(navSections, cashFlowWithoutSensitive), [])
   assert.deepEqual(
     getVisibleNavSections(navSections, cashFlowWithSensitive)[0].links.map((l) => l.to),
-    ['/reports/cash-flow', '/reports/funds-flow']
+    ['/reports/cash-flow']
+  )
+  assert.deepEqual(
+    getVisibleNavSections(navSections, fundsFlowWithSensitive)[0].links.map((l) => l.to),
+    ['/reports/funds-flow']
   )
 })
 
-test('account books register vouchers require profit_loss + sensitive_data, not inventory_books', () => {
-  const financeUser = { roles: ['user'], permissions: ['profit_loss', 'sensitive_data'] }
+test('account books register vouchers require account_books + sensitive_data, not inventory_books', () => {
+  const financeUser = { roles: ['user'], permissions: ['account_books', 'sensitive_data'] }
   assert.equal(canOpen(financeUser, '/reports/account-books'), true)
   assert.equal(canOpen(financeUser, '/reports/account-books/registers/contra/vouchers'), true)
   assert.equal(canOpen(financeUser, '/reports/registers/stock-journal/vouchers'), false)
 
-  const financeWithoutSensitive = { roles: ['user'], permissions: ['profit_loss'] }
+  const financeWithoutSensitive = { roles: ['user'], permissions: ['account_books'] }
   assert.equal(canOpen(financeWithoutSensitive, '/reports/account-books/registers/contra/vouchers'), false)
 
   const inventoryClerk = { roles: ['user'], permissions: ['inventory_books'] }
@@ -308,8 +342,55 @@ test('permission sorting places reports before Sensitive Data Access and flags m
   const infoNotice = getUserPermissionNotice(sensitiveOnly)
   assert.equal(infoNotice.tone, 'info')
 
+  // Non-confidential reports (receivables, payables, pending_invoices, inventory_books)
+  // must NOT trigger a false "Sensitive Data Access required" warning.
+  const billingClerk = {
+    roles: ['user'],
+    permissions: ['receivables', 'payables', 'pending_invoices'],
+  }
+  assert.equal(getUserPermissionNotice(billingClerk), null)
+
+  // New confidential reports without sensitive_data MUST trigger warning.
+  for (const code of ['account_books', 'funds_flow', 'ratio_analysis', 'tax_center', 'exception_reports']) {
+    const notice = getUserPermissionNotice({ roles: ['user'], permissions: [code] })
+    assert.equal(notice?.tone, 'warning', `${code} without sensitive_data should warn`)
+  }
+
   const adminPartial = { roles: ['admin'], permissions: ['profit_loss'] }
   assert.equal(getUserPermissionNotice(adminPartial), null)
+})
+
+test('report permission grouping and role presets preserve admin scope and legacy codes', () => {
+  const sampleReportPerms = [
+    { permission_code: 'profit_loss', permission_name: 'Profit & Loss' },
+    { permission_code: 'account_books', permission_name: 'Account Books' },
+    { permission_code: 'receivables', permission_name: 'Receivables' },
+    { permission_code: 'exception_reports', permission_name: 'Exception Reports' },
+    { permission_code: 'inventory_books', permission_name: 'Inventory Books' },
+    { permission_code: 'future_custom_report', permission_name: 'Custom Report' },
+  ]
+  const grouped = groupReportPermissions(sampleReportPerms)
+  assert.deepEqual(
+    grouped.map((g) => g.key),
+    ['financial-statements', 'books-registers', 'outstanding-bills', 'exception-reports', 'inventory', 'other-reports']
+  )
+  assert.deepEqual(
+    grouped.find((g) => g.key === 'other-reports').items.map((p) => p.permission_code),
+    ['future_custom_report']
+  )
+
+  // Preset respects manageable scope (filters out codes the Admin doesn't have)
+  // and preserves legacy hidden codes + existing sensitive_data on Admin targets.
+  const manageableForScopedAdmin = [
+    { permission_code: 'receivables' },
+    { permission_code: 'sensitive_data' },
+  ]
+  const fullPreset = PERMISSION_ROLE_PRESETS.find((p) => p.key === 'full_accountant')
+  const applied = applyPermissionPreset(fullPreset.codes, manageableForScopedAdmin, {
+    isAdminTarget: true,
+    currentDraftCodes: ['financial', 'sensitive_data'],
+  })
+  assert.deepEqual(applied, ['financial', 'sensitive_data', 'receivables'])
 })
 
 test('user management helpers format badges, filter users, and diff permission changes', () => {

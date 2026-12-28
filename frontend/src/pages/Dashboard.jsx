@@ -5,9 +5,11 @@ import {
   AlertTriangle,
   BarChart3,
   ClipboardList,
+  FileSpreadsheet,
   HandCoins,
   IndianRupee,
   Landmark,
+  Loader2,
   RefreshCw,
   Scale,
   ShoppingCart,
@@ -15,6 +17,8 @@ import {
   TrendingUp,
 } from 'lucide-react'
 
+import { downloadFile } from '../api/client'
+import { hasPermission, readCurrentUser } from '../utils/permissions'
 import { useFetch } from '../hooks/useFetch'
 import { useCompanyFinancialYear } from './trialBalance/useCompanyFinancialYear'
 import {
@@ -35,6 +39,12 @@ import AgeingBar from '../components/dashboard/AgeingBar'
 import PeriodNotice from '../components/dashboard/PeriodNotice'
 import useAutoHide from '../hooks/useAutoHide'
 import ExportButtons from '../components/common/ExportButtons'
+import CompareWithControl from '../components/common/CompareWithControl'
+import {
+  ChangePctBadge,
+  VarianceBadge,
+} from '../components/common/ComparisonCells'
+import { formatComparisonNumber } from '../utils/comparisonFormat'
 import { SensitiveFigure } from '../components/dashboard/SensitiveValue'
 import { formatAmount, formatDay, describeUnverifiedMonths, isNumber } from '../components/dashboard/format'
 import '../components/dashboard/dashboard.css'
@@ -191,8 +201,53 @@ function Dashboard() {
   const [lastData, setLastData] = useState(null)
   const [visualTab, setVisualTab] = useState('ratio')
   const [detailTab, setDetailTab] = useState('receivables')
+  const [salesCompareWith, setSalesCompareWith] = useState('')
+  const [salesBudgetName, setSalesBudgetName] = useState('')
+  const [salesExporting, setSalesExporting] = useState(false)
+  const [salesExportError, setSalesExportError] = useState(null)
   if (response?.data && response.data !== lastData) {
     setLastData(response.data)
+  }
+
+  const salesComparePath =
+    summaryReady && salesCompareWith
+      ? `/dashboard/sales-purchases/compare?${period}&compare_with=${encodeURIComponent(salesCompareWith)}`
+        + (salesCompareWith === 'budget' && salesBudgetName
+          ? `&budget_name=${encodeURIComponent(salesBudgetName)}`
+          : '')
+      : null
+
+  const {
+    data: salesCompareRes,
+    loading: salesCompareLoading,
+    error: salesCompareError,
+  } = useFetch(salesComparePath, { timeoutMs: SUMMARY_TIMEOUT_MS })
+
+  const canExport = hasPermission(readCurrentUser(), 'export')
+
+  async function handleSalesCompareExport() {
+    if (!salesCompareWith) return
+    if (privacy.hidden && !window.confirm('This export contains all figures. Continue?')) {
+      return
+    }
+    setSalesExporting(true)
+    setSalesExportError(null)
+    try {
+      const qs = new URLSearchParams({
+        from_date: filter.fromDate,
+        to_date: filter.toDate,
+        compare_with: salesCompareWith,
+        ...(salesCompareWith === 'budget' && salesBudgetName ? { budget_name: salesBudgetName } : {}),
+      }).toString()
+      await downloadFile(
+        `/dashboard/sales-purchases/compare/export/xlsx?${qs}`,
+        `sales_vs_purchases_${salesCompareWith}.xlsx`,
+      )
+    } catch (err) {
+      setSalesExportError(err.message)
+    } finally {
+      setSalesExporting(false)
+    }
   }
 
   const offline = Boolean(error)
@@ -497,21 +552,201 @@ function Dashboard() {
             icon={BarChart3}
             restricted={Boolean(monthlyRestricted.income_vs_expense)}
             to="/reports/profit-loss"
-            loading={monthlyLoading}
+            loading={salesCompareWith ? salesCompareLoading : monthlyLoading}
+            action={
+              !monthlyRestricted.income_vs_expense && (
+                <div className="db-panel-compare-actions">
+                  <CompareWithControl
+                    id="db-sales-compare-with"
+                    compact
+                    value={salesCompareWith}
+                    onChange={(mode) => {
+                      setSalesCompareWith(mode)
+                      setSalesExportError(null)
+                      if (mode !== 'budget') setSalesBudgetName('')
+                    }}
+                    budgetName={salesBudgetName}
+                    onBudgetChange={setSalesBudgetName}
+                  />
+                  {salesCompareWith && canExport && (
+                    <button
+                      type="button"
+                      className="btn btn--outline db-compare-export-btn"
+                      onClick={handleSalesCompareExport}
+                      disabled={salesExporting || salesCompareLoading}
+                      title="Export Sales vs Purchases comparison to Excel"
+                    >
+                      {salesExporting ? <Loader2 size={14} className="spin" /> : <FileSpreadsheet size={14} />}
+                      <span>Excel</span>
+                    </button>
+                  )}
+                </div>
+              )
+            }
             empty={
-              hasSeries ? null
-                : monthlyLoading ? 'loading'
-                  : offline ? 'Tally could not be reached.'
-                    : unverifiedMonths === series.length && series.length
-                      ? `No month of this period could be read. ${unverifiedReason}`
-                      : 'No sales or purchases in Tally for this period.'
+              salesCompareWith
+                ? (salesCompareLoading
+                  ? 'loading'
+                  : salesCompareError
+                    ? salesCompareError
+                    : null)
+                : (hasSeries ? null
+                  : monthlyLoading ? 'loading'
+                    : offline ? 'Tally could not be reached.'
+                      : unverifiedMonths === series.length && series.length
+                        ? `No month of this period could be read. ${unverifiedReason}`
+                        : 'No sales or purchases in Tally for this period.')
             }
           >
-            <IncomeExpenseChart
-              points={series}
-              hidden={privacy.hidden}
-              revealed={privacy.isRevealed('sales_chart')}
-            />
+            {salesCompareWith && salesCompareRes?.comparison ? (
+              <div className="db-compare-wrap">
+                {salesExportError && (
+                  <p className="export-error">{salesExportError}</p>
+                )}
+                <p className="db-compare-subtitle">
+                  <strong>{salesCompareRes.comparison.compare_label}:</strong>{' '}
+                  {salesCompareRes.comparison.current_period_label} vs{' '}
+                  {salesCompareRes.comparison.previous_period_label}
+                </p>
+
+                <div className="data-table-scroll">
+                  <table className="data-table db-compare-table">
+                    <thead>
+                      <tr>
+                        <th>Category</th>
+                        <th className="is-numeric">
+                          <span className="cmp-col-head">
+                            <span>Current Period</span>
+                            <small>{salesCompareRes.comparison.current_period_label}</small>
+                          </span>
+                        </th>
+                        <th className="is-numeric">
+                          <span className="cmp-col-head">
+                            <span>Previous Period</span>
+                            <small>{salesCompareRes.comparison.previous_period_label}</small>
+                          </span>
+                        </th>
+                        <th className="is-numeric">Variance (₹)</th>
+                        <th className="is-numeric">Change (%)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(salesCompareRes.comparison.summary_rows || []).map((row) => (
+                        <tr key={row.key}>
+                          <td><strong>{row.particulars}</strong></td>
+                          <td className="is-numeric">
+                            <strong>
+                              <SensitiveFigure
+                                value={formatComparisonNumber(row.current, { currency: true })}
+                                masked={privacy.hidden}
+                                revealed={privacy.isRevealed('sales_chart')}
+                              />
+                            </strong>
+                          </td>
+                          <td className="is-numeric">
+                            <SensitiveFigure
+                              value={formatComparisonNumber(row.previous, { currency: true })}
+                              masked={privacy.hidden}
+                              revealed={privacy.isRevealed('sales_chart')}
+                            />
+                          </td>
+                          <td className="is-numeric">
+                            {privacy.hidden && !privacy.isRevealed('sales_chart') ? (
+                              <SensitiveFigure value="••••" masked revealed={false} />
+                            ) : (
+                              <VarianceBadge variance={row.variance} direction={row.direction} currency />
+                            )}
+                          </td>
+                          <td className="is-numeric">
+                            {privacy.hidden && !privacy.isRevealed('sales_chart') ? (
+                              <SensitiveFigure value="••%" masked revealed={false} />
+                            ) : (
+                              <ChangePctBadge changePct={row.change_pct} variance={row.variance} direction={row.direction} />
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {(salesCompareRes.comparison.monthly_rows || []).length > 0 && (
+                  <details className="db-compare-monthly-details">
+                    <summary>Monthly breakdown ({salesCompareRes.comparison.monthly_rows.length} periods)</summary>
+                    <div className="data-table-scroll">
+                      <table className="data-table db-compare-table db-compare-table--compact">
+                        <thead>
+                          <tr>
+                            <th>Period</th>
+                            <th className="is-numeric">Sales Cur.</th>
+                            <th className="is-numeric">Sales Prev.</th>
+                            <th className="is-numeric">Sales Var. (₹)</th>
+                            <th className="is-numeric">Sales %</th>
+                            <th className="is-numeric">Purch. Cur.</th>
+                            <th className="is-numeric">Purch. Prev.</th>
+                            <th className="is-numeric">Purch. Var. (₹)</th>
+                            <th className="is-numeric">Purch. %</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {salesCompareRes.comparison.monthly_rows.map((mRow) => (
+                            <tr key={mRow.label}>
+                              <td>{mRow.label}</td>
+                              <td className="is-numeric">
+                                <SensitiveFigure
+                                  value={formatComparisonNumber(mRow.sales?.current, { currency: true })}
+                                  masked={privacy.hidden}
+                                  revealed={privacy.isRevealed('sales_chart')}
+                                />
+                              </td>
+                              <td className="is-numeric">
+                                <SensitiveFigure
+                                  value={formatComparisonNumber(mRow.sales?.previous, { currency: true })}
+                                  masked={privacy.hidden}
+                                  revealed={privacy.isRevealed('sales_chart')}
+                                />
+                              </td>
+                              <td className="is-numeric">
+                                <VarianceBadge variance={mRow.sales?.variance} direction={mRow.sales?.direction} currency />
+                              </td>
+                              <td className="is-numeric">
+                                <ChangePctBadge changePct={mRow.sales?.change_pct} variance={mRow.sales?.variance} direction={mRow.sales?.direction} />
+                              </td>
+                              <td className="is-numeric">
+                                <SensitiveFigure
+                                  value={formatComparisonNumber(mRow.purchases?.current, { currency: true })}
+                                  masked={privacy.hidden}
+                                  revealed={privacy.isRevealed('sales_chart')}
+                                />
+                              </td>
+                              <td className="is-numeric">
+                                <SensitiveFigure
+                                  value={formatComparisonNumber(mRow.purchases?.previous, { currency: true })}
+                                  masked={privacy.hidden}
+                                  revealed={privacy.isRevealed('sales_chart')}
+                                />
+                              </td>
+                              <td className="is-numeric">
+                                <VarianceBadge variance={mRow.purchases?.variance} direction={mRow.purchases?.direction} currency />
+                              </td>
+                              <td className="is-numeric">
+                                <ChangePctBadge changePct={mRow.purchases?.change_pct} variance={mRow.purchases?.variance} direction={mRow.purchases?.direction} />
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </details>
+                )}
+              </div>
+            ) : (
+              <IncomeExpenseChart
+                points={series}
+                hidden={privacy.hidden}
+                revealed={privacy.isRevealed('sales_chart')}
+              />
+            )}
           </Panel>
 
           <Panel

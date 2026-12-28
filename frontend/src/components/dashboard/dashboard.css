@@ -1661,3 +1661,55 @@
   color: var(--text-muted);
   font-size: 12.5px;
 }
+
+/* Sales vs Purchases side-by-side comparison inside Dashboard Panel */
+.db-panel-compare-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.db-compare-export-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+
+.db-compare-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.db-compare-subtitle {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.db-compare-table th,
+.db-compare-table td {
+  white-space: nowrap;
+}
+
+.db-compare-table--compact {
+  font-size: 12.5px;
+}
+
+.db-compare-monthly-details {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.db-compare-monthly-details summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-text);
+  margin-bottom: 8px;
+}

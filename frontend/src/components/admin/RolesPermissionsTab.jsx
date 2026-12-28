@@ -1,6 +1,12 @@
+import { Fragment } from 'react'
 import { Check, Crown, Lock, Minus, ShieldCheck, User, Users } from 'lucide-react'
 import { getPermissionVisual, getRoleVisual } from './permissionVisuals'
-import { getManageablePermissions, getUserRoleTier } from '../../utils/permissions'
+import {
+  SENSITIVE_REPORT_PERMISSIONS,
+  getManageablePermissions,
+  getUserRoleTier,
+  groupReportPermissions,
+} from '../../utils/permissions'
 
 const ROLE_DEFINITIONS = [
   {
@@ -124,68 +130,104 @@ function RolesPermissionsTab({
               </tr>
             </thead>
             <tbody>
-              {getManageablePermissions(permissions).map((perm) => {
-                const visual = getPermissionVisual(perm.permission_code)
-                const Icon = visual.icon
-                const isSensitive = perm.permission_code === 'sensitive_data'
-                const assignedCount = users.filter((u) => {
-                  const tier = getUserRoleTier(u)
-                  if (tier === 'superadmin') return true
-                  if (tier === 'admin' && isSensitive) return true
-                  return (
-                    Array.isArray(u.permissions) &&
-                    u.permissions.includes(perm.permission_code)
-                  )
-                }).length
-
-                return (
-                  <tr
-                    key={perm.permission_code}
-                    className={isSensitive ? 'rp-matrix-row--sensitive' : undefined}
-                  >
-                    <td>
-                      <div className="rp-matrix-perm">
-                        <span className={`um-badge um-badge--${visual.tone}`}>
-                          <Icon size={12} aria-hidden="true" />
-                          {visual.label}
-                        </span>
-                        <span className="rp-matrix-desc">
-                          {perm.description ||
-                            'Controls access to this Tally module and related queries.'}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="rp-matrix-center">
-                      <span className="rp-cell-pill rp-cell-pill--full">
-                        <Check size={12} aria-hidden="true" />
-                        Full
-                      </span>
-                    </td>
-                    <td className="rp-matrix-center">
-                      {isSensitive ? (
-                        <span className="rp-cell-pill rp-cell-pill--role">
-                          <Lock size={11} aria-hidden="true" />
-                          By Role
-                        </span>
-                      ) : (
-                        <span className="rp-cell-pill rp-cell-pill--scoped">
-                          <Check size={12} aria-hidden="true" />
-                          Assigned
-                        </span>
-                      )}
-                    </td>
-                    <td className="rp-matrix-center">
-                      <span className="rp-cell-pill rp-cell-pill--user">
-                        <Minus size={11} aria-hidden="true" />
-                        Per User
-                      </span>
-                    </td>
-                    <td className="rp-matrix-right">
-                      <span className="um-role-count">{assignedCount} users</span>
-                    </td>
-                  </tr>
+              {(() => {
+                const manageable = getManageablePermissions(permissions)
+                const reportList = manageable.filter(
+                  (p) =>
+                    p.permission_code !== 'sensitive_data' &&
+                    p.permission_code !== 'export'
                 )
-              })}
+                const specialList = manageable.filter(
+                  (p) =>
+                    p.permission_code === 'sensitive_data' ||
+                    p.permission_code === 'export'
+                )
+                const matrixSections = [
+                  ...groupReportPermissions(reportList),
+                  ...(specialList.length > 0
+                    ? [{ key: 'clearance-downloads', label: 'Clearance & Downloads', items: specialList }]
+                    : []),
+                ]
+
+                return matrixSections.map((section) => (
+                  <Fragment key={section.key}>
+                    <tr className="rp-matrix-group-row">
+                      <td colSpan={5}>{section.label}</td>
+                    </tr>
+                    {section.items.map((perm) => {
+                      const visual = getPermissionVisual(perm.permission_code)
+                      const Icon = visual.icon
+                      const isSensitive = perm.permission_code === 'sensitive_data'
+                      const needsSensitive = SENSITIVE_REPORT_PERMISSIONS.has(perm.permission_code)
+                      const assignedCount = users.filter((u) => {
+                        const tier = getUserRoleTier(u)
+                        if (tier === 'superadmin') return true
+                        if (tier === 'admin' && isSensitive) return true
+                        return (
+                          Array.isArray(u.permissions) &&
+                          u.permissions.includes(perm.permission_code)
+                        )
+                      }).length
+
+                      return (
+                        <tr
+                          key={perm.permission_code}
+                          className={isSensitive ? 'rp-matrix-row--sensitive' : undefined}
+                        >
+                          <td>
+                            <div className="rp-matrix-perm">
+                              <div className="um-perm-title-row">
+                                <span className={`um-badge um-badge--${visual.tone}`}>
+                                  <Icon size={12} aria-hidden="true" />
+                                  {visual.label || perm.permission_name}
+                                </span>
+                                {needsSensitive && (
+                                  <span className="um-lock-chip">
+                                    <Lock size={10} aria-hidden="true" />
+                                    Requires Sensitive Data Access
+                                  </span>
+                                )}
+                              </div>
+                              <span className="rp-matrix-desc">
+                                {perm.description ||
+                                  'Controls access to this Tally module and related queries.'}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="rp-matrix-center">
+                            <span className="rp-cell-pill rp-cell-pill--full">
+                              <Check size={12} aria-hidden="true" />
+                              Full
+                            </span>
+                          </td>
+                          <td className="rp-matrix-center">
+                            {isSensitive ? (
+                              <span className="rp-cell-pill rp-cell-pill--role">
+                                <Lock size={11} aria-hidden="true" />
+                                By Role
+                              </span>
+                            ) : (
+                              <span className="rp-cell-pill rp-cell-pill--scoped">
+                                <Check size={12} aria-hidden="true" />
+                                Assigned
+                              </span>
+                            )}
+                          </td>
+                          <td className="rp-matrix-center">
+                            <span className="rp-cell-pill rp-cell-pill--user">
+                              <Minus size={11} aria-hidden="true" />
+                              Per User
+                            </span>
+                          </td>
+                          <td className="rp-matrix-right">
+                            <span className="um-role-count">{assignedCount} users</span>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </Fragment>
+                ))
+              })()}
             </tbody>
           </table>
         </div>

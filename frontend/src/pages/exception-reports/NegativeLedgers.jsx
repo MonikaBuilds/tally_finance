@@ -10,6 +10,7 @@ import Card from '../../components/common/Card'
 import FinancialYearPresets from '../../components/common/FinancialYearPresets'
 import { useCompanyFinancialYear } from '../trialBalance/useCompanyFinancialYear'
 import { formatCurrencyExact, formatDate, financialYearRange } from '../../utils/format'
+import { canOpen, readCurrentUser } from '../../utils/permissions'
 import ExceptionReportTabs from './ExceptionReportTabs'
 
 // Tally's Exception Reports > Negative Ledgers. Each row opens the existing
@@ -36,7 +37,7 @@ function NegativeLedgers() {
   if (toDate) query.set('to_date', toDate)
 
   const { data: response, loading, error } = useFetch(
-    fromDate && toDate ? `/reports/negative-ledgers?${query.toString()}` : null,
+    fromDate && toDate ? `/reports/exception-reports/negative-ledgers?${query.toString()}` : null,
   )
 
   function applyDates(event) {
@@ -130,7 +131,10 @@ function NegativeLedgers() {
 
   const rows = Array.isArray(response.report) ? response.report : []
 
+  const canOpenLedger = canOpen(readCurrentUser(), '/reports/ledger')
+
   function openLedger(name) {
+    if (!canOpenLedger) return
     const params = new URLSearchParams({ ledger: name })
     if (fromDate) params.set('from_date', fromDate)
     if (toDate) params.set('to_date', toDate)
@@ -165,16 +169,20 @@ function NegativeLedgers() {
               ) : rows.map((row, index) => (
                 <tr
                   key={`${row.name}-${index}`}
-                  className="data-table-row--clickable"
-                  onClick={() => openLedger(row.name)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault()
-                      openLedger(row.name)
-                    }
-                  }}
-                  tabIndex={0}
-                  title={`Open ledger summary for ${row.name}`}
+                  className={canOpenLedger ? 'data-table-row--clickable' : undefined}
+                  onClick={canOpenLedger ? () => openLedger(row.name) : undefined}
+                  onKeyDown={
+                    canOpenLedger
+                      ? (event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault()
+                            openLedger(row.name)
+                          }
+                        }
+                      : undefined
+                  }
+                  tabIndex={canOpenLedger ? 0 : undefined}
+                  title={canOpenLedger ? `Open ledger summary for ${row.name}` : undefined}
                 >
                   <td>{row.name}</td>
                   <td className="is-numeric">{row.debit ? formatCurrencyExact(row.debit) : ''}</td>

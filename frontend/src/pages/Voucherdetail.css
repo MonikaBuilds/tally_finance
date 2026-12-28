@@ -75,11 +75,26 @@
 }
 
 @media (max-width: 640px) {
+  .voucher-particulars {
+    overflow-x: auto;
+  }
+
+  .voucher-particulars .voucher-grid {
+    column-gap: 10px;
+  }
+
   .voucher-particulars .voucher-grid--double {
     grid-template-columns: minmax(0, 1fr) 96px 96px;
   }
 
   .voucher-particulars .voucher-grid--items {
-    grid-template-columns: minmax(0, 1fr) 70px 80px 44px auto;
+    grid-template-columns: minmax(140px, 1fr) 64px 76px 42px auto;
+    min-width: 380px;
+  }
+}
+
+@media (max-width: 480px) {
+  .voucher-particulars .voucher-grid--rate {
+    grid-template-columns: minmax(0, 1fr) 64px auto;
   }
 }

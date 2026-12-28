@@ -1066,3 +1066,188 @@ def dashboard_spec(summary, monthly, company, period):
 
     meta = [("Fetched at", summary.get("fetched_at"))]
     return spec("Dashboard Summary", company, sections, period=period, meta=meta)
+
+
+# ----------------------------------------------------------------------
+# Side-by-side Period Comparisons
+# ----------------------------------------------------------------------
+
+def _fmt_change_pct(value):
+    if value is None:
+        return "New / N/A"
+    return value
+
+
+def _comparison_columns(current_label: str, previous_label: str, name_label: str = "Particulars"):
+    return [
+        col("name", name_label),
+        col("current_amount", f"Current Period ({current_label})" if current_label else "Current Period", "amount"),
+        col("previous_amount", f"Previous Period ({previous_label})" if previous_label else "Previous Period", "amount"),
+        col("variance", "Variance (Rs.)", "amount"),
+        col("change_pct", "Change (%)", "percent"),
+    ]
+
+
+def profit_loss_comparison_spec(comparison, company, period):
+    comparison = comparison if isinstance(comparison, dict) else {}
+    cur_label = comparison.get("current_period_label") or "Current Period"
+    prev_label = comparison.get("previous_period_label") or "Previous Period"
+    compare_title = comparison.get("compare_label") or "Comparison"
+    columns = _comparison_columns(cur_label, prev_label, "Particulars")
+
+    def _rows_for(items, total_key, total_label):
+        rows = []
+        for item in items or []:
+            style = "bold" if item.get("is_group") else None
+            rows.append({
+                "name": item.get("display_name") or strip_tally_prefix(item.get("name")),
+                "current_amount": item.get("current_amount"),
+                "previous_amount": item.get("previous_amount"),
+                "variance": item.get("variance"),
+                "change_pct": _fmt_change_pct(item.get("change_pct")),
+                **({"_style": style} if style else {}),
+            })
+        tot = (comparison.get("totals") or {}).get(total_key) or {}
+        totals = [{
+            "name": total_label,
+            "current_amount": tot.get("current"),
+            "previous_amount": tot.get("previous"),
+            "variance": tot.get("variance"),
+            "change_pct": _fmt_change_pct(tot.get("change_pct")),
+        }]
+        return rows, totals
+
+    exp_rows, exp_totals = _rows_for(comparison.get("left"), "left", "Total Expenditure")
+    inc_rows, inc_totals = _rows_for(comparison.get("right"), "right", "Total Income")
+
+    sections = [
+        {"sheet": "Expenditure", "heading": "Expenditure", "columns": columns, "rows": exp_rows, "totals": exp_totals},
+        {"sheet": "Income", "heading": "Income", "columns": columns, "rows": inc_rows, "totals": inc_totals},
+    ]
+    meta = [
+        ("Current Period", cur_label),
+        (compare_title, prev_label),
+    ]
+    return spec(f"Profit & Loss Comparison ({compare_title})", company, sections, period=period, meta=meta)
+
+
+def balance_sheet_comparison_spec(comparison, company, period):
+    comparison = comparison if isinstance(comparison, dict) else {}
+    cur_label = comparison.get("current_period_label") or "Current Period"
+    prev_label = comparison.get("previous_period_label") or "Previous Period"
+    compare_title = comparison.get("compare_label") or "Comparison"
+    columns = _comparison_columns(cur_label, prev_label, "Particulars")
+
+    def _rows_for(items, total_key, total_label):
+        rows = []
+        for item in items or []:
+            rows.append({
+                "name": item.get("name"),
+                "current_amount": item.get("current_amount"),
+                "previous_amount": item.get("previous_amount"),
+                "variance": item.get("variance"),
+                "change_pct": _fmt_change_pct(item.get("change_pct")),
+                "_style": "bold",
+            })
+            for child in item.get("children") or []:
+                rows.append({
+                    "name": f"{NBSP4}{child.get('name') or ''}",
+                    "current_amount": child.get("current_amount"),
+                    "previous_amount": child.get("previous_amount"),
+                    "variance": child.get("variance"),
+                    "change_pct": _fmt_change_pct(child.get("change_pct")),
+                    "_style": "italic",
+                    "_indent": 1,
+                })
+        tot = (comparison.get("totals") or {}).get(total_key) or {}
+        totals = [{
+            "name": total_label,
+            "current_amount": tot.get("current"),
+            "previous_amount": tot.get("previous"),
+            "variance": tot.get("variance"),
+            "change_pct": _fmt_change_pct(tot.get("change_pct")),
+        }]
+        return rows, totals
+
+    liab_rows, liab_totals = _rows_for(comparison.get("liabilities"), "liabilities", "Total Liabilities")
+    asset_rows, asset_totals = _rows_for(comparison.get("assets"), "assets", "Total Assets")
+
+    sections = [
+        {"sheet": "Liabilities", "heading": "Liabilities", "columns": columns, "rows": liab_rows, "totals": liab_totals},
+        {"sheet": "Assets", "heading": "Assets", "columns": columns, "rows": asset_rows, "totals": asset_totals},
+    ]
+    meta = [
+        ("Current Period", cur_label),
+        (compare_title, prev_label),
+    ]
+    return spec(f"Balance Sheet Comparison ({compare_title})", company, sections, period=period, meta=meta)
+
+
+def sales_purchases_comparison_spec(comparison, company, period):
+    comparison = comparison if isinstance(comparison, dict) else {}
+    cur_label = comparison.get("current_period_label") or "Current Period"
+    prev_label = comparison.get("previous_period_label") or "Previous Period"
+    compare_title = comparison.get("compare_label") or "Comparison"
+
+    summary_columns = _comparison_columns(cur_label, prev_label, "Category")
+    summary_rows = [
+        {
+            "name": row.get("particulars"),
+            "current_amount": row.get("current"),
+            "previous_amount": row.get("previous"),
+            "variance": row.get("variance"),
+            "change_pct": _fmt_change_pct(row.get("change_pct")),
+            "_style": "bold",
+        }
+        for row in (comparison.get("summary_rows") or [])
+    ]
+
+    sections = [
+        {
+            "sheet": "Summary",
+            "heading": "Sales vs Purchases Summary",
+            "columns": summary_columns,
+            "rows": summary_rows,
+        }
+    ]
+
+    monthly_rows = comparison.get("monthly_rows") or []
+    if monthly_rows:
+        monthly_columns = [
+            col("period_label", "Month / Period"),
+            col("sales_current", "Sales Current", "amount"),
+            col("sales_previous", "Sales Previous", "amount"),
+            col("sales_variance", "Sales Variance (Rs.)", "amount"),
+            col("sales_pct", "Sales Change (%)", "percent"),
+            col("purchases_current", "Purchases Current", "amount"),
+            col("purchases_previous", "Purchases Previous", "amount"),
+            col("purchases_variance", "Purchases Variance (Rs.)", "amount"),
+            col("purchases_pct", "Purchases Change (%)", "percent"),
+        ]
+        formatted_monthly = []
+        for row in monthly_rows:
+            s = row.get("sales") or {}
+            p = row.get("purchases") or {}
+            formatted_monthly.append({
+                "period_label": row.get("label"),
+                "sales_current": s.get("current"),
+                "sales_previous": s.get("previous"),
+                "sales_variance": s.get("variance"),
+                "sales_pct": _fmt_change_pct(s.get("change_pct")),
+                "purchases_current": p.get("current"),
+                "purchases_previous": p.get("previous"),
+                "purchases_variance": p.get("variance"),
+                "purchases_pct": _fmt_change_pct(p.get("change_pct")),
+            })
+        sections.append({
+            "sheet": "Monthly Breakdown",
+            "heading": "Month-by-Month Sales vs Purchases",
+            "columns": monthly_columns,
+            "rows": formatted_monthly,
+        })
+
+    meta = [
+        ("Current Period", cur_label),
+        (compare_title, prev_label),
+    ]
+    return spec(f"Sales vs Purchases Comparison ({compare_title})", company, sections, period=period, meta=meta)
