@@ -1,0 +1,6 @@
+.ngst-head { display: flex; gap: 16px; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+.ngst-scroll { overflow-x: auto; margin-bottom: 12px; }
+.ngst-table { width: 100%; border-collapse: collapse; }
+.ngst-table th, .ngst-table td { padding: 6px 10px; border-bottom: 1px solid rgba(128, 128, 128, .3); text-align: right; }
+.ngst-table th:first-child, .ngst-table td:first-child { text-align: left; }
+.ngst-table button { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; text-align: left; }

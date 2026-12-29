@@ -11,7 +11,7 @@ from app.security.auth import UserContext, get_authorized_company, get_current_u
 from app.tally.gst_reports import (
     fetch_einvoice_vouchers,
     fetch_gst_vouchers,
-    fetch_native_gst_report,
+    fetch_company_gstin, fetch_native_gst_report,
 )
 
 logger = logging.getLogger(__name__)
@@ -73,6 +73,7 @@ async def get_native_gst_report(
     to_date: date | None = None,
     company_name: str | None = Depends(get_authorized_company),
     current_user: UserContext = Depends(get_current_user),
+    explode: bool = False,
 ):
     """Return the requested built-in Tally GST report without recalculation."""
     report_name = NATIVE_GST_REPORTS.get(report_key)
@@ -87,7 +88,7 @@ async def get_native_gst_report(
     if from_date > to_date:
         raise HTTPException(status_code=400, detail="From date cannot be later than To date")
     try:
-        table = await fetch_native_gst_report(report_name, company_name, from_date, to_date)
+        table = await fetch_native_gst_report(report_name, company_name, from_date, to_date, explode)
     except Exception as exc:
         logger.exception("Native Tally GST report fetch failed: %s", report_key)
         detail = str(exc).strip() or "Tally returned an empty or unreadable report response"
@@ -95,8 +96,14 @@ async def get_native_gst_report(
             status_code=502,
             detail=f"Tally could not export '{report_name}': {detail}",
         ) from exc
+    try:
+        gstin = await fetch_company_gstin(company_name, from_date, to_date)
+    except Exception:
+        logger.warning("Company GSTIN could not be read from Tally", exc_info=True)
+        gstin = ""
     return {
         "success": True,
+        "gstin": gstin,
         "report": report_name,
         "from_date": from_date.isoformat(),
         "to_date": to_date.isoformat(),

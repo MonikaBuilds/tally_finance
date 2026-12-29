@@ -715,6 +715,7 @@ async def fetch_native_gst_report(
     company: str | None,
     start: date,
     end: date,
+    explode: bool = False,
 ) -> dict:
     """Export a built-in Tally GST report and preserve its displayed cells.
 
@@ -723,6 +724,9 @@ async def fetch_native_gst_report(
     """
     request = ET.fromstring(build_profit_loss_request(start, end, company))
     request.find("./HEADER/ID").text = report_name
+    if explode:
+        # Same switch as "Detailed" view in Tally: lists the lines under each row.
+        ET.SubElement(request.find(".//STATICVARIABLES"), "EXPLODEFLAG").text = "Yes"
     raw = await TallyClient().send_xml(
         report_request(ET.tostring(request, encoding="unicode"), html=True),
         timeout=90.0,
@@ -1098,3 +1102,13 @@ async def fetch_einvoice_vouchers(
                 or voucher_metadata.get("CMPGSTISOTHTERRITORYASSESSEE", "")
             )
     return {"company": company_info, "vouchers": vouchers}
+
+
+async def fetch_company_gstin(company: str | None, start: date, end: date) -> str:
+    """The company's GSTIN as stored in Tally."""
+    client = TallyClient()
+    company_xml = await client.send_xml(_request(
+        "Company", "NAME, GSTIN, CMPGSTIN, GSTREGISTRATIONDETAILS.LIST", company, start, end,
+    ))
+    unit_xml = await client.send_xml(_request("TaxUnit", "NAME, GSTIN, GSTREGNUMBER", company, start, end))
+    return _extract_company_gst(company_xml, unit_xml, company).get("gstin", "")
