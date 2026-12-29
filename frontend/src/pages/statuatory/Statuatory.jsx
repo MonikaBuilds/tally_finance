@@ -532,8 +532,10 @@ export default function Statutory() {
         h.hsn,
         h.description || '—',
         h.uqc || '—',
+        h.quantity || '—',
         h.count || '',
         formatAmount(h.total_value),
+        `${Number(h.tax_rate || 0).toFixed(2)}%`,
         formatAmount(h.taxable),
         formatAmount(h.igst),
         formatAmount(h.cgst),
@@ -554,8 +556,10 @@ export default function Statutory() {
           'HSN/SAC',
           'Description',
           'UQC',
+          'Quantity',
           'Vouchers',
           'Total Value',
+          'Tax Rate',
           'Taxable Amount',
           'IGST',
           'CGST',
@@ -583,10 +587,18 @@ export default function Statutory() {
       }),
     }))
     body = (
-      <StatutoryTable
-        head={['Nature of Document', 'Sr. No. From', 'Sr. No. To', 'Total Number', 'Cancelled', 'Net Issued']}
-        rows={rows}
-      />
+      <>
+        <div className="st-meta-grid">
+          <div className="st-meta-item">
+            <span>GST Registration</span>
+            <strong>{companyInfo.gstin || 'Not available'}</strong>
+          </div>
+        </div>
+        <StatutoryTable
+          head={['Nature of Document', 'Sr. No. From', 'Sr. No. To', 'Total Number', 'Cancelled', 'Net Issued']}
+          rows={rows}
+        />
+      </>
     )
   } else if (screen === 'gstr3b') {
     title = 'GSTR-3B'

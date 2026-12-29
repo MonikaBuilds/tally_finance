@@ -167,7 +167,7 @@ def _extract_hsn_entries(node) -> list[dict]:
             items.append({
                 "hsn": hsn or "Not specified",
                 "description": item_name,
-                "uqc": "",
+                "uqc": qty_text.split()[1] if len(qty_text.split()) > 1 else "",
                 "qty_text": qty_text,
                 "taxable": round(amt, 2),
             })
@@ -258,6 +258,7 @@ def _build_hsn_summary(vouchers: list[dict], *, outward: bool = True) -> list[di
             row = buckets.setdefault(key, {
                 "hsn": key[0],
                 "description": key[1],
+                "quantity": 0.0,
                 "uqc": item.get("uqc") or "—",
                 "count": 0,
                 "total_value": 0.0,
@@ -274,6 +275,7 @@ def _build_hsn_summary(vouchers: list[dict], *, outward: bool = True) -> list[di
             row["cgst"] += sign * v.get("cgst", 0.0) * share
             row["sgst"] += sign * v.get("sgst", 0.0) * share
             row["cess"] += sign * v.get("cess", 0.0) * share
+            row["quantity"] += sign * _number(str(item.get("qty_text") or "").split()[0])
 
     return [
         {
@@ -285,6 +287,8 @@ def _build_hsn_summary(vouchers: list[dict], *, outward: bool = True) -> list[di
             "sgst": round(row["sgst"], 2),
             "cess": round(row["cess"], 2),
             "tax": round(row["igst"] + row["cgst"] + row["sgst"] + row["cess"], 2),
+            "quantity": round(row.get("quantity", 0.0), 2),
+            "tax_rate": round((row["igst"] + row["cgst"] + row["sgst"]) * 100 / row["taxable"], 2) if row["taxable"] else 0.0,
         }
         for row in buckets.values()
     ]

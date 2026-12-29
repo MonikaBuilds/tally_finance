@@ -348,6 +348,7 @@ export function buildHsnSummaryFromVouchers(vouchers = [], { outward = true } = 
         hsn,
         description: desc,
         uqc: item.uqc || '—',
+        quantity: 0,
         count: 0,
         total_value: 0,
         taxable: 0,
@@ -358,6 +359,7 @@ export function buildHsnSummaryFromVouchers(vouchers = [], { outward = true } = 
         tax: 0,
       }
       cur.count += 1
+      cur.quantity += rowSign * (Number.parseFloat(item.qty_text || '') || 0)
       cur.total_value += rowSign * (v.invoice || 0) * share
       cur.taxable += rowSign * (item.taxable || (v.taxable || 0) * share)
       cur.igst += rowSign * (v.igst || 0) * share
@@ -368,7 +370,10 @@ export function buildHsnSummaryFromVouchers(vouchers = [], { outward = true } = 
       buckets.set(key, cur)
     }
   }
-  return [...buckets.values()]
+  return [...buckets.values()].map((row) => ({
+    ...row,
+    tax_rate: row.taxable ? ((row.igst + row.cgst + row.sgst) * 100) / row.taxable : 0,
+  }))
 }
 
 export function buildDocumentSummaryFromVouchers(vouchers = []) {
