@@ -35,7 +35,7 @@ export function monthsBetween(from, to) {
   return months
 }
 
-export function buildStatutoryUrl(pathname, { from, to, m, k, party, pos, hsn, desc, nature, group, ledger, mode, refresh } = {}) {
+export function buildStatutoryUrl(pathname, { from, to, m, k, party, pos, hsn, desc, nature, group, ledger, mode, section, sub, status, action, filing, refresh } = {}) {
   const p = new URLSearchParams()
   if (from) p.set('from', from)
   if (to) p.set('to', to)
@@ -49,6 +49,11 @@ export function buildStatutoryUrl(pathname, { from, to, m, k, party, pos, hsn, d
   if (group !== undefined && group !== null && group !== '') p.set('group', group)
   if (ledger !== undefined && ledger !== null && ledger !== '') p.set('ledger', ledger)
   if (mode !== undefined && mode !== null && mode !== '') p.set('mode', mode)
+  if (section !== undefined && section !== null && section !== '') p.set('section', section)
+  if (sub !== undefined && sub !== null && sub !== '') p.set('sub', sub)
+  if (status !== undefined && status !== null && status !== '') p.set('status', status)
+  if (action !== undefined && action !== null && action !== '') p.set('action', action)
+  if (filing !== undefined && filing !== null && filing !== '') p.set('filing', filing)
   if (refresh) p.set('refresh', String(refresh))
   const qs = p.toString()
   return qs ? `${pathname}?${qs}` : pathname
@@ -111,6 +116,67 @@ export const GSTR3B_OUTWARD = [
     'g3b-non-gst',
     '3.1(e) Non-GST outward supplies',
     (v) => v.outward && Boolean(v.is_non_gst)
+  ),
+]
+
+export const GSTR3B_INTERSTATE = [
+  s(
+    'g3b-32-unreg',
+    '3.2 Supplies made to Unregistered Persons',
+    (v) =>
+      v.outward &&
+      Boolean(v.is_inter_state) &&
+      !v.is_nil_exempt &&
+      !v.is_non_gst &&
+      !(exp(v) || sez(v)) &&
+      !v.gstin &&
+      (!v.reg_type || /unreg|consumer/i.test(v.reg_type)),
+    { group: '3.2 Inter-State Supplies', requireRelevant: true }
+  ),
+  s(
+    'g3b-32-comp',
+    '3.2 Supplies made to Composition Taxable Persons',
+    (v) =>
+      v.outward &&
+      Boolean(v.is_inter_state) &&
+      !v.is_nil_exempt &&
+      !v.is_non_gst &&
+      !(exp(v) || sez(v)) &&
+      /composition/i.test(v.reg_type || ''),
+    { group: '3.2 Inter-State Supplies', requireRelevant: true }
+  ),
+  s(
+    'g3b-32-uin',
+    '3.2 Supplies made to UIN Holders',
+    (v) =>
+      v.outward &&
+      Boolean(v.is_inter_state) &&
+      !v.is_nil_exempt &&
+      !v.is_non_gst &&
+      !(exp(v) || sez(v)) &&
+      /uin/i.test(v.reg_type || ''),
+    { group: '3.2 Inter-State Supplies', requireRelevant: true }
+  ),
+]
+
+export const GSTR3B_ITC_DETAILS = [
+  s(
+    'g3b-itc-rev-rules',
+    '4(B)(1) As per rules 38, 42 & 43 of CGST Rules and section 17(5)',
+    (v) => v.relevant && !v.outward && Boolean(v.is_itc_rule_reversal) && tax(v) > 0,
+    { group: '4. Eligible ITC', requireRelevant: true }
+  ),
+  s(
+    'g3b-itc-rev-others',
+    '4(B)(2) Others',
+    (v) => v.relevant && !v.outward && Boolean(v.is_itc_reversal) && !v.is_itc_rule_reversal && tax(v) > 0,
+    { group: '4. Eligible ITC', requireRelevant: true }
+  ),
+  s(
+    'g3b-itc-reclaimed',
+    '4(D)(1) ITC reclaimed which was reversed under Table 4(B)(2) in earlier tax period',
+    (v) => v.relevant && !v.outward && Boolean(v.is_itc_reclaimed) && tax(v) > 0,
+    { group: '4. Eligible ITC', requireRelevant: true }
   ),
 ]
 
@@ -269,9 +335,49 @@ const sezWithoutTax = (v) =>
 const outwardReverseCharge = (v) => v.outward && Boolean(v.is_rcm)
 const nonPayable = (v) =>
   exportWithoutTax(v) || sezWithoutTax(v) || outwardReverseCharge(v) || exemptRated(v) || nilRated(v)
-const itc = (v) => v.relevant && !v.outward && v.base !== 'Debit Note' && tax(v) > 0
-const itcReversal = (v) => v.relevant && !v.outward && v.base === 'Debit Note' && tax(v) > 0
+const sezIn = (v) => registrationType(v).includes('sez') || nature(v).includes('sez')
+const isCapitalGoods = (v) =>
+  nature(v).includes('capital') || String(v.stat_adjustment || '').toLowerCase().includes('capital')
+
+const itc = (v) =>
+  v.relevant &&
+  !v.outward &&
+  v.base !== 'Debit Note' &&
+  !v.is_itc_reversal &&
+  !v.is_itc_ineligible &&
+  tax(v) > 0
+const itcReversal = (v) =>
+  !v.outward &&
+  ((v.relevant && v.base === 'Debit Note') || Boolean(v.is_itc_reversal) || Boolean(v.is_itc_ineligible)) &&
+  tax(v) > 0
 const itcNet = (v) => v.relevant && !v.outward && tax(v) > 0
+const statOrNature = (v) => `${v.stat_adjustment || ''} ${v.nature_of_txn || ''}`.toLowerCase()
+const revRule37 = (v) =>
+  itcReversal(v) &&
+  (statOrNature(v).includes('rule 37') || statOrNature(v).includes('non-payment') || statOrNature(v).includes('non payment'))
+const revRule39 = (v) =>
+  itcReversal(v) &&
+  (statOrNature(v).includes('rule 39') || (Boolean(v.is_isd) && v.base === 'Credit Note'))
+const revRule42 = (v) =>
+  itcReversal(v) &&
+  (statOrNature(v).includes('rule 42') || statOrNature(v).includes('rule 38'))
+const revRule43 = (v) =>
+  itcReversal(v) &&
+  statOrNature(v).includes('rule 43')
+const revSec17_5 = (v) =>
+  itcReversal(v) &&
+  (Boolean(v.is_itc_ineligible) || statOrNature(v).includes('17(5)') || statOrNature(v).includes('ineligible'))
+const revPrevFy = (v) =>
+  itcReversal(v) &&
+  Boolean(v.is_itc_prev_fy)
+const revOthers = (v) =>
+  itcReversal(v) &&
+  !revRule37(v) &&
+  !revRule39(v) &&
+  !revRule42(v) &&
+  !revRule43(v) &&
+  !revSec17_5(v) &&
+  !revPrevFy(v)
 
 export const ANNUAL = [
   s('payable', 'Outward and Inward Supplies on Which Tax is Payable (Including Advances)', (v) => v.outward && tax(v) > 0, {
@@ -294,13 +400,85 @@ export const ANNUAL = [
   }),
   s('missing-inv', 'Missing Invoice Reported in Current Period', none),
   s('itc', 'Input Tax Credit', itc, {
-    children: [s('itc-s', 'Input tax credit on inward supplies', itc)],
+    children: [
+      s('itc-imp-goods', 'Import of Goods (Including Supplies from SEZs)', (v) => itc(v) && Boolean(v.is_import_goods), {
+        children: [
+          s('itc-imp-goods-inputs', 'Import of Goods - Inputs', (v) => itc(v) && Boolean(v.is_import_goods) && !sezIn(v) && !isCapitalGoods(v)),
+          s('itc-imp-goods-capital', 'Import of Goods - Capital Goods', (v) => itc(v) && Boolean(v.is_import_goods) && !sezIn(v) && isCapitalGoods(v)),
+          s('itc-imp-sez-inputs', 'Import of Goods from SEZ - Inputs', (v) => itc(v) && Boolean(v.is_import_goods) && sezIn(v) && !isCapitalGoods(v)),
+          s('itc-imp-sez-capital', 'Import of Goods from SEZ - Capital Goods', (v) => itc(v) && Boolean(v.is_import_goods) && sezIn(v) && isCapitalGoods(v)),
+        ],
+      }),
+      s('itc-imp-services', 'Import of Services (Excluding Inward Supplies from SEZs)', (v) => itc(v) && Boolean(v.is_import_services)),
+      s('itc-rcm', 'Inward Supplies Liable to Reverse Charge', (v) => itc(v) && Boolean(v.is_rcm)),
+      s('itc-isd', 'Inward Supplies from ISD', (v) => itc(v) && Boolean(v.is_isd)),
+      s(
+        'itc-all-other',
+        'All Other Input Tax Credit',
+        (v) =>
+          itc(v) &&
+          !v.is_import_goods &&
+          !v.is_import_services &&
+          !v.is_rcm &&
+          !v.is_isd &&
+          !v.is_itc_reclaimed &&
+          !v.is_itc_other &&
+          !v.is_itc_prev_fy
+      ),
+      s('itc-reclaimed', 'Amount of Input Tax Credit Reclaimed', (v) => itc(v) && Boolean(v.is_itc_reclaimed)),
+      s('itc-any-other', 'Any Other Input Tax Credit', (v) => itc(v) && Boolean(v.is_itc_other)),
+      s('itc-prev-fy', 'Input Tax Credit Availed for Previous Financial Year', (v) => itc(v) && Boolean(v.is_itc_prev_fy)),
+    ],
   }),
   s('itc-reversal', 'Reversal of Input Tax Credit, Adjusted and Ineligible Input Tax Credit Declared', itcReversal, {
-    children: [s('itc-rev-d', 'Inward debit notes / ITC reversal', itcReversal)],
+    requireRelevant: false,
+    positive: true,
+    children: [
+      s('itc-rev-rule37', 'Non-Payment of Consideration to Supplier (Rule 37)', revRule37, {
+        requireRelevant: false,
+        positive: true,
+      }),
+      s('itc-rev-rule39', 'ISD Credit Note Received (Rule 39)', revRule39, {
+        requireRelevant: false,
+        positive: true,
+      }),
+      s('itc-rev-rule42', 'Excess Input Tax Credit Claimed, Exempt and Non-Business Supplies (Rule 42)', revRule42, {
+        requireRelevant: false,
+        positive: true,
+      }),
+      s('itc-rev-rule43', 'Capital Goods Being Used for Exempted Supplies (Rule 43)', revRule43, {
+        requireRelevant: false,
+        positive: true,
+      }),
+      s('itc-rev-sec17-5', 'Ineligible Credit (Section 17(5))', revSec17_5, {
+        requireRelevant: false,
+        positive: true,
+      }),
+      s('itc-rev-others', 'Other Reversals', revOthers, {
+        requireRelevant: false,
+        positive: true,
+      }),
+      s('itc-rev-prev-fy', 'Reversal of Input Tax Credit Availed During Previous Financial Year', revPrevFy, {
+        requireRelevant: false,
+        positive: true,
+      }),
+    ],
   }),
   s('itc-net', 'Total Input Tax Credit After Reversal & Ineligible Input Tax Credit', itcNet),
-  s('interest', 'Interest, Late Fee, Penalty and Others', (v) => Boolean(v.is_interest_fee)),
+  s('interest', 'Interest, Late Fee, Penalty and Others', (v) => Boolean(v.is_interest_fee), {
+    requireRelevant: false,
+    children: [
+      s('interest-interest', 'Interest', (v) => Boolean(v.is_interest), { requireRelevant: false }),
+      s('interest-late-fee', 'Late Fee', (v) => Boolean(v.is_late_fee), { requireRelevant: false }),
+      s('interest-penalty', 'Penalty', (v) => Boolean(v.is_penalty), { requireRelevant: false }),
+      s(
+        'interest-others',
+        'Others',
+        (v) => Boolean(v.is_interest_fee) && !v.is_interest && !v.is_late_fee && !v.is_penalty,
+        { requireRelevant: false }
+      ),
+    ],
+  }),
 ]
 
 export function buildHsnSummaryFromVouchers(vouchers = [], { outward = true } = {}) {

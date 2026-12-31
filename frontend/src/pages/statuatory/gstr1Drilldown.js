@@ -40,6 +40,61 @@ function groupBy(list, getKey) {
   return [...groups.entries()]
 }
 
+export const NIL_RATED_BUCKETS = [
+  { key: 'inter-reg', label: 'Interstate supplies to registered person' },
+  { key: 'inter-unreg', label: 'Interstate supplies to unregistered person' },
+  { key: 'intra-reg', label: 'Intrastate supplies to registered person' },
+  { key: 'intra-unreg', label: 'Intrastate supplies to unregistered person' },
+]
+
+export function matchNilRatedBucket(v, bucketKey) {
+  const isInter = Boolean(v?.is_inter_state)
+  const isReg = Boolean(v?.gstin) || /regular|composition|sez|uin|deemed/i.test(v?.reg_type || '')
+  switch (bucketKey) {
+    case 'inter-reg':
+      return isInter && isReg
+    case 'inter-unreg':
+      return isInter && !isReg
+    case 'intra-reg':
+      return !isInter && isReg
+    case 'intra-unreg':
+      return !isInter && !isReg
+    default:
+      return true
+  }
+}
+
+function classifyNilTaxability(v) {
+  const taxability = String(v?.taxability || '').toLowerCase()
+  const regType = String(v?.reg_type || '')
+  const vtype = String(v?.type || '')
+  const nature = String(v?.nature_of_txn || '')
+  if (Boolean(v?.is_non_gst) || taxability === 'non-gst' || /non[\s-]*gst/i.test(`${regType} ${vtype} ${nature}`)) {
+    return 'nonGst'
+  }
+  if (taxability === 'exempt' || /exempt/i.test(`${regType} ${vtype} ${nature}`)) {
+    return 'exempted'
+  }
+  return 'nilRated'
+}
+
+function nilRatedSums(list) {
+  const nilList = []
+  const exemptList = []
+  const nonGstList = []
+  for (const v of list) {
+    const kind = classifyNilTaxability(v)
+    if (kind === 'nonGst') nonGstList.push(v)
+    else if (kind === 'exempted') exemptList.push(v)
+    else nilList.push(v)
+  }
+  return [
+    formatAmount(total(nilList, 'taxable')),
+    formatAmount(total(exemptList, 'taxable')),
+    formatAmount(total(nonGstList, 'taxable')),
+  ]
+}
+
 function buildTotalRow(prefixCount, list, fields = MONEY) {
   if (list.length === 0) return null
   return {
@@ -143,25 +198,23 @@ export function buildGstr1SummaryTable(sectionKey, list, { month, openRoute }) {
   }
 
   if (sectionKey === 'nil-rated') {
-    const nilFields = ['taxable', 'invoice']
-    const head = ['Particulars', 'GSTIN/UIN', 'Registration Type', 'Place of Supply', 'Vouchers', 'Taxable / Nil Value', 'Invoice amount']
-    const grouped = groupBy(list, (v) => v.party || '(no party)')
-    const rows = grouped.map(([party, partyList]) => {
-      const sample = partyList[0] || {}
-      return {
-        cells: [
-          party,
-          sample.gstin || '—',
-          sample.reg_type || '—',
-          sample.place_of_supply || '—',
-          partyList.length || '',
-          ...moneyCells(partyList, nilFields),
-        ],
-        open: drillToVouchers({ party }),
-      }
-    })
-    const totalRow = buildTotalRow(4, list, nilFields)
-    if (totalRow) rows.push(totalRow)
+    const head = ['Particulars', 'Nil Rated', 'Exempted', 'Non-GST']
+    const rows = [
+      { cells: ['Nil Rated Summary', '', '', ''], section: true },
+      ...NIL_RATED_BUCKETS.map((bucket) => {
+        const bucketList = list.filter((v) => matchNilRatedBucket(v, bucket.key))
+        return {
+          cells: [bucket.label, ...nilRatedSums(bucketList)],
+          open: drillToVouchers({ sub: bucket.key }),
+        }
+      }),
+    ]
+    if (list.length > 0) {
+      rows.push({
+        cells: ['Total', ...nilRatedSums(list)],
+        total: true,
+      })
+    }
     return { head, rows }
   }
 
@@ -211,7 +264,7 @@ export function matchDocumentVoucher(v, nature) {
 /**
  * Build section-specific Voucher Register table with click-to-open VoucherDetail.
  */
-export function buildVoucherRegisterTable(sectionKey, list, { hsn, openVoucher }) {
+export function buildVoucherRegisterTable(sectionKey, list, { hsn, openVoucher, isAnnual = false }) {
   const makeOpen = (v) =>
     v.type && v.number
       ? () => openVoucher(v)
@@ -222,7 +275,18 @@ export function buildVoucherRegisterTable(sectionKey, list, { hsn, openVoucher }
   let fields = MONEY
   let prefixCols = 6
 
-  if (sectionKey === 'exp' || sectionKey === 'aexp') {
+  if (isAnnual) {
+    fields = ['taxable', 'igst', 'cgst', 'sgst', 'cess']
+    prefixCols = 4
+    head = ['Date', 'Particulars', 'Vch Type', 'Vch No.', 'Taxable Amount', 'IGST', 'CGST', 'SGST/UTGST', 'Cess']
+    buildCells = (v) => [
+      formatDay(v.date),
+      v.party || v.particulars || '—',
+      v.type,
+      v.number || '—',
+      ...voucherMoneyCells(v, fields),
+    ]
+  } else if (sectionKey === 'exp' || sectionKey === 'aexp') {
     fields = IGST_FIELDS
     prefixCols = 6
     head = ['Date', 'Particulars', 'Country', 'Export Type', 'Voucher type', 'Voucher no.', ...IGST_MONEY_HEAD]

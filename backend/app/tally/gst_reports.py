@@ -545,10 +545,30 @@ def parse_gst_vouchers_from_xml(
             or "reversal" in stat_lower
             or "itc reversal" in nature_lower
         )
+        is_itc_rule_reversal = bool(
+            relevant
+            and not outward
+            and any(kw in stat_lower or kw in nature_lower for kw in ("rule 38", "rule 42", "rule 43", "rules 38", "rules 42", "17(5)"))
+        )
         is_itc_ineligible = bool(
             relevant
             and not outward
             and ("ineligible" in stat_lower or "ineligible" in nature_lower)
+        )
+        is_itc_reclaimed = bool(
+            relevant
+            and not outward
+            and ("reclaim" in stat_lower or "reclaim" in nature_lower)
+        )
+        is_itc_prev_fy = bool(
+            relevant
+            and not outward
+            and ("previous" in stat_lower or "prev" in stat_lower or "previous" in nature_lower)
+        )
+        is_itc_other = bool(
+            relevant
+            and not outward
+            and ("other itc" in stat_lower or "any other" in nature_lower)
         )
         is_late_fee = bool(
             "late fee" in stat_lower
@@ -565,9 +585,14 @@ def parse_gst_vouchers_from_xml(
                 )
             )
         )
+        is_penalty = bool(
+            "penalty" in stat_lower
+            or any("gst penalty" in _text(e, "LEDGERNAME").casefold() for e in entries)
+        )
         is_interest_fee = bool(
             is_interest
             or is_late_fee
+            or is_penalty
             or "penalty" in stat_lower
             or any(
                 kw in _text(e, "LEDGERNAME").casefold()
@@ -588,6 +613,25 @@ def parse_gst_vouchers_from_xml(
             tax["igst"] > 0
             or (place_of_supply and company_state and place_of_supply.casefold() != company_state.casefold())
         )
+        amended = bool(
+            _text(node, "ISAMENDED").casefold() == "yes"
+            or _text(node, "ORIGINALINVOICENO")
+            or "amend" in nature_lower
+            or "amend" in stat_lower
+        )
+        is_advance_receipt = bool(
+            _text(node, "ISADVANCERECEIPT").casefold() == "yes"
+            or ("advance" in nature_lower and ("receipt" in nature_lower or "received" in nature_lower))
+            or ("advance" in stat_lower and ("receipt" in stat_lower or "received" in stat_lower or "liability" in stat_lower))
+        )
+        is_advance_adjustment = bool(
+            ("advance" in nature_lower and "adjust" in nature_lower)
+            or ("advance" in stat_lower and "adjust" in stat_lower)
+        )
+        tally_uncertain = _text(node, "VCHGSTSTATUSISUNCERTAIN").casefold() == "yes"
+        tally_included = _text(node, "VCHGSTSTATUSISINCLUDED").casefold() == "yes"
+        tally_excluded = _text(node, "VCHGSTSTATUSISEXCLUDED").casefold() == "yes"
+        tally_applicable = _text(node, "VCHGSTSTATUSISAPPLICABLE").casefold() == "yes"
 
         issue = ""
         if relevant:
@@ -605,6 +649,8 @@ def parse_gst_vouchers_from_xml(
                 issue = "CGST and SGST amounts mismatch"
             elif total_tax > 0 and tax["igst"] > 0 and (tax["cgst"] > 0 or tax["sgst"] > 0):
                 issue = "Both IGST and CGST/SGST in same voucher"
+            elif tally_uncertain:
+                issue = "Uncertain transaction in Tally (Corrections needed)"
 
         hsn_items = _extract_hsn_entries(node) if relevant else []
         rows.append({
@@ -631,16 +677,27 @@ def parse_gst_vouchers_from_xml(
             "is_import_services": is_import_services,
             "is_isd": is_isd,
             "is_itc_reversal": is_itc_reversal,
+            "is_itc_rule_reversal": is_itc_rule_reversal,
             "is_itc_ineligible": is_itc_ineligible,
+            "is_itc_reclaimed": is_itc_reclaimed,
+            "is_itc_prev_fy": is_itc_prev_fy,
+            "is_itc_other": is_itc_other,
             "is_interest": is_interest,
             "is_late_fee": is_late_fee,
+            "is_penalty": is_penalty,
             "is_interest_fee": is_interest_fee,
             "is_tax_payment": is_tax_payment,
             "paid_cash": paid_cash,
             "paid_itc": paid_itc,
             "is_inter_state": is_inter_state,
             "stat_adjustment": stat_adjustment,
-            "amended": False,
+            "amended": amended,
+            "is_advance_receipt": is_advance_receipt,
+            "is_advance_adjustment": is_advance_adjustment,
+            "tally_uncertain": tally_uncertain,
+            "tally_included": tally_included,
+            "tally_excluded": tally_excluded,
+            "tally_applicable": tally_applicable,
             "issue": issue,
             "invoice": round(amount, 2),
             # Amounts are positive; the screen subtracts credit notes.
@@ -688,6 +745,8 @@ async def fetch_gst_vouchers(company: str | None, start: date, end: date) -> dic
             "GSTREGISTRATIONTYPE, PLACEOFSUPPLY, STATENAME, COUNTRYOFRESIDENCE, "
             "CMPGSTIN, CMPGSTREGISTRATIONTYPE, CMPGSTSTATE, STATADJUSTMENTTYPE, "
             "ISREVERSECHARGEAPPLICABLE, GSTNATUREOFTRANSACTION, GSTOVRDNTAXABILITY, "
+            "ISAMENDED, ORIGINALINVOICENO, ISADVANCERECEIPT, "
+            "VCHGSTSTATUSISUNCERTAIN, VCHGSTSTATUSISINCLUDED, VCHGSTSTATUSISEXCLUDED, VCHGSTSTATUSISAPPLICABLE, "
             "ISCANCELLED, ISOPTIONAL, "
             "ALLLEDGERENTRIES.LIST, LEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIES.LIST",
             company,
@@ -713,9 +772,8 @@ async def fetch_gst_vouchers(company: str | None, start: date, end: date) -> dic
 async def fetch_native_gst_report(
     report_name: str,
     company: str | None,
-    start: date,
-    end: date,
-    explode: bool = False,
+    start: date | None = None,
+    end: date | None = None,
 ) -> dict:
     """Export a built-in Tally GST report and preserve its displayed cells.
 
@@ -724,14 +782,55 @@ async def fetch_native_gst_report(
     """
     request = ET.fromstring(build_profit_loss_request(start, end, company))
     request.find("./HEADER/ID").text = report_name
-    if explode:
-        # Same switch as "Detailed" view in Tally: lists the lines under each row.
-        ET.SubElement(request.find(".//STATICVARIABLES"), "EXPLODEFLAG").text = "Yes"
     raw = await TallyClient().send_xml(
         report_request(ET.tostring(request, encoding="unicode"), html=True),
         timeout=90.0,
     )
     return parse_native_table(raw)
+
+
+def _extract_period_from_raw_report(raw: str) -> tuple[date | None, date | None]:
+    """Extract the first 'DD-MMM-YY to DD-MMM-YY' period from a native Tally HTML/XML response."""
+    from app.tally.dashboard import report_date
+
+    text = re.sub(r"<[^>]+>", " ", raw or "")
+    text = " ".join(text.split())
+    match = re.search(
+        r"(\d{1,2}[-\s][A-Za-z]{3}[-\s]\d{2,4})\s+to\s+(\d{1,2}[-\s][A-Za-z]{3}[-\s]\d{2,4})",
+        text,
+        re.IGNORECASE,
+    )
+    if not match:
+        return None, None
+    d1 = report_date(re.sub(r"\s+", "-", match.group(1)))
+    d2 = report_date(re.sub(r"\s+", "-", match.group(2)))
+    if d1 and d2:
+        return date.fromisoformat(d1), date.fromisoformat(d2)
+    return None, None
+
+
+async def fetch_tally_gst_default_period(
+    company: str | None,
+    report_name: str = "GSTR-1",
+) -> tuple[date | None, date | None]:
+    """Query TallyPrime for a GST report's live default date range (without SVFROMDATE/SVTODATE)."""
+    candidates = [report_name] if report_name == "GSTR-1" else [report_name, "GSTR-1"]
+    client = TallyClient()
+    for candidate in candidates:
+        try:
+            request = ET.fromstring(build_profit_loss_request(None, None, company))
+            request.find("./HEADER/ID").text = candidate
+            raw = await client.send_xml(
+                report_request(ET.tostring(request, encoding="unicode"), html=True),
+                timeout=30.0,
+            )
+            d1, d2 = _extract_period_from_raw_report(raw)
+            if d1 and d2:
+                logger.info("Resolved live Tally GST period from %s: %s to %s", candidate, d1, d2)
+                return d1, d2
+        except Exception as exc:
+            logger.debug("Could not read live Tally period from %s: %r", candidate, exc)
+    return None, None
 
 
 async def fetch_einvoice_vouchers(
@@ -1102,13 +1201,3 @@ async def fetch_einvoice_vouchers(
                 or voucher_metadata.get("CMPGSTISOTHTERRITORYASSESSEE", "")
             )
     return {"company": company_info, "vouchers": vouchers}
-
-
-async def fetch_company_gstin(company: str | None, start: date, end: date) -> str:
-    """The company's GSTIN as stored in Tally."""
-    client = TallyClient()
-    company_xml = await client.send_xml(_request(
-        "Company", "NAME, GSTIN, CMPGSTIN, GSTREGISTRATIONDETAILS.LIST", company, start, end,
-    ))
-    unit_xml = await client.send_xml(_request("TaxUnit", "NAME, GSTIN, GSTREGNUMBER", company, start, end))
-    return _extract_company_gst(company_xml, unit_xml, company).get("gstin", "")

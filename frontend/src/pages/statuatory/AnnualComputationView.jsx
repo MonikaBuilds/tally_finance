@@ -47,18 +47,17 @@ export default function AnnualComputationView({
   const itcNetItem = findItem('itc-net')
   const interestItem = findItem('interest')
 
-  const payableList = scoped.filter(payable.match)
-  // Keep the Tally tax-not-payable classification available even when a
-  // voucher has an unrelated GST validation issue. Its category comes from
-  // the live voucher taxability, export/SEZ, and reverse-charge fields.
-  const nilList = scoped.filter(nilItem.match)
-  const missingList = scoped.filter(missingItem.match)
+  const payableList = included.filter(payable.match)
+  // Keep the Tally tax-not-payable classification available for included
+  // return vouchers based on live voucher taxability, export/SEZ, and RCM fields.
+  const nilList = included.filter(nilItem.match)
+  const missingList = included.filter(missingItem.match)
   const totalLiabilityList = [...payableList, ...nilList, ...missingList]
 
-  const itcGrossList = scoped.filter(itcItem.match)
-  const itcRevList = scoped.filter(itcRevItem.match)
-  const itcNetList = scoped.filter(itcNetItem.match)
-  const interestList = scoped.filter(interestItem.match)
+  const itcGrossList = included.filter(itcItem.match)
+  const itcRevList = scoped.filter((v) => !v.issue && itcRevItem.match(v))
+  const itcNetList = included.filter(itcNetItem.match)
+  const interestList = scoped.filter((v) => !v.issue && interestItem.match(v))
 
   const makeRow = (label, list, open, extra = {}) => ({
     cells: [label, list.length || '', ...MONEY.map((f) => formatAmount(total(list, f)))],
@@ -158,7 +157,7 @@ export default function AnnualComputationView({
     makeRow(
       interestItem.label,
       interestList,
-      openRoute('/reports/statutory/gst/vouchers', { k: interestItem.key, ...(month && { m: month }) })
+      openRoute('/reports/statutory/gst/annual-computation/summary', { k: interestItem.key, ...(month && { m: month }) })
     ),
 
     { cells: ['HSN/SAC Summary', '', '', '', '', '', '', '', ''], section: true },

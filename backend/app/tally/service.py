@@ -135,7 +135,7 @@ async def fetch_companies_result(
         raise ValueError("org_id is required for cached company data")
 
     cache_key = build_cache_key(
-        report_name="companies_v3",
+        report_name="companies_v4",
         company_name=None,
         org_id=str(org_id),
     )

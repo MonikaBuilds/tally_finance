@@ -37,6 +37,7 @@ def build_company_request() -> str:
                             GUID,
                             BOOKSFROM,
                             STARTINGFROM,
+                            ENDINGAT,
                             GSTREGISTRATIONTYPE,
                             GSTIN,
                             CMPGSTIN,
@@ -46,6 +47,11 @@ def build_company_request() -> str:
                             TANDEDUCTORTYPE,
                             GSTREGISTRATIONDETAILS.LIST
                         </NATIVEMETHOD>
+                        <COMPUTE>SVFROMDATE : ##SVFromDate</COMPUTE>
+                        <COMPUTE>SVTODATE : ##SVToDate</COMPUTE>
+                        <COMPUTE>LASTVCHDATE : $LastVoucherDate</COMPUTE>
+                        <COMPUTE>TALLYCURRENTDATE : $$CurrentDate</COMPUTE>
+                        <COMPUTE>TALLYMACHINEDATE : $$MachineDate</COMPUTE>
                     </COLLECTION>
 
                 </TDLMESSAGE>

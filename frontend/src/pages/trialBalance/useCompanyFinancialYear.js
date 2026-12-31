@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useFetch } from '../../hooks/useFetch'
 import { financialYearEnd } from '../../hooks/useDefaultAsOnDate'
+import { computeLiveCompanyPeriod } from '../../utils/companyDateState'
 import {
   getStoredSelectedCompany,
   normalizeCompanyName,
@@ -13,8 +14,10 @@ import {
 // Trial Balance is requested without dates (Tally's own default period).
 //
 // `ready` is false only while the company list is still loading.
-export function useCompanyFinancialYear() {
-  const { data, loading, error } = useFetch('/tally/companies')
+export function useCompanyFinancialYear({ forceRefresh = false } = {}) {
+  const { data, loading, error } = useFetch(
+    forceRefresh ? '/tally/companies?force_refresh=true' : '/tally/companies'
+  )
   const [selectedName, setSelectedName] = useState(() => getStoredSelectedCompany())
 
   useEffect(() => {
@@ -28,7 +31,20 @@ export function useCompanyFinancialYear() {
   }, [])
 
   return useMemo(() => {
-    if (loading) return { ready: false, from: '', to: '', gstin: '', gst_registration_type: '', state: '', tan: '', tan_deductor_type: '' }
+    if (loading) {
+      return {
+        ready: false,
+        from: '',
+        to: '',
+        liveFrom: '',
+        liveTo: '',
+        gstin: '',
+        gst_registration_type: '',
+        state: '',
+        tan: '',
+        tan_deductor_type: '',
+      }
+    }
 
     const companies = data?.companies
 
@@ -37,6 +53,8 @@ export function useCompanyFinancialYear() {
         ready: true,
         from: '',
         to: '',
+        liveFrom: '',
+        liveTo: '',
         gstin: '',
         gst_registration_type: '',
         state: '',
@@ -58,6 +76,7 @@ export function useCompanyFinancialYear() {
     // starting_from is where the company's current period begins in
     // Tally; books_from is only the fallback.
     const to = financialYearEnd(company?.starting_from || company?.books_from)
+    const { liveFrom, liveTo } = computeLiveCompanyPeriod(company)
 
     const gstin = company?.gstin || ''
     const gstRegistrationType = company?.gst_registration_type || ''
@@ -70,6 +89,8 @@ export function useCompanyFinancialYear() {
         ready: true,
         from: '',
         to: '',
+        liveFrom,
+        liveTo,
         gstin,
         gst_registration_type: gstRegistrationType,
         state,
@@ -86,6 +107,8 @@ export function useCompanyFinancialYear() {
       ready: true,
       from,
       to,
+      liveFrom: liveFrom || from,
+      liveTo: liveTo || to,
       gstin,
       gst_registration_type: gstRegistrationType,
       state,

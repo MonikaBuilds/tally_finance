@@ -32,6 +32,7 @@ export function getGstr3bGroupLabel(key) {
   if (key.startsWith('g3b-out-') || key === 'g3b-in-rcm' || key === 'g3b-non-gst') {
     return '3.1 Outward & Reverse Charge Supplies'
   }
+  if (key.startsWith('g3b-32-')) return '3.2 Inter-State Supplies'
   if (key.startsWith('g3b-itc-')) return '4. Eligible ITC'
   if (key.startsWith('g3b-in-exempt-')) return '5. Exempt, Nil-rated and Non-GST Inward Supplies'
   if (key === 'g3b-interest' || key === 'g3b-late-fee') return '5.1 Interest and Late Fee'

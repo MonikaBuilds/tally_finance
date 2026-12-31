@@ -30,6 +30,7 @@ import {
   getGstr3bGroupLabel,
   isGstr3bSectionKey,
 } from '../src/pages/statuatory/gstr3bDrilldown.js'
+import { computeLiveCompanyPeriod } from '../src/utils/companyDateState.js'
 
 test('statutory routes belong to statutory-reports sidebar category and enforce trial_balance permission', () => {
   const allLinks = ALL_REPORTS.map((r) => ({ to: r.to, label: r.label }))
@@ -349,5 +350,74 @@ test('MSME statutory routes belong to statutory-reports and preserve group/ledge
       mode: 'all',
     }),
     '/reports/statutory/msme/party-details?from=2025-10-01&to=2026-03-31&group=Branch+%2F+Divisions&ledger=Branch+Mumbai&mode=all'
+  )
+})
+
+test('GST reconciliation and e-Way Bill URLs preserve section, sub, and status params', () => {
+  assert.equal(
+    buildStatutoryUrl('/reports/statutory/gst/gstr-2b-reconciliation/summary', {
+      from: '2026-02-01',
+      to: '2026-02-28',
+      section: 'all-other-itc',
+      sub: 'b2b',
+    }),
+    '/reports/statutory/gst/gstr-2b-reconciliation/summary?from=2026-02-01&to=2026-02-28&section=all-other-itc&sub=b2b'
+  )
+  assert.equal(
+    buildStatutoryUrl('/reports/statutory/gst/e-way-bill/vouchers', {
+      from: '2026-02-01',
+      to: '2026-02-28',
+      status: 'e-Way Bill Generated',
+    }),
+    '/reports/statutory/gst/e-way-bill/vouchers?from=2026-02-01&to=2026-02-28&status=e-Way+Bill+Generated'
+  )
+  assert.equal(
+    buildStatutoryUrl('/reports/statutory/gst/ims/summary', {
+      from: '2026-02-01',
+      to: '2026-02-28',
+      section: 'b2b',
+    }),
+    '/reports/statutory/gst/ims/summary?from=2026-02-01&to=2026-02-28&section=b2b'
+  )
+  assert.equal(
+    buildStatutoryUrl('/reports/statutory/gst/ims/vouchers', {
+      from: '2026-02-01',
+      to: '2026-02-28',
+      filing: 'Filed',
+      action: 'Action Taken - Uploaded',
+    }),
+    '/reports/statutory/gst/ims/vouchers?from=2026-02-01&to=2026-02-28&action=Action+Taken+-+Uploaded&filing=Filed'
+  )
+})
+
+test('computeLiveCompanyPeriod uses Tally live current date / last voucher date within company FY', () => {
+  assert.deepEqual(
+    computeLiveCompanyPeriod({
+      starting_from: '2026-04-01',
+      books_from: '2024-04-01',
+      ending_at: '2027-03-31',
+      tally_current_date: '2026-12-31',
+      last_voucher_date: '2026-12-28',
+    }),
+    { liveFrom: '2026-04-01', liveTo: '2026-12-31' }
+  )
+
+  assert.deepEqual(
+    computeLiveCompanyPeriod({
+      starting_from: '2025-04-01',
+      ending_at: '2026-03-31',
+      tally_current_date: '2026-12-31',
+      last_voucher_date: '2026-03-25',
+    }),
+    { liveFrom: '2025-04-01', liveTo: '2026-03-31' }
+  )
+
+  assert.deepEqual(
+    computeLiveCompanyPeriod({
+      starting_from: '2025-04-01',
+      ending_at: '2026-03-31',
+      last_voucher_date: '2025-11-18',
+    }),
+    { liveFrom: '2025-04-01', liveTo: '2025-11-18' }
   )
 })

@@ -118,6 +118,42 @@ def parse_companies(xml_text: str):
                 )
             ),
 
+            "ending_at": format_tally_date(
+                _first_nonempty(
+                    company,
+                    "ENDINGAT",
+                )
+            ),
+
+            "sv_from_date": format_tally_date(
+                _first_nonempty(
+                    company,
+                    "SVFROMDATE",
+                )
+            ),
+
+            "sv_to_date": format_tally_date(
+                _first_nonempty(
+                    company,
+                    "SVTODATE",
+                )
+            ),
+
+            "last_voucher_date": format_tally_date(
+                _first_nonempty(
+                    company,
+                    "LASTVCHDATE",
+                )
+            ),
+
+            "tally_current_date": format_tally_date(
+                _first_nonempty(
+                    company,
+                    "TALLYCURRENTDATE",
+                    "TALLYMACHINEDATE",
+                )
+            ),
+
             # GST & TDS registration information read directly from Tally.
             "gst_registration_type": gst_registration_type,
 
